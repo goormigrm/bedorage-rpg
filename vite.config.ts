@@ -1,6 +1,6 @@
 import { defineConfig, Plugin } from 'vite'
 import { fileURLToPath } from 'node:url'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 
@@ -118,5 +118,8 @@ export default defineConfig({
     port: 5173,
     // GIF 프레임(.frames/)이 수십 장씩 떨어질 때 감시기가 페이지를 새로고침해 녹화 중인 판이 날아갔다 → 감시에서 뺀다
     watch: { ignored: ['**/.frames/**', '**/docs/img/**'] },
+    // 원격 개발 PC 에서는 docs/img 가 D: 보관 폴더로 가는 링크다(2026-12-04 — 끝난 큰 파일은 C: 에 두지 않는다).
+    // 개발 서버는 작업 폴더 밖 파일을 막으므로 링크 너머(영상 장면 확인 tools/sheet.js · 패치 영상의 스크린샷)를 열어 준다
+    fs: { allow: [root, existsSync(root + 'docs/img') ? realpathSync(root + 'docs/img') : root + 'docs/img'] },
   },
 })

@@ -10,6 +10,18 @@
 > **같은 폴더에서 세션 둘이 동시에 고치지 말 것** — 커밋 안 된 변경이 있으면 누가 만든 것인지(`ListAgents`) 먼저 보고 사용자에게 누가 이어받을지 묻는다.
 > 정리 전 원문(지난 세션 인계 · 플레이 피드백 · 계측 · 옛 할 일)은 [docs/HANDOVER-지난기록.md](docs/HANDOVER-지난기록.md) — 2026-10-17 정리.
 
+## 🔖 원격 PC 디스크 규칙 — 영상 · 검토 사진은 D: 에 (2026-12-04 · 게임은 v1.10.46 그대로)
+
+> 12/04 이 PC 의 C: 가 가득 차 WSL 이 읽기 전용이 되고 모든 세션이 끊겼다(여러 세션이 쌓은 결과). 규칙은 `~/.claude/CLAUDE.md` 끝 "디스크 사용 규칙" — **기본은 D:**(`~/store` = `D:\dev-store`) · C:(홈)에는 소스 · `node_modules` 처럼 빨라야 하는 것만.
+
+- **옮긴 것**(체크섬 확인 뒤 C: 원본을 지우고 **링크**로 바꿨다 — 도구 · 문서의 `docs/img/…` · `.frames/gfx…` 경로는 그대로 쓴다):
+  - `docs/img` → `~/store/data/bedorage-rpg/img`(1.0 GB · 영상 21개). Windows 에서는 **`D:\dev-store\data\bedorage-rpg\img\`** — 카페에 올릴 영상은 `…\img\release-2026-11-13\trailer_final.webm`.
+  - `.frames/gfx` · `.frames/gfx3` · `.frames/qa2` → `~/store/data/bedorage-rpg/frames/`(230 MB · 검토 · 전후 사진).
+- **지운 것**(다시 만들 수 있는 것): `.frames/split`(4분할 캡처 — 영상을 다시 뽑기 전에 `node tools/splitcap.mjs` 로 다시 찍는다) · `.frames/shots` · `dist`.
+- **고친 것**: `.gitignore` 에 `docs/img`(링크는 폴더 무늬 `docs/img/` 에 안 걸린다) · `vite.config.ts` `server.fs.allow` 에 링크 너머 진짜 폴더(개발 서버가 작업 폴더 밖 파일을 막는다 — `tools/sheet.js` 의 영상 장면 확인 · `/__save` 저장 모두 링크를 따라간다 · 확인함).
+- **앞으로**: 새 영상 · 사진은 지금처럼 `docs/img/…` 에 쓰면 D: 로 간다. 작업 폴더(git worktree)를 새로 만들어 큰 캡처를 뜰 때는 `.frames` 를 `~/store/data/bedorage-rpg/frames/<이름>` 으로 링크해 두고, C: 에 1 GB 넘게 쓸 일(없어야 한다)은 먼저 `diskcheck <30+예상GB>`. **이 세션 셸에서는 `WSL_INTEROP=/run/WSL/700_interop diskcheck`**(그냥 돌리면 "could not read" — 서비스 세션이라 값이 비어 있다 · 번호는 `/run/WSL/` 에서 되는 것으로). 지우거나 옮긴 뒤 `sudo fstrim -v /`.
+- 다른 PC(노트북 · 메인 PC)에서는 `docs/img` 가 보통 폴더 그대로다.
+
 ## 🔖 최종 업데이트 고도화 (2026-11-12 ~ 13 · 원격 개발 PC — v1.10.41 ~ v1.10.46 배포 · 공지 · 영상까지 끝)
 
 > 사용자(11/12): "지금까지 개발한 사항 검토해서 게임 그래픽, 성능, 흥미 요소 여러 방면에서 고도화 가능한 점에 대해서 확인하고 개발 진행해" →

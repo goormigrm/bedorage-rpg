@@ -7,6 +7,8 @@ Thumbs.db
 .frames/
 # 공지용 사진·GIF 는 로컬에만 둔다 (84MB — 이력에 쌓이지 않게, 2026-09-05 사용자)
 docs/img/
+# 원격 개발 PC 에서는 docs/img 가 D: 보관 폴더(~/store/data/bedorage-rpg/img)로 가는 링크다 (2026-12-04 디스크 규칙 — 링크는 폴더 무늬에 안 걸린다)
+docs/img
 # 방 지키기 운영 로그 (로컬)
 tools/rooms.log
 # 괴물 모델 원본(Sketchfab · Quaternius 원본 — 줄인 결과만 public/ 에 넣는다, 2026-09-19)
