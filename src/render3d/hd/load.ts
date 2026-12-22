@@ -25,3 +25,21 @@ export function loadTexture(url: string, done?: () => void): THREE.Texture {
     .finally(done)
   return t
 }
+
+/** 빛무리 텍스처: 가운데가 밝고 가장자리로 사라지는 원 (명중·벽 섬광) */
+export function makeGlowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 64
+  c.height = 64
+  const g = c.getContext('2d')!
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  r.addColorStop(0, 'rgba(255,255,255,1)')
+  r.addColorStop(0.35, 'rgba(255,255,255,0.55)')
+  r.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = r
+  g.fillRect(0, 0, 64, 64)
+  const t = new THREE.CanvasTexture(c)
+  t.minFilter = THREE.LinearFilter
+  t.magFilter = THREE.LinearFilter
+  return t
+}

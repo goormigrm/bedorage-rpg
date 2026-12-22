@@ -1724,6 +1724,8 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 .skin-bright .setrow.botrow .botall:has(input:checked), .skin-bright .setrow.botrow .seg button.on { border-color: #ff9ec4; color: #fff0f6; background: rgba(255,158,196,.3); box-shadow: none; }
 /* 방을 열었으면 다른 게임 목록은 접는다 — 자리가 없어 테두리만 남은 칸으로 보였다 */
 .d2-side:has(.status:not(:empty)) .rooms-card { display: none; }
+/* 방 카드가 길을 다 채운다 — 아래 로비 채팅의 위 테두리만 삐죽 보이던 것 (내리면 나온다) */
+.d2-side:has(.status:not(:empty)) > .panel:first-child { min-height: 100%; box-sizing: border-box; flex-shrink: 0; }
 .skin-bright .d2-title .tag { color: #5d3a70 !important; }
 /* 스킬 창: 왼쪽에 스킬 그림 */
 .sk-row { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 10px; }

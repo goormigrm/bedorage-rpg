@@ -17,6 +17,7 @@ import { Flame, buildFlames } from '../render3d/hd/flame'
 import { airOf } from '../render3d/hd/look'
 import { KIT_SIZE } from '../render3d/hd/kitSizes'
 import { kitMesh } from '../render3d/hd/props'
+import { makeGlowTexture } from '../render3d/hd/load'
 
 interface Seat {
   id: CharacterId
@@ -138,7 +139,8 @@ export class BonfireScene {
     for (let i = 0; i < N; i++) this.resetEmber(pos, i, Math.random() * 3)
     const eg = new THREE.BufferGeometry()
     eg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    this.embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xffa050, size: 0.05, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }))
+    eg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3))
+    this.embers = new THREE.Points(eg, new THREE.PointsMaterial({ map: makeGlowTexture(), vertexColors: true, size: 0.085, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
     this.scene.add(this.embers)
 
     // 캐릭터: 돌 발판 두 단 (앞 단 여섯 · 뒤 단 여섯)
@@ -391,13 +393,17 @@ export class BonfireScene {
     this.fire.intensity = 26 * (1 + Math.sin(t * 11) * 0.07 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 5.3) * 0.04)
     this.flameT.value = t
     const pa = this.embers.geometry.getAttribute('position') as THREE.BufferAttribute
+    const ca = this.embers.geometry.getAttribute('color') as THREE.BufferAttribute
     const pos = pa.array as Float32Array
     for (let i = 0; i < this.emberV.length; i++) {
       pos[i * 3 + 1] += this.emberV[i] * dt
       pos[i * 3] += Math.sin(t * 2 + i) * 0.004
       if (pos[i * 3 + 1] > 3.2) this.resetEmber(pos, i)
+      // 불티: 노랗게 튀어 올라 붉게 식으며 꺼진다 · 저마다 깜박인다
+      const k = Math.max(0, 1 - pos[i * 3 + 1] / 3.2) * (0.65 + 0.35 * Math.sin(t * 9 + i * 7))
+      ca.setXYZ(i, 2.6 * k, 1.15 * k * k, 0.3 * k * k * k)
     }
-    pa.needsUpdate = true
+    pa.needsUpdate = ca.needsUpdate = true
     // 카메라: 카드 높이가 바뀌면 목표로 부드럽게
     const v = this.view
     const g = this.goal
