@@ -1546,7 +1546,7 @@ export class MonsterView {
       v.elite = m.elite > 0
       v.unique = (m.elite & 64) !== 0
       v.boss = !!def.boss
-      v.rage = def.boss !== undefined ? m.stage : 0
+      v.rage = def.boss !== undefined ? Math.min(2, m.stage) : 0
       this.want(m.kind)
       if (hidden(m) || !inView(x, z, v.giant ? 9 : 2.5)) continue
       // 거대한 보스가 디딜 때마다 발밑 먼지 (걸음 위상의 반 바퀴 = 한 걸음)

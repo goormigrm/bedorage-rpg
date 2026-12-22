@@ -3,7 +3,7 @@
 
 import { keyLabel } from '../game/keymap'
 import { CMD_WAYPOINT, WP_TO_LEADER } from '../core/input'
-import { ACTS, AREAS, WAYPOINTS, actLocked, areaDef, isTown, wpBit } from '../core/world'
+import { ACTS, AREAS, WAYPOINTS, actLocked, areaDef, areaLevel, isTown, wpBit } from '../core/world'
 import { PlayerState } from '../core/state'
 
 export class WaypointPanel {
@@ -15,8 +15,8 @@ export class WaypointPanel {
     private me: () => PlayerState,
     private send: (cmd: number, arg: number) => void,
     private onToggle: (open: boolean) => void,
-    /** 난이도의 지역 레벨 더하기 (악몽 +10 · 지옥 +20) */
-    private levelAdd: () => number = () => 0,
+    /** 이 판의 난이도 (지역 레벨 — world.ts areaLevel) */
+    private tier: () => number = () => 0,
     /** 나를 이끄는 방장 (파티원일 때만) — 사냥터는 방장 곁으로만 · 마을은 따로 (2026-10-26 "방장이 이끈다") */
     private leader: () => { area: number; name: string; alive: boolean } | null = () => null,
   ) {
@@ -64,7 +64,7 @@ export class WaypointPanel {
           // 파티원은 사냥터로 혼자 가지 않는다 — 마을 · 방장이 있는 곳만
           const led = !!ld && !isTown(id) && id !== ld.area
           return `<button data-a="${id}" class="${here ? 'here' : ''}" ${known && !here && !led ? '' : 'disabled'}>
-            <span>${known ? a.name : '— 아직 찾지 못함 —'}</span>${here ? '<small>지금 여기</small>' : known && led ? '<small>방장이 이끕니다</small>' : known && a.level ? `<small>지역 레벨 ${a.level + this.levelAdd()}</small>` : ''}</button>`
+            <span>${known ? a.name : '— 아직 찾지 못함 —'}</span>${here ? '<small>지금 여기</small>' : known && led ? '<small>방장이 이끕니다</small>' : known && a.level ? `<small>지역 레벨 ${areaLevel(id, this.tier())}</small>` : ''}</button>`
         })
         .join('')
       return `<div class="wpp-act"><div class="wpp-actn">${ai + 1}막 · ${act.name}</div>${rows}</div>`

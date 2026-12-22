@@ -17,8 +17,8 @@ import { tierOpen } from '../core/world'
 /** 난이도 설명 (방 만들기 창) */
 const TIER_DESC = [
   '처음 한 바퀴. 지역 레벨 1~30 · 괴물 피해가 낮고 방패가 덜 막는다',
-  '같은 세계를 지역 레벨 +10 으로 — 괴물 피해 제대로 · 정예 능력 하나 더 · 전리품 등급·골드↑ (보통의 심연의 군주를 쓰러뜨리면 열린다)',
-  '지역 레벨 +20 — 정예 능력 둘 더 · 전리품 등급·골드 더↑ (악몽의 심연의 군주를 쓰러뜨리면 열린다)',
+  '지역 레벨 24~40 — 다른 막의 괴물이 섞이고 막 보스는 처음부터 분노한다 · 정예 능력 하나 더 · 전리품 등급·골드↑ (보통의 심연의 군주를 쓰러뜨리면 열린다)',
+  '지역 레벨 34~50 — 또 다른 막의 괴물이 섞인다 · 막 보스는 처음부터 분노 · 괴물이 더 단단하고 아프다 · 전리품 등급·골드 더↑ (악몽의 심연의 군주를 쓰러뜨리면 열린다)',
 ]
 import { CHAR_SKILLS, SKILLS, TREE_ACTIVE } from '../core/skills'
 import { sanitizeSheet } from '../core/items'
@@ -129,6 +129,14 @@ export class Lobby {
   private botsRemote = 0
   /** 레벨 제한 (방장 ± · 0 없음 — 방 만들 때 고른다 · 게스트는 방 정보로 받는다) */
   private lvLimit = 5
+  /** 투기장 "레벨 맞춤" — 처음 값은 켜짐(새로 온 시청자가 Lv1 이면 싸움이 안 된다). 켜면 레벨 제한은 뜻이 없어 없는 것으로 친다 */
+  private evenArena = true
+  private get even(): boolean {
+    return this.kind === 'arena' && this.evenArena
+  }
+  private get lim(): number {
+    return this.even ? 0 : this.lvLimit
+  }
   private hostId: string | null = null
   private myReady = false
   private myTeam = 0
@@ -305,7 +313,7 @@ export class Lobby {
             <div class="row"><label>정원</label><div class="seg" id="seg-size">
               ${[2, 3, 4].map((n) => `<button data-v="${n}" class="${n === 4 ? 'on' : ''}">${n}명</button>`).join('')}
             </div></div>
-            <div class="row"><label>레벨 제한</label><div class="seg" id="seg-lvlim">
+            <div class="row" id="row-lvlim"><label>레벨 제한</label><div class="seg" id="seg-lvlim">
               ${LV_LIMITS.map((n) => `<button data-v="${n}" class="${n === 5 ? 'on' : ''}">${n ? `방장 ±${n}` : '제한 없음'}</button>`).join('')}
             </div></div>
             <div class="dungeon-only">
@@ -318,6 +326,10 @@ export class Lobby {
               <div class="row"><label>모드</label><div class="seg" id="seg-room-mode">
                 <button data-v="ffa" class="on">개인전</button><button data-v="teams">2v2 팀전</button>
               </div></div>
+              <div class="row"><label>레벨 맞춤</label><div class="seg" id="seg-even">
+                <button data-v="1" class="on">켜기</button><button data-v="0">끄기</button>
+              </div></div>
+              <p class="hintline" id="even-desc"></p>
               <div class="row"><label>목표 킬</label><div class="seg" id="seg-kills">
                 ${KILL_OPTIONS.map((k) => `<button data-v="${k}" class="${k === 10 ? 'on' : ''}">${k}</button>`).join('')}
               </div></div>
@@ -443,6 +455,11 @@ export class Lobby {
       this.hostChanged()
     }
     this.seg('#seg-amap', onAMap)
+    this.seg('#seg-even', (v) => {
+      this.evenArena = v !== '0'
+      this.syncKind()
+      this.hostChanged()
+    })
     this.seg('#seg-room-mode', (v) => {
       this.roomMode = v === 'teams' ? 'teams' : 'ffa'
       if (this.roomMode === 'teams' && this.roomSize % 2 !== 0) this.roomSize = 4
@@ -558,6 +575,12 @@ export class Lobby {
     const arena = this.kind === 'arena'
     this.host.querySelectorAll<HTMLElement>('.arena-only').forEach((el) => (el.hidden = !arena))
     this.host.querySelectorAll<HTMLElement>('.dungeon-only').forEach((el) => (el.hidden = arena))
+    // 레벨 맞춤이면 누구나 들어온다 — 레벨 제한 줄은 숨긴다
+    const lvRow = this.host.querySelector<HTMLElement>('#row-lvlim')
+    if (lvRow) lvRow.hidden = this.even
+    this.host.querySelectorAll<HTMLButtonElement>('#seg-even button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === this.evenArena))
+    const ev = this.host.querySelector('#even-desc')
+    if (ev) ev.textContent = this.evenArena ? '모두 Lv 30 · 같은 장비로 붙습니다. 스킬은 자기 것 — 이 판은 저장되지 않습니다.' : '키운 레벨 · 장비 그대로 붙습니다.'
     for (const sel of ['#seg-kind', '#seg-kind2']) {
       this.host.querySelectorAll<HTMLButtonElement>(`${sel} button`).forEach((b) => b.classList.toggle('on', b.dataset.v === this.kind))
     }
@@ -826,12 +849,12 @@ export class Lobby {
         // 두 줄 (2026-09-19 사용자 — 좁은 칸에 일곱 칸을 늘어놓아 한글이 한 글자씩 세로로 쪼개졌다):
         // 1줄 "○○의 방 [상태]" · 2줄 "던전 · 보통 · 맵 · 1/4명" · 오른쪽에 참가 단추
         const rule = arenaRoom
-          ? [ROOM_MODE_LABEL[r.mode] ?? r.mode, `${r.targetKills}킬`]
+          ? [ROOM_MODE_LABEL[r.mode] ?? r.mode, `${r.targetKills}킬`, ...(r.even ? ['레벨 맞춤'] : [])]
           : [TIER_LABEL[r.tier ?? 0] ?? '보통']
         // 레벨 · 템 수준 (2026-09-20 요청 — 난입할 때 내게 맞는 방인지 보라고)
         // 레벨 제한이 있으면 들어올 수 있는 범위를 (방장 ± lim)
         const lvTag = r.hostLv && r.lim ? `Lv ${Math.max(1, r.hostLv - r.lim)}~${r.hostLv + r.lim}` : r.lv ? `Lv ${r.lv}` : ''
-        const power = r.lv ? [lvTag, `템 ${r.gs ?? 0}`] : []
+        const power = r.lv && !r.even ? [lvTag, `템 ${r.gs ?? 0}`] : []
         const meta = [arenaRoom ? '투기장' : '던전', ...rule, ...power, m, `${r.count}/${r.max}명`]
         return `<div class="room">
           <div class="rmain">
@@ -933,7 +956,8 @@ export class Lobby {
       // 목록에서 "나와 비슷한 방인가" 를 보라고 (2026-09-20 요청). 봇 자리는 빼고 사람만 센다
       ...this.partyPower(),
       hostLv: levelOf(this.char),
-      lim: this.lvLimit,
+      lim: this.lim,
+      even: this.even,
       state: state ?? (this.members.length >= this.roomSize ? 'full' : 'open'),
     })
   }
@@ -1160,6 +1184,7 @@ export class Lobby {
         this.members = m.members
         this.botsRemote = Math.max(0, Number(m.bots) || 0)
         this.lvLimit = Math.max(0, Number(m.lim) || 0)
+        if (m.kind === 'arena') this.evenArena = m.even === true
         this.roomMode = m.mode
         this.killsRoom = m.targetKills
         this.deathRule = (m.deathRule === 1 || m.deathRule === 2 ? m.deathRule : 0) as DeathRule
@@ -1198,6 +1223,7 @@ export class Lobby {
           this.deathRule = (m.deathRule === 1 || m.deathRule === 2 ? m.deathRule : 0) as DeathRule
           this.tier = Math.max(0, Math.min(2, Number(m.tier) || 0))
           this.kind = m.kind === 'arena' ? 'arena' : 'dungeon'
+          if (m.kind === 'arena') this.evenArena = m.even === true
           this.skin = asSkin(m.skin)
           this.launchFrom(m.players, m.seed, m.delay, m.mode, m.map, m.targetKills, m.scale, m.botDiff)
         }
@@ -1247,7 +1273,7 @@ export class Lobby {
       return
     }
     // 레벨 제한 (방장 ± — 방 만들 때 고른 것). 들어와 있던 사람이 캐릭터를 바꿔 벗어나도 내보낸다
-    const lvNo = levelBlock(levelOf(this.char), m.sheet?.level ?? 1, this.lvLimit)
+    const lvNo = levelBlock(levelOf(this.char), m.sheet?.level ?? 1, this.lim)
     if (lvNo) {
       if (existing) this.members = this.members.filter((x) => x.id !== from)
       this.link.sendCtl({ t: 'rejoinNo', why: lvNo }, from)
@@ -1287,7 +1313,7 @@ export class Lobby {
 
   private broadcastRoom(): void {
     if (this.role !== 'host' || !this.link) return
-    this.link.sendCtl({ t: 'room', mode: this.roomMode, targetKills: this.killsRoom, map: this.kind === 'arena' ? this.arenaMap : this.mapId, members: this.members, size: this.roomSize, bots: this.botCount, lim: this.lvLimit, deathRule: this.deathRule, tier: this.tier, kind: this.kind, skin: this.skin, ver: APP_VERSION })
+    this.link.sendCtl({ t: 'room', mode: this.roomMode, targetKills: this.killsRoom, map: this.kind === 'arena' ? this.arenaMap : this.mapId, members: this.members, size: this.roomSize, bots: this.botCount, lim: this.lim, even: this.even, deathRule: this.deathRule, tier: this.tier, kind: this.kind, skin: this.skin, ver: APP_VERSION })
   }
 
   private sendHello(to?: string): void {
@@ -1309,7 +1335,7 @@ export class Lobby {
       }
       // 방장 캐릭터가 바뀌면 레벨 범위도 바뀐다 — 벗어난 사람은 까닭을 알려 내보낸다
       for (const x of this.members.slice(1)) {
-        const why = x.bot ? null : levelBlock(levelOf(this.char), x.sheet?.level ?? 1, this.lvLimit)
+        const why = x.bot ? null : levelBlock(levelOf(this.char), x.sheet?.level ?? 1, this.lim)
         if (!why) continue
         this.members = this.members.filter((y) => y !== x)
         this.link.sendCtl({ t: 'rejoinNo', why }, x.id)
@@ -1371,7 +1397,7 @@ export class Lobby {
     const mode = this.roomMode
     const scale = MAPS[map].fixedScale ? 1 : scaleForPlayers(players.length)
     const botDiff = players.some((p) => p.bot) ? this.botDiff : undefined
-    link.sendCtl({ t: 'start', seed, targetKills: kills, delay, map, scale, mode, players, botDiff, deathRule: this.deathRule, tier: this.tier, kind: this.kind, skin: this.skin })
+    link.sendCtl({ t: 'start', seed, targetKills: kills, delay, map, scale, mode, players, botDiff, even: this.even, deathRule: this.deathRule, tier: this.tier, kind: this.kind, skin: this.skin })
     this.announce('playing')
     setTimeout(() => this.launchFrom(players, seed, delay, mode, map, kills, scale, botDiff), 150)
   }
@@ -1446,6 +1472,7 @@ export class Lobby {
       difficulty: botDiff === 'easy' || botDiff === 'hard' ? botDiff : 'normal',
       deathRule: this.deathRule,
       tier: this.kind === 'arena' ? 0 : this.tier,
+      even: this.even,
       skin: this.skin,
     })
   }
@@ -1463,7 +1490,7 @@ export class Lobby {
         cfg = {
           ...cfg,
           lobby: this.lobbyLink,
-          roomInfo: { map: String(cfg.mapId ?? this.mapId), mode: this.roomMode, targetKills: cfg.targetKills ?? 0, size: this.roomSize, deathRule: this.deathRule, tier: this.tier, kind: this.kind, skin: this.skin, lim: this.lvLimit },
+          roomInfo: { map: String(cfg.mapId ?? this.mapId), mode: this.roomMode, targetKills: cfg.targetKills ?? 0, size: this.roomSize, deathRule: this.deathRule, tier: this.tier, kind: this.kind, skin: this.skin, lim: this.lim, even: this.even },
         }
       } else if (!this.sharedLobby) {
         this.lobbyLink.leave()
@@ -1527,10 +1554,10 @@ export class Lobby {
         <div class="row"><button class="btn secondary" id="btn-settings-room">설정</button><button class="btn secondary" id="btn-cancel">${isHost ? '방 닫기' : '나가기'}</button></div></div>
       <div class="setrow">
         ${this.kind === 'arena'
-          ? `<span><b>투기장</b>${MAPS[this.arenaMap].name}</span><span><b>모드</b>${ROOM_MODE_LABEL[this.roomMode]}</span><span><b>목표</b>${this.killsRoom}킬</span>`
+          ? `<span><b>투기장</b>${MAPS[this.arenaMap].name}</span><span><b>모드</b>${ROOM_MODE_LABEL[this.roomMode]}</span><span><b>목표</b>${this.killsRoom}킬</span>${this.even ? '<span title="모두 Lv 30 · 같은 장비 · 스킬은 자기 것 · 저장되지 않습니다"><b>레벨 맞춤</b>모두 Lv 30 · 같은 장비</span>' : ''}`
           : `<span><b>던전</b>${TIER_LABEL[this.tier] ?? '보통'}</span>`}
         <span><b>인원</b>${this.members.length}/${this.roomSize}명</span>
-        ${this.lvLimit ? `<span><b>레벨</b>${Math.max(1, (this.members[0]?.sheet?.level ?? 1) - this.lvLimit)} ~ ${(this.members[0]?.sheet?.level ?? 1) + this.lvLimit}</span>` : ''}
+        ${this.lim ? `<span><b>레벨</b>${Math.max(1, (this.members[0]?.sheet?.level ?? 1) - this.lim)} ~ ${(this.members[0]?.sheet?.level ?? 1) + this.lim}</span>` : ''}
         ${connected && link.peers.size > 0 ? `<span><b>핑</b>${link.rtt} ms</span>` : ''}
       </div>
       <div class="slots">${slots.join('')}</div>

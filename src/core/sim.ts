@@ -13,7 +13,7 @@ import {
   TOWN_BLOCKED,
 } from './input'
 import {
-  AUTOPICK_ALL, attrFree, GAMBLE_PITY, BAG_MAX, BAG_SIZE, BAG_STEP, bagUpPrice, STASH_MAX, STASH_STEP, stashUpPrice, shopNewPrice, SHOP_RESTOCK_TICKS, QUEST_PICK, QUEST_ALL, FORGE_MAX, FORGE_MIN, forgeIlvl, forgeMaterials, forgeNeed, forgeOdds, forgePrice, takeMaterials, LEG_AMMO, LEG_BLOOD, LEG_CHAIN, LEG_CORPSE, LEG_FOCUS, LEG_FRENZY, LEG_FROST, LEG_ECHO, LEG_EMBER, LEG_GOLD, LEG_GRACE, LEG_LINGER, LEG_SHARE, LEG_GUARD, LEG_UNDYING, LEVEL_CAP, STASH_SIZE, legMask, buyPrice, gamblePrice, itemScore, itemValue, upgradeMaterials, upgradeNeed, upgradePrice, upgradeResult, relevel, relevelPrice, relevelTo, matAt, UPGRADE_MAX, LootSource, SLOT_COUNT, SLOT_WEAPON, ST_CDR, ST_CRIT, ST_DMG, ST_DR, ST_HP, ST_LIFEKILL, ST_ELITEDMG, ST_RATE, ST_SKILLPOW, ST_SPEED,
+  AUTOPICK_ALL, attrFree, GAMBLE_PITY, BAG_MAX, BAG_SIZE, BAG_STEP, bagUpPrice, STASH_MAX, STASH_STEP, stashUpPrice, shopNewPrice, SHOP_RESTOCK_TICKS, QUEST_PICK, QUEST_ALL, FORGE_MAX, FORGE_MIN, forgeIlvl, forgeMaterials, forgeNeed, forgeOdds, forgePrice, takeMaterials, LEG_AMMO, LEG_BLOOD, LEG_CHAIN, LEG_CORPSE, LEG_FOCUS, LEG_FRENZY, LEG_FROST, LEG_ECHO, LEG_EMBER, LEG_GOLD, LEG_GRACE, LEG_LINGER, LEG_SHARE, LEG_GUARD, LEG_UNDYING, LEVEL_CAP, STASH_SIZE, legMask, shopPrice, gambleIlvl, shopIlvl, wearGain, FORGE_SET, SET_SWAP_NEED, setMaterials, setSwapPrice, SETS, RARITY_MYTHIC, gamblePrice, itemScore, itemValue, upgradeMaterials, upgradeNeed, upgradePrice, upgradeResult, relevel, relevelPrice, relevelTo, matAt, UPGRADE_MAX, LootSource, SLOT_COUNT, SLOT_WEAPON, ST_CDR, ST_CRIT, ST_DMG, ST_DR, ST_HP, ST_LIFEKILL, ST_ELITEDMG, ST_RATE, ST_SKILLPOW, ST_SPEED,
   ST_STAMINA, ST_XP, Item, Sheet, WEAPON_IDS, computeStats, isJunk, rollItem, sortItems, xpNeed, MASTERY_CAP, MASTERY_XP, masteryFree,
 } from './items'
 import { COVER_DIST, GameMap, SANDBAG_HP, TILE, TILE_CRATE, TILE_FLOOR, TILE_SANDBAG, isWallAt, nearSandbag, rayBlocked, rayCast } from './map'
@@ -30,22 +30,22 @@ import { affixCount, affixSkip, makeMonster, populate, rollAffixes } from './dun
 import { DON_CAP_CHOICES, DON_CAP_DEFAULT, DON_GAP, DON_DARK, DON_INVERT, DON_MAX, DON_SEAL, DON_SHAKE, DON_SLOTS, DON_TICKS, HELL_DARK_TICKS, RAGE_POW, RAGE_SPEED, RAGE_TICKS, SHAKE_MAX, donateEvent, SUMMON_BOSS_HP } from './donate'
 import { botInput, makeBot } from './bot'
 import { botSheet, botSkillNext, gear as botGear, gearLevelOf } from './botsheet'
-import { ACTS, AREAS, AreaDef, AreaLayout, QUESTS, RIFT_MAX, RIFT_TICKS, WAYPOINTS, actBossQuest, actLocked, actReached, isRift, npcNear, questDiscount, questPoints, areaDef, areaLayout, areaLevel, areaSeed, gateTarget, isTown, riftId, riftOpen, riftScale, safeSpots, townNpcs, wpBit } from './world'
+import { ACTS, AREAS, AreaDef, AreaLayout, QUESTS, RIFT_MAX, RIFT_TICKS, WAYPOINTS, actBossQuest, actLocked, actReached, isRift, npcNear, questDiscount, questPoints, areaDef, areaLayout, areaLevel, areaPacks, actPackKinds, areaSeed, gateTarget, isTown, riftId, riftOpen, riftScale, safeSpots, townNpcs, wpBit } from './world'
 import { Grid, flowField, flowStep } from './flow'
 import { inZone } from './bosszone'
 import { variantKind,
   CHAR_SKILLS, baseSkill, FX_CARPET, FX_CHARGE, FX_COUNT, FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_KING, FX_PARTYDR, FX_RATE, FX_REFLECT, FX_KENWANG, FX_SNIPE, FX_SWIFT, FX_WHIRL,
-  MAX_RANK, SKILLS, SkillId, ULT_NODE, ULT_START_FRAC, focusCost, freePoints, nodeCd, nodePow, nodeSkill, sanitizeBuild, slotNode,
+  MAX_RANK, SKILLS, SkillId, ULT_NODE, ULT_START_FRAC, focusCost, freePoints, durSkill, GUARD_UPTIME, nodeCd, nodeDur, nodePow, nodeSkill, sanitizeBuild, slotNode,
 } from './skills'
 import {
   AreaState, BLEED_TICKS, BLOCK_CHANCE, BLOCK_COST, BLOCK_LOCK_TICKS, Bullet, CHICKEN_HEAL, CHICKEN_MAXHP_CAP, CHICKEN_MAXHP_PER_KILL,
   COUNTDOWN_TICKS, CHIM, MapObj, OBJ_CHEST, OBJ_CURSED, OBJ_GOLDCHEST, OBJ_SECRET, OBJ_SHRINE, OBJ_URN, CURSE_WAVES, CURSE_WAVE_TICKS, SHRINE_TICKS, DASH_COST, DASH_SPEED, DASH_TICKS, GIYEOL, GLOBE_BIG_FRAC, GLOBE_DROP_MUL, GLOBE_HEAL_FRAC, GLOBE_RADIUS, GLOBE_SHARE_FRAC,
   GLOBE_SHARE_RANGE, GLOBE_TTL, GameState, JUPEOL, MAX_PLAYERS, MEDKIT_HEAL_FRAC, MEDKIT_RADIUS, MEDKIT_TTL, MIN_PLAYERS,
-  CHAR_PVP, MS_CHARGE, MS_CHASE, MS_RECOVER, MS_SLEEP, MS_WINDUP, MatchConfig, Monster, PLAYER_RADIUS, PUNGWOL, PlayerState, RESPAWN_TICKS,
+  CHAR_EVEN, CHAR_PVP, MS_CHARGE, MS_CHASE, MS_RECOVER, MS_SLEEP, MS_WINDUP, MatchConfig, Monster, PLAYER_RADIUS, PUNGWOL, PlayerState, RESPAWN_TICKS,
   REVIVE_HP_FRAC, REVIVE_RANGE, REVIVE_TICKS, SOLO_BLEED_TICKS, SPAWN_PROTECT_TICKS, SPRINT_COST, SPRINT_MIN, SPRINT_MUL, TICK_RATE,
   STAMINA_MAX, STAMINA_REGEN, UWON, DASH_GRACE, ZONE_ACID, ZONE_BURN, ZONE_ECHO, ZONE_FUSE, ZONE_SPOTLIGHT, ZONE_TRAP, ZONE_VORTEX, ZONE_WARN, ZS_CIRCLE, ZS_CONE, ZS_LINE, ZS_RING, Zone, isActive, isEnemy, isHumanSeat, teamKills, MoveHow, SimEvent,
 } from './state'
-import { HEAD_AIM_FRAC, HEAD_FRAC, PART_BODY, PART_HEAD, PART_LEGS, PART_MULT, WEAPONS, falloff, headMult, partForOffset } from './weapons'
+import { HEAD_AIM_FRAC, HEAD_FRAC, PART_BODY, PART_HEAD, PART_LEGS, PART_MULT, SKILL_FOCUS, WEAPONS, falloff, headMult, partForOffset } from './weapons'
 
 const MAX_RECOIL_MUL = 3
 /** 잠든 무리가 깨는 거리 (시야 반경 13칸보다 조금 짧다 — 보이고 나서 깬다) */
@@ -249,7 +249,7 @@ function fillArea(state: GameState, map: GameMap, id: number, seed: number): voi
   const lvl = areaLevel(id, state.tier)
   const seats = state.players.length
   // 보스 결투장에는 무리를 두지 않는다 (보스와 그 졸개만 — 2026-09-23)
-  populate(state, map, areaSeed(seed, id), seats, lvl, (def.density ?? 1) * ACTS[def.act].density, def.packs ?? ACTS[def.act].packs, l.exits[0] ?? l.spawn, safeSpots(l), map.arena)
+  populate(state, map, areaSeed(seed, id), seats, lvl, (def.density ?? 1) * ACTS[def.act].density, areaPacks(id, state.tier), l.exits[0] ?? l.spawn, safeSpots(l), map.arena)
   placeObjects(state, map, id, areaSeed(seed, id), safeSpots(l))
   if (isRift(id) && state.rift?.area === id) riftFill(state)
   // 보물 고블린: 가끔 한 마리 (지역 시드로 정한다)
@@ -276,7 +276,10 @@ function fillArea(state: GameState, map: GameMap, id: number, seed: number): voi
   const at = l.special
   if (def.boss !== undefined) {
     // 막 보스: 가장 깊은 곳에서 잠들어 있다가 누가 다가오면 깬다
-    state.monsters.push(makeMonster(state, def.boss, at.x, at.y, 9999, hpMul * GIANT_HP, pow, lvl))
+    const b = makeMonster(state, def.boss, at.x, at.y, 9999, hpMul * GIANT_HP, pow, lvl)
+    // 악몽 · 지옥의 막 보스는 처음부터 분노 차례다 (H1 — bossStage 도 한 단계 위로 센다). 등장하며 분노 배너가 뜨지 않게 미리 올려 둔다
+    b.stage = rageFrom(state, b)
+    state.monsters.push(b)
     state.monstersTotal++
   } else if (def.unique) {
     // 우두머리: 평범한 원형을 크게 키우고 접두 능력 셋. 같은 원형 셋이 지킨다
@@ -300,7 +303,7 @@ function fillArea(state: GameState, map: GameMap, id: number, seed: number): voi
  */
 function riftHere(state: GameState, area: number): ReturnType<typeof riftScale> | null {
   const r = state.rift
-  return r && r.area === area && isRift(area) ? riftScale(r.stage) : null
+  return r && r.area === area && isRift(area) ? riftScale(r.stage, state.tier) : null
 }
 
 /** 시련 진행 점수: 졸개 1 · 정예 4 · 우두머리 15 (고블린 · 수호자는 0) */
@@ -312,7 +315,7 @@ function riftPts(m: Monster): number {
 /** 시련 지역을 막 채웠다: 단계만큼 괴물을 세게 하고, 수호자가 나올 점수(처음 괴물 점수의 70%)를 정한다 */
 function riftFill(state: GameState): void {
   const r = state.rift!
-  const sc = riftScale(r.stage)
+  const sc = riftScale(r.stage, state.tier)
   let pts = 0
   for (const m of state.monsters) {
     m.maxHp = Math.round(m.maxHp * sc.hp)
@@ -340,7 +343,7 @@ function stepRift(state: GameState, map: GameMap): void {
   if (kind === undefined) return
   const lvl = areaLevel(r.area, state.tier) + 2
   const tr = tierOf(state.tier)
-  const sc = riftScale(r.stage)
+  const sc = riftScale(r.stage, state.tier)
   const seats = state.players.length
   const hpMul = (1 + 0.6 * Math.max(0, seats - 1)) * levelHp(lvl) * tr.hp * GIANT_HP * SUMMON_BOSS_HP * sc.hp
   const pow = Math.round(levelPow(lvl) * tr.pow * sc.pow)
@@ -451,11 +454,11 @@ function stepCurses(state: GameState, map: GameMap): void {
 
 function curseWave(state: GameState, map: GameMap, o: MapObj, pack: number): void {
   const act = areaDef(state.curArea).act
-  const pool = summonPool(act)
+  const pool = summonPool(act, isRift(state.curArea) ? 0 : state.tier)
   if (pool.length === 0) return
   const lvl = areaLevel(state.curArea, state.tier)
   const tr = tierOf(state.tier)
-  const rs = state.rift && state.rift.area === state.curArea ? riftScale(state.rift.stage) : null
+  const rs = state.rift && state.rift.area === state.curArea ? riftScale(state.rift.stage, state.tier) : null
   const seats = state.players.length
   const hpMul = (1 + 0.6 * Math.max(0, seats - 1)) * levelHp(lvl) * tr.hp * (rs?.hp ?? 1)
   const pow = Math.round(levelPow(lvl) * tr.pow * (rs?.pow ?? 1))
@@ -864,11 +867,12 @@ export function legFor(p: { char: PlayerState['char']; weapon: PlayerState['weap
 /** 이룬 퀘스트의 보상 (전설은 slot 부위 — -1 이면 무작위) */
 function questReward(state: GameState, p: PlayerState, i: number, slot: number): void {
   p.quests[i] = 3
-  p.spBonus = questPoints(p.quests)
   const qd = QUESTS[i]
+  // 더한다 — 다른 난이도에서 받은 몫(tierSheet)이 이미 들어 있다
+  p.spBonus += qd.sp ?? 0
   if (qd.legend) {
     // 전설 하나 (가방이 차 있으면 발밑에)
-    const it = rollItem(state.rng, state.nextItemUid++, Math.max(p.level, areaDef(QUESTS[i].area).level + tierOf(state.tier).lvl), p.weapon, 'boss', tierOf(state.tier).loot, 3, slot, legFor(p))
+    const it = rollItem(state.rng, state.nextItemUid++, Math.max(p.level, areaLevel(QUESTS[i].area, state.tier)), p.weapon, 'boss', tierOf(state.tier).loot, 3, slot, legFor(p))
     if (p.bag.length < p.bagMax) p.bag.push(it)
     else state.drops.push({ id: state.nextDropId++, owner: p.id, x: p.x, y: p.y + 30, item: it, gold: 0, pot: 0, ttl: 60 * 600, lock: 30 })
   }
@@ -931,7 +935,7 @@ function hireCommand(state: GameState, p: PlayerState, arg: number): void {
   if (!seat) return
   p.gold -= g
   const idx = seat.id
-  const sheet = botSheet(char, p.level, gearLevelOf(p), (state.seed ^ Math.imul(state.tick + 1, 0x9e3779b1) ^ idx) >>> 0, p.quests, questPoints(p.quests), p.mlv)
+  const sheet = botSheet(char, p.level, gearLevelOf(p), (state.seed ^ Math.imul(state.tick + 1, 0x9e3779b1) ^ idx) >>> 0, p.quests, p.spBonus, p.mlv)
   Object.assign(seat, makePlayer(idx, char, 0, sheet))
   seat.merc = p.id
   seat.follow = p.id
@@ -950,7 +954,7 @@ function restockShop(state: GameState, level: number, rng: Rng): void {
   state.shop.length = 0
   state.shopAt = state.tick
   const kinds = WEAPON_IDS.filter((id) => !WEAPONS[id].retired)
-  for (let k = 0; k < 10; k++) state.shop.push(rollItem(rng, state.nextItemUid++, level + 1, kinds[k % kinds.length], 'shop', 0, 1))
+  for (let k = 0; k < 10; k++) state.shop.push(rollItem(rng, state.nextItemUid++, shopIlvl(level, tierOf(state.tier)), kinds[k % kinds.length], 'shop', 0, 1))
 }
 
 /**
@@ -974,7 +978,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
     // 진열 열 가지는 uid 가 이어져 있어 아래 8비트가 겹치지 않는다 · 이미 팔린 물건이면 아무 일도 없다)
     const k = state.shop.findIndex((q) => (q.uid & 255) === (arg & 255))
     const it = state.shop[k]
-    const g = it ? Math.round(buyPrice(it) * questDiscount(p.quests)) : 0
+    const g = it ? Math.round(shopPrice(it, tierOf(state.tier)) * questDiscount(p.quests)) : 0
     if (!it || p.gold < g || p.bag.length >= p.bagMax) return
     p.gold -= g
     state.shop.splice(k, 1)
@@ -1030,6 +1034,28 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
   } else if (cmd === CMD_FORGE && npc === 'forger') {
     // 벼리기 (2026-09-20 등급 사다리): arg = 재료 등급 × 16 + 부위.
     // 같은 등급 여럿 + 골드 → 그 **윗 등급**이 나올 확률을 굴린다. 실패해도 같은 등급 하나는 나온다.
+    if (arg >= FORGE_SET) {
+      // 세트 바꾸기: 세트 조각 둘 + 골드 → 고른 세트 · 부위 하나 (items.ts setMaterials)
+      const set = Math.floor((arg - FORGE_SET) / SLOT_COUNT)
+      const at = (arg - FORGE_SET) % SLOT_COUNT
+      if (!SETS[set]?.slots.includes(at) || p.bag.length >= p.bagMax) return
+      const use = setMaterials(p.bag, p.stash, p.equip, set).slice(0, SET_SWAP_NEED)
+      if (use.length < SET_SWAP_NEED) return
+      const lvl = forgeIlvl(p.bag, p.stash, use)
+      const price = setSwapPrice(lvl, tierOf(state.tier).gold)
+      if (p.gold < price) return
+      p.gold -= price
+      const up = use.reduce((a, k) => Math.max(a, matAt(p.bag, p.stash, k)?.up ?? 0), 0)
+      takeMaterials(p.bag, p.stash, use)
+      const it = rollItem(state.rng, state.nextItemUid++, lvl, p.weapon, 'forge', 0, RARITY_MYTHIC, at, legFor(p))
+      it.set = set
+      delete it.leg
+      if (up > 0) it.up = up
+      p.bag.push(it)
+      trade('forge', -price, it.uid)
+      state.events.push({ type: 'forge', p: p.id, uid: it.uid, rarity: it.rarity, up: true })
+      return
+    }
     const slot = arg & 15
     const rar = arg >> 4
     if (slot < 0 || slot >= SLOT_COUNT || rar < FORGE_MIN || rar > FORGE_MAX || p.bag.length >= p.bagMax) return
@@ -1056,7 +1082,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
     const slot = arg & 15
     const times = arg & 16 ? 10 : 1
     if (slot < 0 || slot >= SLOT_COUNT) return
-    const g = gamblePrice(p.level)
+    const g = gamblePrice(p.level, tierOf(state.tier))
     const uids: number[] = []
     let spent = 0
     for (let k = 0; k < times; k++) {
@@ -1065,7 +1091,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
       spent += g
       // 천장: 전설 없이 GAMBLE_PITY 번이면 이번은 전설 이상
       const pity = p.gpity >= GAMBLE_PITY
-      const it = rollItem(state.rng, state.nextItemUid++, p.level + 2, p.weapon, 'gamble', tierOf(state.tier).loot, pity ? 3 : 0, slot, legFor(p))
+      const it = rollItem(state.rng, state.nextItemUid++, gambleIlvl(p.level, tierOf(state.tier)), p.weapon, 'gamble', tierOf(state.tier).loot, pity ? 3 : 0, slot, legFor(p))
       p.gpity = it.rarity >= 3 ? 0 : p.gpity + 1
       p.bag.push(it)
       uids.push(it.uid)
@@ -1135,7 +1161,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
     trade('stashUp', -price, p.stashMax)
   } else if (cmd === CMD_SHOPNEW && npc === 'merchant') {
     // 진열 새로 받기 — 판의 rng 로 굴리므로 모두의 화면에서 같은 물건이 깔린다(진열은 파티 공용)
-    const price = shopNewPrice(p.level)
+    const price = shopNewPrice(p.level, tierOf(state.tier))
     if (p.gold < price) return
     p.gold -= price
     restockShop(state, p.level, state.rng)
@@ -1574,10 +1600,11 @@ function makePlayer(id: number, char: CharacterId, team: number, sheet?: Sheet):
     dashCharges: 2,
     carpetDmg: 0,
     build: sanitizeBuild(sh.build),
-    spBonus: questPoints(sh.quests ?? []),
+    spBonus: questPoints(sh.quests ?? []) + (sh.spx ?? 0),
     quests: Array.from({ length: QUESTS.length }, (_, i) => Math.max(0, Math.min(3, sh.quests?.[i] ?? 0))),
     merc: -1,
   }
+  if (sh.even) p.even = 1
   // 트리 패시브 · 전설 집중 · 탱커 체력까지 판 시작부터 (전에는 computeStats 만 해 장비 · 레벨이 바뀔 때까지 빠져 있었다 — 2026-10-25 검토)
   recalc(p)
   return p
@@ -1665,19 +1692,18 @@ function dmgMul(p: PlayerState): number {
 }
 
 /**
- * 던전 무기 피해의 캐릭터 배율 (투기장 CHAR_PVP 와 따로). 2026-10-25 검토 — 봇 계측(혼자 · 3막 무너진 시장 · 3분 · 시드 3):
- * 봇 조준을 고친 뒤에도 저격 둘(옥냥 · 통천)만 근접의 53 ~ 67% 를 잡고 죽음 4 ~ 7번 — 느린 연사로 떼에 밀렸다
+ * 무기(사격 · 휘두르기) 피해 배율 = 레벨·장비 × 역할 (딜러 1.2 · 힐러 0.8 — 던전). 스킬 피해에는 역할을 곱하지 않는다.
+ * 저격 둘(옥냥 · 통천)의 던전 배율 ×1.15(2026-10-25)는 뺐다 (2026-12-22): 약했던 까닭이 집중이었다 — 무기마다 집중을 고르게 한 뒤에는
+ * 배율이 있으나 없으나 한 바퀴 시간이 같다(weapons.ts focus)
  */
-const CHAR_PVE: Partial<Record<CharacterId, number>> = { oknyang: 1.15, tongdak: 1.15 }
-
-/** 무기(사격 · 휘두르기) 피해 배율 = 레벨·장비 × 역할 (딜러 1.2 · 힐러 0.8 — 던전) × 던전 캐릭터 배율. 스킬 피해에는 역할을 곱하지 않는다 */
 function weaponMul(p: PlayerState): number {
-  return dmgMul(p) * (roleOn ? ROLE_DMG[roleOf(p)] * (CHAR_PVE[p.char] ?? 1) : 1)
+  return dmgMul(p) * (roleOn ? ROLE_DMG[roleOf(p)] : 1)
 }
 
 /** 치유 배율: 스킬 위력 × 힐러 1.5 (던전) */
 function healMul(p: PlayerState): number {
-  return skillPow * (roleOn && roleOf(p) === 'heal' ? 1.5 : 1)
+  // 레벨 맞춤 투기장: 회복 스킬은 절반 — 5랭크 치킨 나눔이 9초마다 체력 반을 채워 통천란이 피해를 반으로 깎아도 60% 를 이겼다
+  return skillPow * (roleOn && roleOf(p) === 'heal' ? 1.5 : 1) * (p.even ? 0.5 : 1)
 }
 
 /** 체력을 채우고 떠오르는 숫자를 띄운다. 실제로 찬 만큼을 돌려준다 */
@@ -2175,7 +2201,7 @@ function stepPlayer(state: GameState, map: GameMap, p: PlayerState, input: Input
   // 회전 공격(주방 대참사): 0.25초마다 주변을 친다
   if (p.fx[FX_WHIRL] > 0 && p.fx[FX_WHIRL] % 15 === 0) {
     const dun = state.mode === 'dungeon'
-    aoe(state, map, p, p.x, p.y, (dun ? 3 : 2.4) * TILE, dun ? 65 : 35, { knock: 3, id: 'kitchen', quiet: true })
+    aoe(state, map, p, p.x, p.y, (dun ? 3 : 2.4) * TILE, p.carpetDmg, { knock: 3, id: 'kitchen', quiet: true })
   }
 
   // 줍기: 내 전리품·버려진 것 위를 지나가면 줍는다 (디아블로처럼 한 번 클릭 대신 — 슈터는 손이 바쁘다)
@@ -2433,6 +2459,9 @@ const BOSS_HIT_CD = 20
  * 플레이어가 플레이어를 때린다(투기장 — 덕의 hurt). 킬·힐팩·승리 판정까지.
  * part = 부위(머리·몸·다리). 스킬 피해는 몸통으로 친다.
  */
+/** 투기장 캐릭터 배율 — "레벨 맞춤" 판은 따로 맞춘 값 */
+const charPvp = (p: PlayerState): number => (p.even ? CHAR_EVEN : CHAR_PVP)[p.char] ?? 1
+
 function hurtPvp(state: GameState, shooter: PlayerState, victim: PlayerState, dmg: number, part: number, hx: number, hy: number): void {
   if (dmg <= 0 || !victim.alive || victim.left) return
   // 풍월란은 투기장에서도 탱커답게 조금 덜 맞는다 (역할 효과는 던전에만 있다 — state.ts PUNGWOL)
@@ -2458,7 +2487,7 @@ function hurtPvp(state: GameState, shooter: PlayerState, victim: PlayerState, dm
   victim.hp = 0
   die(state, victim, shooter.id)
   if (hasLeg(shooter, LEG_FRENZY)) buffRate(shooter, 180, 1.25)
-  if (hasLeg(shooter, LEG_AMMO)) shooter.pierceShots = Math.min(6, shooter.pierceShots + 3)
+  if (hasLeg(shooter, LEG_AMMO)) shooter.pierceShots = Math.max(shooter.pierceShots, Math.min(6, shooter.pierceShots + 3))
   shooter.kills++
   shooter.killStreak++
   if (shooter.killStreak > shooter.bestStreak) shooter.bestStreak = shooter.killStreak
@@ -2636,10 +2665,10 @@ function swingAt(state: GameState, map: GameMap, p: PlayerState, range: number, 
     // 거대한 보스는 조준이 아니라 등 뒤에서 휘둘렀는가 (fromBehind — 2026-10-09)
     const crit = isGiant(m) ? fromBehind(m, p.x - m.x, p.y - m.y) : m.id === aimed
     hurtMonster(state, m, crit ? Math.round(dmg * (headMult(w) + p.st[ST_CRIT] / 100)) : dmg, p.id, crit, m.x, m.y)
-    // 집중: 총알 명중처럼 +2 (치명타 +4) — 예전에는 근접이 빠져 철면란 · 승빠란 · 우재란은 저절로 차는 것뿐이었다. 한 번 휘둘러 셋까지
+    // 집중: 총알 명중처럼 무기마다 (weapons.ts focus · 치명타는 두 배) — 예전에는 근접이 빠져 철면란 · 승빠란 · 우재란은 저절로 차는 것뿐이었다. 한 번 휘둘러 셋까지
     if (state.mode === 'dungeon' && focusHits < 3) {
       focusHits++
-      p.focus = Math.min(100, p.focus + (crit ? 4 : 2) * (1 + 0.1 * (p.build.r[9] ?? 0)))
+      p.focus = Math.min(100, p.focus + (w.focus ?? 2) * (crit ? 2 : 1) * (1 + 0.1 * (p.build.r[9] ?? 0)))
     }
     n++
   }
@@ -2654,7 +2683,7 @@ function swingAt(state: GameState, map: GameMap, p: PlayerState, range: number, 
       if (Math.abs(angleDiff(atan2A(dy, dx), p.aim)) > arc) continue
       if (rayCast(map, p.x, p.y, victim.x, victim.y, 'bullet', true).blocked) continue
       // 투기장 배율은 근접에도 (2026-09-19 — 예전에는 총알에만 걸렸다) · 캐릭터 배율도 (2026-10-17 — 근접 캐릭터는 CHAR_PVP 가 안 걸렸다)
-      hurtPvp(state, p, victim, Math.round(dmg * (WEAPONS[p.weapon].pvp ?? 1) * (CHAR_PVP[p.char] ?? 1)), PART_BODY, victim.x, victim.y)
+      hurtPvp(state, p, victim, Math.round(dmg * (WEAPONS[p.weapon].pvp ?? 1) * charPvp(p)), PART_BODY, victim.x, victim.y)
       n++
     }
   }
@@ -2693,6 +2722,7 @@ function spawnBullet(state: GameState, p: PlayerState, mx: number, my: number, a
     forceCrit: p.fx[FX_CRIT] > 0,
   }
   if (o.breaker) b.breaker = true
+  if (casting) b.sk = true
   state.bullets.push(b)
 }
 
@@ -2793,12 +2823,24 @@ function buffPow(p: PlayerState, ticks: number, mul: number): void {
 
 /** 지금 쓰는 스킬의 위력 배율 (aoe 가 피해에 곱한다) */
 let skillPow = 1
+/** 지금 쓰는 스킬의 지속 배율 (강화 · 조종 스킬의 랭크 — skills.ts DUR_SKILLS · 던전만) · 받는 피해 감소가 늘 수 있는 상한 틱 · 고른 5랭크 변형 */
+let skillDur = 1
+let guardCap = 0
+let castM5 = 0
+/** 시전 중 (이때 나간 탄은 스킬의 것) */
+let casting = false
+/** 이 스킬이 거는 효과의 틱 */
+const D = (ticks: number) => Math.round(ticks * skillDur)
+/** 받는 피해 감소 · 도발의 틱: 늘어난 몫이 재사용의 GUARD_UPTIME 을 넘지 않는다 */
+const DG = (ticks: number) => Math.min(D(ticks), Math.max(ticks, guardCap))
+/** 받는 피해를 줄이는 효과들 (연장 · 긴 여운도 상한을 본다) */
+const GUARD_FX: readonly number[] = [FX_GUARD, FX_WHIRL, FX_PARTYDR, FX_REFLECT, FX_KENWANG]
 
 function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number): void {
   const node = slotNode(p, slot)
   const id: SkillId = nodeSkill(p, node < 0 ? 0 : node)
   const def = SKILLS[id]
-  p.cd[slot] = Math.round(def.cd * (1 - p.st[ST_CDR] / 100) * (node >= 0 ? nodeCd(p.build, node) : 1))
+  p.cd[slot] = Math.round(def.cd * (1 - p.st[ST_CDR] / 100) * (node >= 0 ? nodeCd(p.build, node, variantKind(id)) : 1))
   if (state.mode === 'dungeon' && node >= 0) p.focus = Math.max(0, p.focus - focusCost(def, p.build, node))
   const kind = variantKind(id)
   skillPow = (node >= 0 ? nodePow(p.build, node, kind) : 1) * (1 + p.st[ST_SKILLPOW] / 100)
@@ -2813,6 +2855,12 @@ function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number)
   const hp0 = vm && kind === 'heal' ? state.players.map((q) => q.hp) : null
   if (vm && kind === 'blast') aoeLog = []
   castV5 = kind === 'blast' ? vm : 0
+  castM5 = v5
+  casting = true
+  // 강화 · 조종 스킬은 랭크가 지속으로 간다 (B4 — 투기장은 예전 그대로). "연장" · 긴 여운 +50% 도 여기에 더한다
+  const dur = dun && node >= 0 && durSkill(id)
+  skillDur = dur ? nodeDur(p.build, node) + ((kind === 'buff' && vm & 1) || (kind === 'heal' && v5 === 1) ? 0.5 : 0) : 1
+  guardCap = Math.round(p.cd[slot] * GUARD_UPTIME)
   try {
     castSkillBody(state, map, p, slot, id, def)
     if (state.mode === 'dungeon') treeTwist(state, map, p, id, def)
@@ -2825,19 +2873,32 @@ function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number)
         for (const q of share) {
           if (i === FX_RATE) buffRate(q, Math.round(inc * 0.5), p.rateMul)
           else q.fx[i] = Math.max(q.fx[i], Math.round(inc * 0.5))
+          // 레드카펫 · 주방 대참사는 한 번 피해를 사람이 들고 있다 — 빠뜨려 나눠 받은 동료는 0 피해였다 (2026-12-22)
+          if (i === FX_WHIRL || i === FX_CARPET) q.carpetDmg = Math.max(q.carpetDmg, p.carpetDmg)
         }
-        if (vm & 1) p.fx[i] = fx0[i] + Math.round(inc * 1.5)
+        // 랭크가 지속으로 가는 스킬은 D · DG 가 이미 늘렸다
+        if (vm & 1 && !dur) p.fx[i] = fx0[i] + Math.round(GUARD_FX.includes(i) ? Math.min(inc * 1.5, Math.max(inc, guardCap)) : inc * 1.5)
       }
+      // 관통탄 갈래의 나눔: 지속이 아니라 발 수라 위에서 안 잡힌다 — 총을 든 동료에게 절반 발
+      if (vm & 2 && baseSkill(id) === 'pierce') for (const q of share) if (!WEAPONS[q.weapon].melee) q.pierceShots = Math.max(q.pierceShots, Math.round(p.pierceShots / 2))
     }
     if (hp0)
       for (const q of state.players) {
         const d = q.hp - (hp0[q.id] ?? q.hp)
         if (d <= 0 || !q.alive) continue
         if (vm & 1) healPlayer(state, q, d * 0.4)
-        if (vm & 2) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], 240)
+        // 응급 처치 · 치킨 나눔은 받는 피해 -30% 4초가 이미 들어 있다 — "빠른 발"(이동 +40% 4초). 대수술은 "보호"
+        if (vm & 2) {
+          const f = dur ? FX_PARTYDR : FX_SWIFT
+          q.fx[f] = Math.max(q.fx[f], 240)
+        }
       }
   } finally {
     skillPow = 1
+    skillDur = 1
+    guardCap = 0
+    castM5 = 0
+    casting = false
     aoeLog = null
     castV5 = 0
   }
@@ -2855,11 +2916,11 @@ function treeTwist(state: GameState, map: GameMap, p: PlayerState, id: SkillId, 
       tauntNear(state, p, 6 * T, 180)
       break
     case 'chim_mark': // 침착란(정밀): 정예 · 우두머리를 더 아프게
-      for (const m of state.monsters) if (m.hp > 0 && m.elite && len(m.x - p.x, m.y - p.y) <= 18 * T) m.vulnPct = Math.max(m.vulnPct, 50)
+      for (const m of state.monsters) if (m.hp > 0 && m.elite && len(m.x - p.x, m.y - p.y) <= 18 * T) m.vulnPct = Math.max(m.vulnPct, 50 + (castM5 === 1 ? 10 : 0))
       break
     case 'dg_replay': // 단군란(소음기 권총): 더 많이 · 잠깐 모두 치명타
-      p.pierceShots = 10
-      p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], 120)
+      p.pierceShots = D(10)
+      p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], D(120))
       break
     case 'mg_flask': {
       // 매직란(힐러): 약병이 떨어질 자리의 동료도 고친다
@@ -2890,7 +2951,7 @@ function treeTwist(state: GameState, map: GameMap, p: PlayerState, id: SkillId, 
       aoe(state, map, p, p.x, p.y, 3 * T, 0, { stun: 60, id: 'pancharge', quiet: true })
       break
     case 'td_crow': // 통천란(힐러 · 닭): 새벽 울음에 동료가 빨라진다
-      for (const q of alliesFx(state, p, 8 * T)) buffRate(q, 240, 1.3)
+      for (const q of alliesFx(state, p, 8 * T)) buffRate(q, D(240), 1.3)
       break
     case 'jw_turn': // 우재란(런웨이): 칼바람을 타고 빠르게
       p.fx[FX_SWIFT] = Math.max(p.fx[FX_SWIFT], 180)
@@ -2914,6 +2975,8 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
   const id = baseSkill(realId)
   // 궁극기는 던전에서 확실히 세게 (2026-09-19 "궁극기가 일반 스킬보다 효과가 작은 게 많다 — 확실히 우위로"). 투기장은 그대로
   const dun = state.mode === 'dungeon'
+  // 던진 것 · 관통 저격 · 회전의 위력 (2026-12-22 부터 랭크를 받는다). 투기장은 예전 그대로 — 5랭크 관통 저격 한 발에 Lv30 이 쓰러진다
+  const pw = dun ? skillPow : 1
   let tx = p.x
   let ty = p.y
   if (def.reach) {
@@ -2927,13 +2990,13 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
   switch (id) {
     // ---- 철면란
     case 'ironwall': {
-      p.fx[FX_GUARD] = 240
-      tauntNear(state, p, 7 * T, 240)
+      p.fx[FX_GUARD] = DG(240)
+      tauntNear(state, p, 7 * T, DG(240))
       break
     }
     case 'barrage':
-      buffRate(p, 240, 2)
-      p.fx[FX_FREEAMMO] = 240
+      buffRate(p, D(240), 2)
+      p.fx[FX_FREEAMMO] = D(240)
       break
     case 'roar': {
       aoe(state, map, p, p.x, p.y, (dun ? 6 : 5) * T, dun ? 220 : 120, { stun: dun ? 180 : 120, knock: dun ? 10 : 8, id })
@@ -2943,25 +3006,25 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     }
     // ---- 침착란
     case 'pierce':
-      p.pierceShots = 6
+      p.pierceShots = D(6)
       break
     case 'grenade':
-      state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: tx, y: ty, t: 42, max: 42, v5: castV5 || undefined })
+      state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: tx, y: ty, t: 42, max: 42, v5: castV5 || undefined, pw })
       break
     case 'composure':
-      p.fx[FX_CRIT] = dun ? 480 : 360
-      buffRate(p, dun ? 480 : 360, dun ? 2 : 1.5)
+      p.fx[FX_CRIT] = dun ? D(480) : 360
+      buffRate(p, dun ? D(480) : 360, dun ? 2 : 1.5)
       break
     // ---- 단군란
     case 'broadcast': {
       for (const m of state.monsters) {
         if (m.hp <= 0 || len(m.x - p.x, m.y - p.y) > 18 * T) continue
-        m.mark = 480
-        m.vuln = 480
-        m.vulnPct = Math.max(m.vulnPct, 25)
+        m.mark = D(480)
+        m.vuln = D(480)
+        m.vulnPct = Math.max(m.vulnPct, 25 + (castM5 === 1 ? 10 : 0))
       }
       // 카메라 앞이라 괴물이 몸을 사린다: 던전에서 8초간 나와 곁의 동료가 받는 피해 -30% (포효의 가호와 같은 효과)
-      if (state.mode === 'dungeon') for (const q of alliesFx(state, p, 8 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], 480)
+      if (state.mode === 'dungeon') for (const q of alliesFx(state, p, 8 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], DG(480))
       break
     }
     case 'fanfire': {
@@ -3002,16 +3065,16 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'surgery': {
       // 던전: 12칸 · 그 뒤 8초간 받는 피해 -50%
-      if (dun) for (const q of alliesNear(state, p, 12 * T)) q.fx[FX_GUARD] = Math.max(q.fx[FX_GUARD], 480)
+      if (dun) for (const q of alliesNear(state, p, 12 * T)) q.fx[FX_GUARD] = Math.max(q.fx[FX_GUARD], DG(480))
       for (const q of alliesFx(state, p, (dun ? 12 : 8) * T, true)) {
         if (q.downed) {
-          raise(state, q, q.maxHp, 180)
+          raise(state, q, q.maxHp, D(180))
           p.revives++
           state.events.push({ type: 'revive', p: q.id, by: p.id, x: q.x, y: q.y })
         } else {
           const amount = q.maxHp - q.hp
           q.hp = q.maxHp
-          q.invuln = Math.max(q.invuln, 180)
+          q.invuln = Math.max(q.invuln, D(180))
           if (amount > 0) state.events.push({ type: 'heal', p: q.id, x: q.x, y: q.y, amount: Math.round(amount) })
         }
       }
@@ -3036,6 +3099,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'kitchen':
       p.fx[FX_WHIRL] = dun ? 420 : 300
+      p.carpetDmg = Math.round((dun ? 65 : 35) * pw)
       break
     // ---- 옥냥란
     case 'catstep':
@@ -3051,18 +3115,18 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'railshot': {
       const { x: mx, y: my } = muzzle(map, p)
-      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: state.mode === 'dungeon' ? 260 : 200, life: 50, pierce: 99, breaker: state.mode === 'dungeon', headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
+      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round((dun ? 260 : 200) * pw), life: 50, pierce: 99, breaker: state.mode === 'dungeon', headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
       p.shots++
       state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
       break
     }
     case 'ninelives':
-      p.fx[FX_SNIPE] = 480
-      buffRate(p, 480, 3)
+      p.fx[FX_SNIPE] = D(480)
+      buffRate(p, D(480), 3)
       // 던전: 그동안 받는 피해 -30% · 모든 탄이 치명타
       if (dun) {
-        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], 480)
-        p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], 480)
+        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], DG(480))
+        p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], D(480))
       }
       break
     // ---- 주펄란
@@ -3122,7 +3186,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     // ---- 기열란
     case 'overdrive':
       p.streak = Math.max(p.streak, GIYEOL.maxStacks)
-      buffRate(p, 300, 1.3)
+      buffRate(p, D(300), 1.3)
       break
     case 'shout': {
       // 던전 (기열란 딜러 — 2026-09-19 탱커에서 바뀜): 앞 6칸 · 120 피해, 맞힌 괴물 하나마다 뇌절 한 칸
@@ -3131,8 +3195,8 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     }
     case 'kingrage':
-      p.fx[FX_KING] = dun ? 600 : 480
-      if (dun) buffRate(p, 600, 1.5)
+      p.fx[FX_KING] = dun ? D(600) : 480
+      if (dun) buffRate(p, D(600), 1.5)
       break
     // ---- 풍월란
     // 우재란 트리 스킬 "칼바람" (옛 돌풍)
@@ -3142,11 +3206,11 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     // ---- 풍월란 (2026-09-20 탱커: 바람 셋 → 훈수 · 꼬꼬꼬 · 켠왕)
     case 'advice':
       // 훈수: 채팅창의 훈수가 쏟아진다 — 끌어모으고 약하게 만든다
-      tauntNear(state, p, (dun ? 10 : 8) * T, dun ? 360 : 300)
+      tauntNear(state, p, (dun ? 10 : 8) * T, dun ? D(360) : 300)
       for (const m of state.monsters) {
         if (m.hp <= 0 || len(m.x - p.x, m.y - p.y) > (dun ? 10 : 8) * T) continue
-        m.vuln = Math.max(m.vuln, dun ? 360 : 300)
-        m.vulnPct = Math.max(m.vulnPct, 25)
+        m.vuln = Math.max(m.vuln, dun ? D(360) : 300)
+        m.vulnPct = Math.max(m.vulnPct, 25 + (castM5 === 1 ? 10 : 0))
       }
       break
     case 'cluck': {
@@ -3157,9 +3221,9 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     }
     case 'kenwang':
       // 켠왕: 깰 때까지 안 끈다 — 버티고 끌어모은다
-      p.fx[FX_KENWANG] = dun ? 720 : 600
+      p.fx[FX_KENWANG] = dun ? DG(720) : 600
       tauntNear(state, p, 8 * T, 120)
-      for (const q of alliesFx(state, p, 6 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], dun ? 720 : 600)
+      for (const q of alliesFx(state, p, 6 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], dun ? DG(720) : 600)
       break
     // ---- 통천란
     case 'snack': {
@@ -3178,7 +3242,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'angelshot': {
       const { x: mx, y: my } = muzzle(map, p)
-      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: 400, life: 60, pierce: 99, breaker: dun, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
+      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round(400 * pw), life: 60, pierce: 99, breaker: dun, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
       p.shots++
       state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
       // 던전: 빛의 기둥 — 조준 방향 18칸 줄 위의 모든 괴물에 900 피해 · 2초 기절 (한 마리 400 은 70초 궁극기로 너무 약했다)
@@ -3221,11 +3285,11 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     case 'encore':
       for (let k = 0; k < p.cd.length; k++) if (k !== slot) p.cd[k] = 0
       p.focus = 100
-      buffRate(p, 360, dun ? 2 : 1.5)
+      buffRate(p, D(360), dun ? 2 : 1.5)
       // 던전: 8칸 안 동료도 6초간 연사 +50%, 나는 받는 피해 -30%
       if (dun) {
-        for (const q of alliesFx(state, p, 8 * T)) if (q !== p) buffRate(q, 360, 1.5)
-        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], 360)
+        for (const q of alliesFx(state, p, 8 * T)) if (q !== p) buffRate(q, D(360), 1.5)
+        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], DG(360))
       }
       break
   }
@@ -3355,8 +3419,9 @@ function stepThrows(state: GameState, map: GameMap, grid: Grid): void {
     }
     const owner = state.players[t.owner]
     if (owner) {
-      aoe(state, map, owner, t.x, t.y, 3 * TILE, 80, { stun: 60, knock: 4, id: 'grenade' })
-      if (t.v5) blastVariant(state, owner, { x: t.x, y: t.y, r: 3 * TILE, dmg: 80 }, t.v5)
+      const dmg = 80 * (t.pw ?? 1)
+      aoe(state, map, owner, t.x, t.y, 3 * TILE, dmg, { stun: 60, knock: 4, id: 'grenade' })
+      if (t.v5) blastVariant(state, owner, { x: t.x, y: t.y, r: 3 * TILE, dmg }, t.v5)
     }
   }
   state.throws.length = write
@@ -3494,7 +3559,7 @@ function applyHit(state: GameState, b: Bullet, m: Monster, dOff: number): boolea
   hurtMonster(state, m, dmg, b.owner, crit, b.x, b.y)
   {
     const sh = state.players[b.owner]
-    if (sh) sh.focus = Math.min(100, sh.focus + (crit ? 4 : 2) * (1 + 0.1 * (sh.build.r[9] ?? 0)))
+    if (sh) sh.focus = Math.min(100, sh.focus + (b.sk ? SKILL_FOCUS : (w.focus ?? 2)) * (crit ? 2 : 1) * (1 + 0.1 * (sh.build.r[9] ?? 0)))
   }
   return false
 }
@@ -3522,7 +3587,7 @@ function applyHitPlayer(state: GameState, b: Bullet, victim: PlayerState, dOff: 
   const shooter = state.players[b.owner]
   if (shooter.char === 'jupeol' && dist < JUPEOL.range) dmg *= JUPEOL.mult
   if (shooter.char === 'giyeol') dmg *= 1 + Math.min(GIYEOL.maxStacks, shooter.streak) * GIYEOL.perHit
-  dmg *= CHAR_PVP[shooter.char] ?? 1
+  dmg *= charPvp(shooter)
   // 투기장 배율 (2026-09-19 재장전을 없앤 뒤 tools/arena.ts 로 맞춘 값 — 던전 밸런스와 따로)
   dmg *= w.pvp ?? 1
   dmg = Math.round(dmg)
@@ -3737,7 +3802,7 @@ function killMonster(state: GameState, m: Monster, by: number, suicide: boolean)
       if (killer.st[ST_LIFEKILL] > 0 && isActive(killer)) killer.hp = Math.min(killer.maxHp, killer.hp + killer.st[ST_LIFEKILL])
       if (hasLeg(killer, LEG_CORPSE) && rand(state.rng) < 0.25) booms.push({ x: m.x, y: m.y, r: 70, dmg: Math.round(m.maxHp * 0.3), by: killer.id, safe: true })
       if (hasLeg(killer, LEG_FRENZY)) buffRate(killer, 180, 1.25)
-      if (hasLeg(killer, LEG_AMMO)) killer.pierceShots = Math.min(6, killer.pierceShots + 3)
+      if (hasLeg(killer, LEG_AMMO)) killer.pierceShots = Math.max(killer.pierceShots, Math.min(6, killer.pierceShots + 3))
     }
     reward(state, m, def)
     // 체력 구슬: 졸개는 종류별 확률 ×1.5 · 정예는 하나 확정 · 우두머리·보스는 둘 (물약을 없앤 몫 — GLOBE_DROP_MUL)
@@ -3848,19 +3913,14 @@ export const HORDE_SIZE = 10
 const HORDE_HP = 1.5
 
 /** 이 지역 무리에 나오는 괴물 종류 (populate 와 같은 무리 — 도망치는 고블린 · 보스는 빼고) */
-function areaKinds(area: number): number[] {
-  const def = areaDef(area)
-  const set = new Set<number>()
-  for (const p of def.packs ?? ACTS[def.act]?.packs ?? []) for (const g of p.groups) set.add(g[0])
+function areaKinds(area: number, tier: number | undefined): number[] {
+  const set = new Set(areaPacks(area, tier).flatMap((p) => p.groups.map((g) => g[0])))
   return [...set].filter((k) => !MONSTER_LIST[k].boss && MONSTER_LIST[k].attack !== 'flee').sort((a, b) => a - b)
 }
 
-/** 막마다 부를 수 있는 괴물 종류 (막 무리 · 그 막 지역 무리에 나오는 것 — 도망치는 고블린 · 보스는 빼고) */
-function summonPool(act: number): number[] {
-  const set = new Set<number>()
-  for (const p of ACTS[act]?.packs ?? []) for (const g of p.groups) set.add(g[0])
-  for (const a of AREAS) if (a.act === act) for (const p of a.packs ?? []) for (const g of p.groups) set.add(g[0])
-  return [...set].filter((k) => !MONSTER_LIST[k].boss && MONSTER_LIST[k].attack !== 'flee').sort((a, b) => a - b)
+/** 막마다 부를 수 있는 괴물 종류 (막 무리 · 그 막 지역 무리 · 악몽부터 손님 막에 나오는 것 — 시련은 부르는 쪽이 0 을 넘겨 손님을 뺀다 · 도망치는 고블린 · 보스는 빼고) */
+function summonPool(act: number, tier: number | undefined): number[] {
+  return [...actPackKinds(act, tier)].filter((k) => !MONSTER_LIST[k].boss && MONSTER_LIST[k].attack !== 'flee').sort((a, b) => a - b)
 }
 
 /**
@@ -3884,8 +3944,8 @@ function summon(state: GameState, map: GameMap, p: PlayerState, tier: number, se
   const hpMul = (1 + 0.6 * Math.max(0, seats - 1)) * levelHp(lvl) * tr.hp * (rs?.hp ?? 1) * (tier === SUM_HORDE ? HORDE_HP : 1)
   const pow = Math.round(levelPow(lvl) * tr.pow * (rs?.pow ?? 1))
   // 좀비 떼는 이 지역에 나오는 괴물로 (없으면 막 전체)
-  const here = tier === SUM_HORDE ? areaKinds(p.area) : []
-  const pool = here.length ? here : summonPool(act)
+  const here = tier === SUM_HORDE ? areaKinds(p.area, state.tier) : []
+  const pool = here.length ? here : summonPool(act, isRift(p.area) ? 0 : state.tier)
   const boss = AREAS.find((a) => a.act === act && a.boss !== undefined)?.boss
   const guns = tier === SUM_GUN ? GUN_KINDS : null
   const kind = tier === SUM_BOSS && boss !== undefined ? boss : guns ? guns[randInt(state.rng, 0, guns.length)] : pool[randInt(state.rng, 0, pool.length)] ?? GHOUL_KIND
@@ -4008,11 +4068,10 @@ function reward(state: GameState, m: Monster, def: MonsterDef): void {
     // 레벨 차이: 괴물보다 5 레벨 넘게 높으면 경험치가 확 준다 (xpGapMul — 낮은 곳에서 오래 잡아 올리지 못하게)
     // 막 배율(1막은 지역을 줄여 더 준다 — ACTS.xp)
     // 시련은 단계만큼 경험치 · 골드 · 전리품 등급이 오른다 (막 배율 대신)
-    const rs = state.mode === 'dungeon' && state.rift && state.rift.area === state.curArea ? riftScale(state.rift.stage) : null
+    const rs = state.mode === 'dungeon' && state.rift && state.rift.area === state.curArea ? riftScale(state.rift.stage, state.tier) : null
     const actXp = rs ? rs.xp : state.mode === 'dungeon' ? (ACTS[areaDef(state.curArea).act]?.xp ?? 1) : 1
-    // 악몽 · 지옥의 숙련 경험치(만렙 뒤)만 레벨 차이 감소를 40% 밑으로 내리지 않는다 — 보통을 깬 Lv30 이 악몽 1막(지역 11 ~ 18)에서 5% 만 받아
-    // 한 시간 남짓 성장 없이 돌았다 (2026-10-25 검토 · 사용자: "개발 적게 권장대로"). 레벨 올리기는 그대로(낮은 곳은 경험치로 막는다)
-    const gap = p.level >= LEVEL_CAP && state.tier >= 1 ? Math.max(0.4, xpGapMul(p.level, m.lvl)) : xpGapMul(p.level, m.lvl)
+    // (악몽 · 지옥의 숙련 경험치 바닥 40% 는 뺐다 — 악몽이 레벨 24 부터라 만렙도 85% 는 받는다 · 2026-12-22 areaLevel)
+    const gap = xpGapMul(p.level, m.lvl)
     gainXp(state, p, Math.round(xpFor(m) * gap * actXp * (1 + p.st[ST_XP] / 100) * (p.shrineT > 0 && p.shrine === 2 ? 1.5 : 1)))
     // 전리품 (GUIDE 9장): 졸개는 골드 더미 35% · 아이템 10~16%(일반·마법만) / 정예는 골드 둘 · 아이템 1~2(희귀·전설도) /
     // 우두머리·보스는 **전리품 분수** — 골드 다섯 · 아이템 3~4(보스 5~6), 첫 아이템은 희귀 이상, 신화가 드물게 (items.ts DROP_TABLE).
@@ -4312,13 +4371,12 @@ function runCommand(state: GameState, map: GameMap, p: PlayerState, cmd: number,
     wear(arg)
   } else if (cmd === CMD_EQUIP_BEST) {
     for (let s = 0; s < SLOT_COUNT; s++) {
-      const cur = p.equip[s]
       let best = -1
-      let bs = cur ? itemScore(cur) : -1
+      let bs = 0
       for (let i = 0; i < p.bag.length; i++) {
         const it = p.bag[i]
         if (it.slot !== s || !wieldable(it)) continue
-        const sc = itemScore(it)
+        const sc = p.equip[s] ? wearGain(it, p.equip) : 99 + itemScore(it)
         if (sc > bs) {
           bs = sc
           best = i
@@ -4703,7 +4761,7 @@ function moveMonster(map: GameMap, m: Monster, def: MonsterDef, tx: number, ty: 
   let speed = away ? def.speed * 0.8 : def.speed
   if (m.elite & EA_FAST) speed *= AFFIX_TUNE.fast
   if (m.rage) speed *= RAGE_SPEED
-  if (def.boss) speed *= BOSS_PLANS[def.id]?.speed[m.stage] ?? 1
+  if (def.boss) speed *= rageSpeed(m, def)
   if (m.slow > 0) speed *= 0.5
   const r = moveCircle(map, m.x, m.y, bodyR(m), dirX * speed, dirY * speed)
   m.x = r.x
@@ -4760,15 +4818,26 @@ function addStagger(state: GameState, m: Monster, add: number): void {
 }
 
 /** 보스 단계: 체력이 정한 비율 아래로 내려가는 순간 분노 — 차례가 길어지고 간격이 짧아진다. 여왕 · 관리인 · 군주는 졸개를 부른다 */
+/** 막 보스가 시작하는 단계: 악몽 · 지옥은 1 (후원 소환 보스 · 시련의 수호자는 0 — 난이도와 상관없이 예전 그대로) */
+const rageFrom = (state: GameState, m: Monster): number => ((state.tier ?? 0) > 0 && m.sum === undefined && m.rg !== 1 ? 1 : 0)
+
+/** 분노 단계의 빠르기 (끝 단계를 넘으면 끝 단계) */
+function rageSpeed(m: Monster, def: MonsterDef): number {
+  const v = BOSS_PLANS[def.id]?.speed
+  return v ? v[Math.min(m.stage, v.length - 1)] : 1
+}
+
 function bossStage(state: GameState, m: Monster, def: MonsterDef): void {
   const plan = BOSS_PLANS[def.id]
   if (!plan) return
   const k = m.hp / m.maxHp
-  let stage = 0
+  // 악몽부터는 한 단계 위로 센다 — 끝 단계를 넘는 수는 차례 · 간격 · 빠르기에서 끝 단계로 본다(체력 반의 졸개 부르기 · 배너는 그대로 일어난다)
+  const up = rageFrom(state, m)
+  let stage = up
   for (const t of plan.stages) if (k <= t) stage++
   if (stage <= m.stage) return
   m.stage = stage
-  state.events.push({ type: 'bossRage', m: m.id, kind: m.kind, stage, x: m.x, y: m.y })
+  state.events.push({ type: 'bossRage', m: m.id, kind: m.kind, stage: stage - up, x: m.x, y: m.y })
   if (def.id === 'lord') summonKind(state, m, SHADE_KIND, LORD.shades, LORD.shadeMax, LORD.shadeHp)
   else if (def.id === 'queen') summonKind(state, m, SPIDER_KIND, QUEEN.brood, QUEEN.broodMax, QUEEN.broodHp)
   else if (def.id === 'warden') summonKind(state, m, SHIELD_KIND, WARDEN.guards, WARDEN.guardMax, WARDEN.guardHp)

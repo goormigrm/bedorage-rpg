@@ -1581,6 +1581,7 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 .sk-up.big:not([disabled]) { background: linear-gradient(180deg, #6a4c18, #3a2a10); border-color: #f1d58a; color: #fff3c4; }
 .sk-up.big:not([disabled]):hover { filter: brightness(1.25); }
 .skp .sk-d { font-size: 14.5px; color: #e2d6bc; margin: 4px 0 6px; }
+.skp .sk-d small { margin-left: 10px; font-size: 13px; color: #a89a7c; white-space: nowrap; }
 .skp .sk-f { font-size: 13px; gap: 10px; }
 .skp .sk-f button { padding: 5px 12px; font: 800 14px "IBM Plex Sans KR", sans-serif; margin-left: 4px; border-radius: 5px; }
 

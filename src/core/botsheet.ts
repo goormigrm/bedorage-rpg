@@ -7,10 +7,15 @@
 // **모두의 계산이 같아야 한다**(락스텝): 방 시드 · 방장 레벨 · 자리 번호로만 정한다 — 내 세이브를 섞지 않는다.
 
 import { ATTR_REC, CHARACTERS, CharacterId } from './characters'
-import { Item, LEVEL_CAP, MASTERY_CAP, SLOT_COUNT, Sheet, attrFree, emptySheet, masteryFree, rollItem } from './items'
+import { WEAPONS } from './weapons'
+import {
+  AFFIXES, Item, LEVEL_CAP, MASTERY_CAP, SLOT_AMULET, SLOT_ARMOR, SLOT_COUNT, SLOT_HELM, SLOT_RING, SLOT_WEAPON, ST_CDR, ST_CRIT, ST_DMG, ST_DR, ST_HP, ST_RATE, ST_SPEED, Sheet, WEAPON_IDS,
+  attrFree, emptySheet, masteryFree, rollItem,
+} from './items'
 import { CMD_ATTR, CMD_SKILL_UP } from './input'
 import { makeRng } from './rng'
-import { Build, MAX_RANK, ULT_NODE, defaultBuild, freePoints } from './skills'
+import { Build, MAX_RANK, ULT_NODE, defaultBuild, freePoints, sanitizeBuild, spentPoints } from './skills'
+import { QUESTS, questPoints } from './world'
 
 /** 그 레벨짜리 한 벌 (마법 등급 이상 — 사람도 이쯤이면 주워 갈아입는다) · 게임 중 봇 · 용병이 처지면 다시 굴린다(sim gainXp) */
 export function gear(char: CharacterId, level: number, seed: number): (Item | null)[] {
@@ -88,7 +93,7 @@ export function gearLevelOf(s: { level: number; equip: (Item | null)[] } | undef
 export function botSheet(char: CharacterId, level: number, ilvl: number, seed: number, quests: number[] = [], questBonus = 0, mlv = 0): Sheet {
   const lv = Math.max(1, Math.floor(level))
   const m = lv >= LEVEL_CAP ? Math.max(0, Math.floor(mlv)) : 0
-  return { ...emptySheet(), level: lv, equip: gear(char, Math.max(1, Math.floor(ilvl)), seed), build: build(lv, questBonus), attr: attrOf(char, lv), quests: [...quests], mlv: m, mst: masteryOf(m) }
+  return { ...emptySheet(), level: lv, equip: gear(char, Math.max(1, Math.floor(ilvl)), seed), build: build(lv, questBonus), attr: attrOf(char, lv), quests: [...quests], spx: Math.max(0, questBonus - questPoints(quests)), mlv: m, mst: masteryOf(m) }
 }
 
 /**
@@ -103,4 +108,53 @@ export function botSpendCmd(p: { level: number; attr: number[]; build: Build; sp
   }
   if (masteryFree(p.mlv, p.mst) > 0) return { cmd: CMD_ATTR, arg: 11 }
   return null
+}
+
+/** "레벨 맞춤" 의 장비 한 벌: 모두 같은 희귀 Lv30 — 옵션도 똑같이 굴린 정도의 85% (무기 종류만 제 것) */
+const EVEN_KIT: { slot: number; bt?: number; aff: number[] }[] = [
+  { slot: SLOT_WEAPON, aff: [ST_DMG, ST_RATE, ST_CRIT] },
+  { slot: SLOT_HELM, bt: 1, aff: [ST_DR, ST_HP, ST_CRIT] },
+  { slot: SLOT_ARMOR, bt: 1, aff: [ST_HP, ST_DR, ST_SPEED] },
+  { slot: SLOT_RING, bt: 0, aff: [ST_DMG, ST_HP, ST_RATE] },
+  { slot: SLOT_AMULET, bt: 1, aff: [ST_SPEED, ST_HP, ST_CDR] },
+]
+/** 보통을 다 깬 Lv30 의 퀘스트 스킬 포인트 */
+const EVEN_SP = questPoints(QUESTS.map(() => 3))
+
+/**
+ * 투기장 **레벨 맞춤** (2026-12-22 사용자 "너의 권고대로 다 진행해" — I1): 새로 온 시청자(Lv1)와 키운 사람(Lv30)이 붙으면 0승 23패라
+ * 싸움이 안 됐다. 모두 Lv30 · 같은 장비 한 벌 · 추천 능력치로 붙는다 — 스킬은 **자기가 찍은 것** 그대로이고, 모자란 포인트만 봇 차례로 채운다
+ * (처음 온 사람도 트리 스킬 넷을 쓴다). 무기 종류(소총 · 석궁 …)도 끼고 있던 것 그대로.
+ * 가방 · 보관함은 비운다(판 안에서 제 장비로 갈아 끼지 못하게). `even` 표가 있으면 어떤 길로도 저장되지 않는다(save.ts commitSheet).
+ * 같은 기록에서 모두가 같은 답을 낸다(락스텝) · 다시 하기로 한 번 더 거쳐도 같다
+ */
+export function evenSheet(s: Sheet | undefined, char: CharacterId): Sheet {
+  const own = s ?? emptySheet()
+  const b = sanitizeBuild(own.build)
+  for (const n of [2, 3]) if (b.r[n] === 0 && freePoints(LEVEL_CAP, b, EVEN_SP) > 0) b.r[n] = 1
+  while (freePoints(LEVEL_CAP, b, EVEN_SP) > 0) {
+    const n = botSkillNext(b)
+    if (n < 0) break
+    b.r[n]++
+  }
+  // 안 고른 변형은 첫째로 (판 안에서 고를 틈이 없다)
+  for (let n = 0; n <= ULT_NODE; n++) {
+    if (b.r[n] >= 3 && !b.m3[n]) b.m3[n] = 1
+    if (b.r[n] >= MAX_RANK && !b.m5[n]) b.m5[n] = 1
+  }
+  const base = CHARACTERS[char].weapon
+  const held = own.equip[SLOT_WEAPON]
+  const wt = held && WEAPONS[WEAPON_IDS[held.wt]]?.family === WEAPONS[base].family ? held.wt : WEAPON_IDS.indexOf(base)
+  const equip = EVEN_KIT.map(
+    (k): Item => ({
+      uid: 900000 + k.slot,
+      slot: k.slot,
+      wt: k.slot === SLOT_WEAPON ? wt : -1,
+      rarity: 2,
+      ilvl: LEVEL_CAP,
+      aff: k.aff.flatMap((i) => [i, Math.round((AFFIXES[i].base + AFFIXES[i].per * LEVEL_CAP) * 0.85)]),
+      ...(k.bt !== undefined ? { bt: k.bt } : {}),
+    }),
+  )
+  return { ...emptySheet(), level: LEVEL_CAP, gold: own.gold, stats: own.stats, equip, build: b, attr: attrOf(char, LEVEL_CAP), spx: spentPoints(b) - (LEVEL_CAP - 1), even: 1 }
 }

@@ -8,6 +8,7 @@ import { CharacterId, CHARACTERS } from '../core/characters'
 import { Sheet, emptySheet, sanitizeSheet } from '../core/items'
 import { PlayerState } from '../core/state'
 import { bossBit } from '../core/stats'
+import { questPoints } from '../core/world'
 
 /** 세이브 칸 수 */
 export const SAVE_SLOTS = 3
@@ -256,10 +257,12 @@ export function sheetOf(char: CharacterId): Sheet {
 /** 판의 플레이어 상태를 세이브에 적는다. 퀘스트는 그 판의 난이도 칸에 (보통 = quests · 악몽·지옥 = tq[난이도]) */
 /** 판 위의 캐릭터 → 기록 한 벌 (저장 · 투기장 다시 하기가 같이 쓴다 — 하나라도 빠지면 다음 판에 그만큼 잃는다) */
 export function playerSheet(p: PlayerState): Sheet {
-  return { level: p.level, xp: p.xp, gold: p.gold, equip: p.equip, bag: p.bag, bagMax: p.bagMax, gpity: p.gpity, stats: p.stats, stash: p.stash, stashMax: p.stashMax, wps: p.wps, potMax: p.potMax, build: p.build, attr: p.attr, mlv: p.mlv, mxp: p.mxp, mst: p.mst, rift: p.riftBest, quests: p.quests }
+  return { level: p.level, xp: p.xp, gold: p.gold, equip: p.equip, bag: p.bag, bagMax: p.bagMax, gpity: p.gpity, stats: p.stats, stash: p.stash, stashMax: p.stashMax, wps: p.wps, potMax: p.potMax, build: p.build, attr: p.attr, mlv: p.mlv, mxp: p.mxp, mst: p.mst, rift: p.riftBest, quests: p.quests, spx: p.spBonus - questPoints(p.quests), ...(p.even ? { even: 1 as const } : {}) }
 }
 
 export function commitSheet(p: PlayerState, tier = 0, played?: { act: number; sec: number }[], slot = activeSlot()): void {
+  // 투기장 "레벨 맞춤"의 빌린 레벨 · 장비는 어떤 길로도 적지 않는다 (판 끝 · 나가기 · 새로 고침 · 다시 하기 · 난입 — 세이브를 쓰는 곳은 여기뿐이다)
+  if (p.even) return
   const d = loadSave(slot)
   const prev = d.chars[p.char]
   const tq = (prev?.tq ?? []).slice()

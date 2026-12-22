@@ -10,12 +10,12 @@
 
 import { bt, isBright } from '../game/skin'
 import { CHARACTERS, CharacterDef, ROLE_INFO } from '../core/characters'
-import { focusCost, nodeCd, nodeSkill, slotNode } from '../core/skills'
+import { focusCost, nodeCd, variantKind, nodeSkill, slotNode } from '../core/skills'
 import { FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_PARTYDR, FX_SNIPE, FX_SWIFT, FX_WHIRL, SKILLS, SkillId } from '../core/skills'
 import { keyLabel, skillKeyLabel } from '../game/keymap'
 import { CURSE_WAVES, DEATH_RULE_LABEL, GameState, OBJ_CURSED, PlayerState, isTeamMatch, teamKills } from '../core/state'
-import { EA_UNIQUE, MONSTER_LIST, TIER_LABEL, isBossLike, tierOf } from '../core/monsters'
-import { AREAS, QUESTS, RIFT_TICKS, areaDef, isTown } from '../core/world'
+import { EA_UNIQUE, MONSTER_LIST, TIER_LABEL, isBossLike } from '../core/monsters'
+import { AREAS, QUESTS, RIFT_TICKS, areaDef, areaLevel, isTown } from '../core/world'
 import { WEAPONS } from '../core/weapons'
 import { LEVEL_CAP, MASTERY_XP, masteryFree, myGoldText, xpNeed, ST_CDR } from '../core/items'
 import { DON_SEAL } from '../core/donate'
@@ -475,7 +475,7 @@ export class D4Hud {
       }
       const id = nodeSkill(me, node)
       const def = SKILLS[id]
-      const cdTotal = def.cd * nodeCd(me.build, node)
+      const cdTotal = def.cd * nodeCd(me.build, node, variantKind(id))
       const cdK = (me.cd[k] ?? 0) / cdTotal
       const cost = focusCost(def, me.build, node)
       const poor = !def.ult && me.focus < cost
@@ -732,7 +732,7 @@ export class D4Hud {
           ? a.boss !== undefined
             ? `◆ ${MONSTER_LIST[a.boss].name}을(를) 쓰러뜨려라`
             : `◆ 우두머리 ${a.unique?.name ?? ''}`
-          : `◆ ${s.tier > 0 ? TIER_LABEL[s.tier] + ' · ' : ''}지역 레벨 ${a.level + tierOf(s.tier).lvl} · ${keyLabel('portal')} 타운 포털`
+          : `◆ ${s.tier > 0 ? TIER_LABEL[s.tier] + ' · ' : ''}지역 레벨 ${areaLevel(a.id, s.tier)} · ${keyLabel('portal')} 타운 포털`
       // 글이 칸을 넘지 않게 (2026-09-24 사용자): 목표는 낱말 단위로 세 줄까지 접고, 나머지는 줄여서 맞춘다
       c.font = `700 13.5px ${SANS}`
       const goalLines = wrapWords(c, goal, inner, 3)

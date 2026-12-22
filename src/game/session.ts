@@ -3,7 +3,7 @@
 
 import { ACHIEVEMENTS, achievedIds } from '../core/stats'
 import { BotMemory, Difficulty, DIFFICULTY_LABEL, botInput, makeBot } from '../core/bot'
-import { botSheet, botSpendCmd, gearLevelOf } from '../core/botsheet'
+import { botSheet, botSpendCmd, evenSheet, gearLevelOf } from '../core/botsheet'
 import { CHARACTERS, CHARACTER_LIST, CharacterId, displayNames } from '../core/characters'
 import { BTN_LOADING, BTN_SKILL1, BTN_SKILL2, BTN_SKILL3, BTN_SKILL4, CMD_AUTOPICK, CMD_PICK, CMD_DONATE, CMD_DONATE_HI, CMD_DONCAP, CMD_SKIN, Input, SlotGate } from '../core/input'
 import { DON_CAP_DEFAULT, DON_GAP, DON_GAP_SLACK, DON_DARK, DON_INVERT, DON_SEAL, DON_SHAKE, MARCH_SIZE, SUMMON_KEYS, donateEvent, effectFits } from '../core/donate'
@@ -13,7 +13,7 @@ import { StreamBadge, openStreamPanel } from '../ui/streamPanel'
 import { buildMap } from '../core/map'
 import { DEFAULT_MAP, MAPS, MapId, MapScale, scaleForPlayers } from '../core/maps'
 import { SUMMON_CAP, areaView, createState, dropPlayer, hashState, interpSnapshot, joinPlayer, joinSeat, partyLeader, snapshot, step, syncSandbags } from '../core/sim'
-import { ACTS, NPC_RANGE, actReached, areaDef, areaLayout, buildAreaMap, isTown, npcNear, questPoints, townNpcs, tierQuests, WAYPOINTS, wpBit } from '../core/world'
+import { ACTS, NPC_RANGE, actReached, areaDef, areaLayout, areaLevel, buildAreaMap, isTown, npcNear, questPoints, tierSheet, townNpcs, WAYPOINTS, wpBit } from '../core/world'
 import { GameMap } from '../core/map'
 import { WaypointPanel } from '../ui/waypoints'
 import { QuestLog, TownPanel } from '../ui/town'
@@ -21,7 +21,7 @@ import { Tutor } from '../ui/tutor'
 import { showEnding, showIntro } from '../ui/ending'
 import { showForgeFx } from '../ui/forgefx'
 import { isKey, keyLabel, keyOf, keysHintHtml, onKeymap } from './keymap'
-import { LORD_KIND, MONSTER_LIST, TIER_LABEL, isGiant, tierOf } from '../core/monsters'
+import { LORD_KIND, MONSTER_LIST, TIER_LABEL, isGiant } from '../core/monsters'
 import { SkillPanel } from '../ui/skilltree'
 import { CharSheet } from '../ui/charsheet'
 import { ChatBox, ChatLine, cleanChat } from '../ui/chat'
@@ -72,6 +72,8 @@ export interface SessionConfig {
   deathRule?: DeathRule
   /** 난이도 0 보통 · 1 악몽 · 2 지옥 */
   tier?: number
+  /** 투기장 "레벨 맞춤": 모두 Lv30 + 같은 장비 · 스킬은 자기 것 (core/botsheet.ts evenSheet) — 이 판은 세이브에 적지 않는다 */
+  even?: boolean
   /** 분위기 (dark = 🌙 공포스러움 · bright = ☀ 철면수심전용 — game/skin.ts). 방장이 정하고 모두가 같이 본다. 그림 · 소리 · 글만 다르다(sim 밖) */
   skin?: Skin
   /** 판 종류: 던전(협동) · 투기장(PvP — 덕의 대전 규칙). 기본 던전 */
@@ -102,7 +104,7 @@ export interface SessionConfig {
    */
   lobby?: LobbyLink
   /** 방 정보 (난입 안내용) */
-  roomInfo?: { map: string; mode: string; targetKills: number; size: number; deathRule?: number; tier?: number; kind?: string; skin?: string; lim?: number }
+  roomInfo?: { map: string; mode: string; targetKills: number; size: number; deathRule?: number; tier?: number; kind?: string; skin?: string; lim?: number; even?: boolean }
   /** 재접속: 호스트가 보내 준 그 시점의 판. 있으면 처음부터가 아니라 여기서 이어서 시작한다 */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   resumeState?: any
@@ -441,7 +443,7 @@ export class Session {
         this.syncUi()
         this.sfx.ui(open)
       },
-      () => tierOf(this.state.tier).lvl,
+      () => this.state.tier ?? 0,
       // 방장이 이끈다 — 파티원 창에는 "방장 곁으로" (방장 자신 · 용병 · 혼자면 null)
       () => {
         const me = this.state.players[this.cfg.localPlayer]
@@ -703,6 +705,7 @@ export class Session {
         // 레벨 제한은 방장의 지금 레벨로 (판 중에 오른다)
         hostLv: this.state.players[0].level,
         lim: info.lim,
+        even: info.even,
         state: this.state.phase === 'over' || count >= info.size || isTeamMatch(this.state) ? 'full' : 'playing',
       })
     }
@@ -944,7 +947,7 @@ export class Session {
     const tag = t > 0 ? `${TIER_LABEL[t]} · ` : ''
     const sub = a.kind === 'town'
         ? `${tag}${a.act + 1}막 · ${a.lore ?? '안전지대'}`
-        : `${tag}지역 레벨 ${a.level + tierOf(t).lvl}${a.lore ? ` · ${a.lore}` : ''}`
+        : `${tag}지역 레벨 ${areaLevel(a.id, t)}${a.lore ? ` · ${a.lore}` : ''}`
     this.renderer.banner(a.name, sub)
   }
 
@@ -1011,15 +1014,18 @@ export class Session {
     // 방장 = 0번 자리. 아직 안 왔으면 자리 순서로 처음 있는 사람 (모두가 같은 답을 낸다)
     const host = sheets?.[0] ?? sheets?.find((s) => s)
     const hostLvl = host?.level ?? 1
-    const hostQuests = host ? tierQuests(host, tier) : []
-    const hostBonus = questPoints(hostQuests)
+    const hostAt = host ? tierSheet(host, tier) : undefined
+    const hostQuests = hostAt?.quests ?? []
+    const hostBonus = questPoints(hostQuests) + (hostAt?.spx ?? 0)
     // 템 수준도 방장에 맞춘다 (레벨만 보면 장비를 안 갈아입은 방장 곁에 봇만 번쩍인다)
     const hostIlvl = gearLevelOf(host)
     const hostMlv = host?.mlv ?? 0
+    const even = this.arena && !!this.cfg.even
     return this.cfg.chars.map((c, i) => {
       const s = sheets?.[i]
+      if (even) return evenSheet(s, c)
       // 퀘스트·웨이포인트는 이 판의 난이도 것으로 (악몽·지옥은 따로 진행한다 — 디아블로 2)
-      if (s) return { ...s, quests: tierQuests(s, tier), wps: tier > 0 ? (s.twps?.[tier] ?? 0) : s.wps }
+      if (s) return tierSheet(s, tier)
       const botSeat = this.cfg.mode === 'solo' || this.cfg.bots?.[i]
       return botSeat ? botSheet(c, hostLvl, hostIlvl, this.cfg.seed + i * 977, hostQuests, hostBonus, hostMlv) : undefined
     })
@@ -3385,6 +3391,7 @@ export class Session {
         deathRule: this.cfg.deathRule ?? 0,
         tier: this.cfg.tier ?? 0,
         kind: this.cfg.kind ?? 'dungeon',
+        even: this.cfg.even,
         skin: this.cfg.skin ?? 'dark',
         seed: this.cfg.seed,
         map: this.cfg.mapId ?? DEFAULT_MAP,
@@ -3486,8 +3493,10 @@ export class Session {
         const jt = this.state.tier ?? 0
         const wasBot = this.cfg.bots?.[j.p] === true
         if (wasBot && this.isHost) this.lentBots.set(j.p, this.state.players[j.p].char)
-        // 봇의 기록은 이 판 난이도 것으로 만들어 왔다(reseatBot) — 사람 것만 난이도 칸을 고른다
-        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, js && !j.bot ? { ...js, quests: tierQuests(js, jt), wps: jt > 0 ? (js.twps?.[jt] ?? 0) : js.wps } : js, j.bot ? 0 : -1)
+        // 봇의 기록은 이 판 난이도 것으로 만들어 왔다(reseatBot) — 사람 것만 난이도 칸을 고른다. 다른 난이도에서 받은 포인트(spx)는 방장의 지금 것을 따른다
+        const lead = this.state.players[0]
+        const sheet = this.arena && this.cfg.even ? evenSheet(js, j.char) : !js ? undefined : j.bot ? { ...js, spx: lead.spBonus - questPoints(lead.quests) } : tierSheet(js, jt)
+        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, sheet, j.bot ? 0 : -1)
         this.cfg.chars[j.p] = j.char
         if (this.cfg.names) this.cfg.names[j.p] = j.name
         if (this.cfg.teams) this.cfg.teams[j.p] = j.team
@@ -3519,7 +3528,7 @@ export class Session {
     this.lentBots.delete(p)
     const tick = this.state.tick + Session.JOIN_LEAD_TICKS
     const team = this.cfg.teams?.[p] ?? p
-    const sheet = botSheet(char, lead.level, gearLevelOf(playerSheet(lead)), this.cfg.seed + p * 977 + tick, lead.quests, questPoints(lead.quests), lead.mlv)
+    const sheet = botSheet(char, lead.level, gearLevelOf(playerSheet(lead)), this.cfg.seed + p * 977 + tick, lead.quests, lead.spBonus, lead.mlv)
     this.cfg.link?.sendCtl({ t: 'joinLive', p, tick, char, team, name: '', id: '', sheet, bot: 1 })
     this.pendingJoins.push({ p, tick, char, team, name: '', id: '', sheet, bot: true })
   }

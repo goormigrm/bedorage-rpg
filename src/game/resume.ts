@@ -16,6 +16,7 @@ export function resumeConfig(m: Extract<CtlMessage, { t: 'resume' }>, link: Room
     deathRule?: number
     tier?: number
     kind?: string
+    even?: boolean
     skin?: string
     seed: number
     map: string
@@ -43,6 +44,7 @@ export function resumeConfig(m: Extract<CtlMessage, { t: 'resume' }>, link: Room
     deathRule: (c.deathRule === 1 || c.deathRule === 2 ? c.deathRule : 0) as DeathRule,
     tier: Math.max(0, Math.min(2, Number(c.tier) || 0)),
     kind: c.kind === 'arena' ? 'arena' : 'dungeon',
+    even: c.even === true,
     skin: asSkin(c.skin),
     resumeState: m.state,
     resumeTick: m.tick,

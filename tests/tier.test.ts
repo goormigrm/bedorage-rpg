@@ -1,4 +1,4 @@
-// 난이도 (D7 — GUIDE 5장): 보통 · 악몽 · 지옥. 같은 세계, 지역 레벨 +10/+20 · 체력 · 정예 능력 · 전리품 · 난이도별 퀘스트 · 열림 조건.
+// 난이도 (D7 — GUIDE 5장): 보통 · 악몽 · 지옥. 같은 세계, 지역 레벨 24 ~ 40 / 34 ~ 50 (2026-12-22 — 전에는 +10/+20) · 체력 · 정예 능력 · 전리품 · 난이도별 퀘스트 · 열림 조건.
 import { describe, expect, it } from 'vitest'
 import { emptySheet, sanitizeSheet } from '../src/core/items'
 import { EA_UNIQUE, ELITE_AFFIXES, TIERS, levelPow, tierOf, xpGapMul } from '../src/core/monsters'
@@ -8,7 +8,7 @@ import { ACTS, QUESTS, actBossQuest, areaLevel, buildAreaMap, tierOpen, tierQues
 const affixes = (e: number) => ELITE_AFFIXES.filter((a) => e & a.bit).length
 
 describe('난이도', () => {
-  it('악몽·지옥은 같은 지역을 레벨 +10/+20 · 체력을 더 올려 채운다', () => {
+  it('악몽·지옥은 같은 지역을 더 높은 레벨 · 체력으로 채운다', () => {
     const seed = 91
     const map = buildAreaMap(seed, 4)
     const hp = [0, 1, 2].map((tier) => {
@@ -17,13 +17,15 @@ describe('난이도', () => {
       expect(s.monsters.every((m) => m.lvl === areaLevel(4, tier))).toBe(true)
       return s.monsters.reduce((a, m) => a + m.maxHp, 0)
     })
-    expect(areaLevel(4, 1)).toBe(areaLevel(4, 0) + TIERS[1].lvl)
+    // 2026-12-22 (H1): +10 이면 악몽 1막이 11 ~ 18 이라 만렙에게 얻을 것이 없었다 → 앞 지역일수록 더 올린다 (마지막 지역은 예전처럼 +lvl)
+    expect(areaLevel(4, 1)).toBeGreaterThan(areaLevel(4, 0) + TIERS[1].lvl)
+    expect(areaLevel(34, 1)).toBe(areaLevel(34, 0) + TIERS[1].lvl)
     expect(hp[1]).toBeGreaterThan(hp[0] * 1.5)
     expect(hp[2]).toBeGreaterThan(hp[1] * 1.3)
   })
 
   // 2026-09-19 "보통인데 꽤 어렵다" 0.75 → 2026-10-22 "기본 난이도가 낮다 — 20~30% 올려" 0.94
-  it('보통은 몬스터 피해가 레벨 보정의 TIERS[0].pow 배 — 악몽·지옥은 그대로', () => {
+  it('보통은 몬스터 피해가 레벨 보정의 TIERS[0].pow 배 — 악몽 · 지옥은 그보다 세다', () => {
     const seed = 93
     const map = buildAreaMap(seed, 4)
     const avgPow = (tier: number) => {
@@ -34,7 +36,8 @@ describe('난이도', () => {
     expect(avgPow(0)).toBeCloseTo(Math.round(levelPow(lv) * TIERS[0].pow), 0)
     expect(TIERS[0].pow).toBeCloseTo(0.94)
     expect(TIERS[0].hp).toBeCloseTo(1.2)
-    expect(avgPow(1)).toBeCloseTo(levelPow(areaLevel(4, 1)), 0)
+    // 2026-12-22: 악몽 · 지옥도 배율을 받는다 (1.3 · 1.6 — 악몽 들판이 보통 4막보다 순했다)
+    expect(avgPow(1)).toBeCloseTo(Math.round(levelPow(areaLevel(4, 1)) * TIERS[1].pow), 0)
     expect(TIERS[0].pow).toBeLessThan(TIERS[1].pow)
   })
 
