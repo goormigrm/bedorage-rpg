@@ -48,6 +48,7 @@ import { Renderer3D, VIEWER_TAG } from '../render3d/renderer3d'
 import { Sfx } from '../audio/sfx'
 import { LocalInput } from './localInput'
 import { TouchControls, enterLandscape, isTouchDevice } from './touch'
+import { goneAction, stallAction } from './peergone'
 import { Ticker, shouldDraw } from './ticker'
 import { APP_VERSION, rejectGuestText, sameVersion } from '../ui/update'
 
@@ -283,7 +284,7 @@ export class Session {
     sheet?: Sheet
     /** 판(resume)을 보냈는가 */
     sent: boolean
-    /** 난입자가 "모두와 연결됐다" 고 했는가 */
+    /** 난입자가 "들어갈 준비가 됐다" 고 했는가 */
     ready: boolean
     /** 준비됐다는 것을 처음 본 시각 (serveJoin) */
     readyAt?: number
@@ -298,7 +299,7 @@ export class Session {
   private joinWarm = 0
   private joinOpenAt = performance.now()
   private joinReadySent = false
-  /** 난입 준비 제한. 이 안에 모두와 연결되지 않으면 호스트가 끊고 자리를 되돌린다 */
+  /** 난입 준비 제한. 이 안에 준비되지 않으면 호스트가 끊고 자리를 되돌린다 */
   // 2026-11-12: 8초 → 12초 — 난입자가 화면이 고르게 그려질 때까지(최대 5초) 준비를 미루게 됐다. 기다리는 동안 기존 사람들은 멈추지 않는다
   private static readonly JOIN_TIMEOUT_MS = 12000
   /** joinLive 를 방송하고 실제로 자리를 채우기까지의 여유 (메시지가 모두에게 닿을 시간) */
@@ -363,7 +364,7 @@ export class Session {
       const mine = this.state.players[cfg.localPlayer]
       if (mine.left || mine.merc >= 0) {
         this.joiningIn = true
-        this.message = '자리에 앉는 중… 모두와 연결되면 들어갑니다'
+        this.message = '자리에 앉는 중… 준비되면 들어갑니다'
         this.spectate = this.nextAlive(-1) // 들어가기 전에는 남의 시점으로 본다
       }
     }
@@ -577,6 +578,9 @@ export class Session {
         if (id) this.peerIndex.set(id, i)
       })
       this.lockstep = this.newLockstep()
+      // 되받기 (2026-12-22): 손님끼리 못 붙었으면 방장이 넘겨준다 — 방장은 0번 자리
+      if (!this.isHost && ids[0]) cfg.link.setHost(ids[0])
+      cfg.link.onLack((id) => this.lockstep?.resendRelayed(id))
       cfg.link.onCtl((m, from) => this.onCtl(m, from))
       cfg.link.onPeerLeave((id) => this.onPeerGone(id))
       // 메시는 피어마다 다른 시점에 완성된다. 평소 패킷은 최근 8틱만 겹치므로,
@@ -1539,12 +1543,21 @@ export class Session {
    * 호스트만 게스트를 비운다(모두 같은 틱에 비우도록 drop 을 방송하는 건 호스트의 일). 게스트는 호스트가 조용할 때만 움직인다
    */
   private watchSilent(t: number, now: number): void {
-    if (!this.lockstep) return
+    const ls = this.lockstep
+    if (!ls) return
+    // 손님끼리의 연결이 조용히 죽었으면 방장에게 되받기를 부탁하고, 오래 비면 빠진 틱을 다시 달라고 한다 (game/peergone.ts · 2026-12-22)
+    const act = stallAction({ isHost: this.isHost, me: this.cfg.localPlayer, missing: ls.missing(t), waited: now - this.stallSince, sinceAsk: now - this.askAt })
+    for (const i of act.suspect) this.cfg.link?.suspect(this.peerOf(i) ?? '')
+    if (act.ask.length > 0) {
+      this.askAt = now
+      const to = new Set([...act.ask.map((i) => (ls.isBot(i) ? '' : this.peerOf(i))), ...(this.isHost ? [] : [this.peerOf(0)])].filter((id): id is string => !!id))
+      this.cfg.link?.sendCtl({ t: 'inputsPlease', from: t }, [...to])
+    }
     for (let i = 0; i < this.state.players.length; i++) {
-      if (i === this.cfg.localPlayer || this.dropped.has(i) || this.cfg.bots?.[i] || this.lockstep.isBot(i)) continue
+      if (i === this.cfg.localPlayer || this.dropped.has(i) || this.cfg.bots?.[i] || ls.isBot(i)) continue
       const p = this.state.players[i]
       if (p.left || p.vacant) continue
-      if (this.lockstep.latestFrom(i) >= t) {
+      if (ls.latestFrom(i) >= t) {
         this.silentSince[i] = -1
         continue
       }
@@ -1554,47 +1567,67 @@ export class Session {
       }
       if (now - this.silentSince[i] < Session.SILENT_DROP_MS) continue
       if (!this.isHost && i !== 0) continue
-      const id = [...this.peerIndex].find(([, v]) => v === i)?.[0]
+      const id = this.peerOf(i)
       this.silentSince[i] = -1
       console.warn(`[session] ${this.names[i]} 입력이 ${Math.round(Session.SILENT_DROP_MS / 1000)}초 없음 → 나간 것으로 처리`)
       if (id) this.onPeerGone(id)
       else this.dropSeat(i)
     }
   }
+  /** 빠진 입력을 마지막으로 다시 달라고 한 때 */
+  private askAt = -1e9
 
-  /** 피어 id 를 모를 때(전달받은 목록이 비었을 때) 자리만으로 이탈 처리 — onPeerGone 의 자리 부분과 같다 */
+  /** 자리 → 피어 id (봇 · 빈 자리면 없다) */
+  private peerOf(idx: number): string | undefined {
+    for (const [id, i] of this.peerIndex) if (i === idx) return id
+    return undefined
+  }
+
+  /**
+   * 방장: 자리를 비운다 — 모두에게 "그 사람 입력은 last 틱까지" 와 비울 틱을 알리고, 그 틱까지의 입력을 못 받은 사람에게 보내 준다.
+   * 전에는 저마다 끊긴 것을 안 때부터 빈 입력으로 쳐, 움직이던 사람이 나가면 마지막 몇 틱이 사람마다 달라 어긋났다 (2026-12-22)
+   */
   private dropSeat(idx: number): void {
     if (this.dropped.has(idx)) return
     this.dropped.add(idx)
-    this.lockstep?.drop(idx)
-    if (this.isHost) {
-      const tick = this.state.tick + Session.DROP_DELAY_TICKS
-      this.pendingDrops.push({ p: idx, tick })
-      this.cfg.link?.sendCtl({ t: 'drop', p: idx, tick })
-    }
+    const ls = this.lockstep
+    if (!this.isHost || !ls) return
+    const now = this.state.tick
+    const last = ls.heldUntil(idx, now)
+    ls.drop(idx, last + 1)
+    const tick = now + Session.DROP_DELAY_TICKS
+    this.pendingDrops.push({ p: idx, tick })
+    this.cfg.link?.sendCtl({ t: 'drop', p: idx, tick, last })
+    for (const id of this.cfg.link?.peers ?? []) if (this.peerIndex.get(id) !== idx) ls.resendSeat(idx, id, now - 120)
   }
 
-  /** 피어가 나갔다 (연결 끊김 또는 leave 메시지) */
+  /** 피어가 나갔다 (연결 끊김 또는 leave 메시지) — 무엇을 할지는 game/peergone.ts goneAction */
   private onPeerGone(id: string): void {
     if (this.disposed) return
     const idx = this.peerIndex.get(id)
-    if (idx === undefined) return
-    // 자리를 받아 놓고 앉기 전에 나간 난입자: 배정을 물린다. 안 그러면 그 자리에 유령이 소환되고
-    // 모두가 그 입력을 기다리다 멈춘다 (난입 버튼을 두 번 누르면 같은 id 로 나갔다 들어와 이렇게 된다)
-    if (this.isHost && this.pendingRejoin?.peerId === id) {
+    const act = goneAction({
+      isHost: this.isHost,
+      idx,
+      pendingJoin: this.pendingRejoin?.peerId === id,
+      seating: this.pendingJoins.some((j) => j.p === idx),
+      dropped: idx !== undefined && this.dropped.has(idx),
+      teamMatch: isTeamMatch(this.state) && this.state.phase !== 'over',
+    })
+    if (act === 'ignore' || idx === undefined) return
+    if (act === 'cancelJoin') {
+      // 자리를 받아 놓고 앉기 전에 나간 난입자: 배정을 물린다. 안 그러면 그 자리에 유령이 소환되고
+      // 모두가 그 입력을 기다리다 멈춘다 (난입 버튼을 두 번 누르면 같은 id 로 나갔다 들어와 이렇게 된다)
       this.cancelJoin(id, false)
       return
     }
-    if (this.dropped.has(idx)) return
-    // 투기장 팀전은 한 명만 빠져도 짝이 안 맞아 그 자리에서 끝낸다 (덕 규칙)
-    if (isTeamMatch(this.state) && this.state.phase !== 'over') {
+    if (act === 'abort') {
       if (this.isHost) this.cfg.link?.sendCtl({ t: 'abort', p: idx })
       this.abortMatch(idx)
       return
     }
-    this.dropped.add(idx)
-    this.lockstep?.drop(idx)
-    if (idx === 0) {
+    if (act === 'hostGone') {
+      this.dropped.add(idx)
+      this.lockstep?.drop(idx)
       // 호스트가 나가면 방은 끝. 던전이면 **지금 판 그대로 혼자 이어하기**를 고를 수 있다(2026-09-19 M8) —
       // 판은 모두가 똑같이 들고 있으므로(락스텝) 내 것을 그대로 쓰면 된다
       // 여기서 창을 닫아 버려도 지금까지 키운 것이 남게 먼저 저장한다 (2026-11-12 — 멈춘 동안에는 30초 자동 저장이 돌지 않는다)
@@ -1609,17 +1642,13 @@ export class Session {
       this.paused = true
       return
     }
-    if (this.isHost) {
-      // 나가면 곧 자리를 비운다. 비어야 남들이 **난입**으로 들어올 수 있다.
-      // (락스텝은 이미 그 사람 입력을 빈 입력으로 채우므로 경기는 멈추지 않는다)
-      const tick = this.state.tick + Session.DROP_DELAY_TICKS
-      this.pendingDrops.push({ p: idx, tick })
-      this.cfg.link?.sendCtl({ t: 'drop', p: idx, tick })
-      this.message = `${this.names[idx]} 나감 · 빈 자리는 난입으로 채워집니다`
-      setTimeout(() => {
-        if (this.message.startsWith(this.names[idx])) this.message = ''
-      }, 4000)
-    }
+    // 나가면 곧 자리를 비운다. 비어야 남들이 **난입**으로 들어올 수 있다.
+    // (락스텝은 이미 그 사람 입력을 빈 입력으로 채우므로 경기는 멈추지 않는다)
+    this.dropSeat(idx)
+    this.message = `${this.names[idx]} 나감 · 빈 자리는 난입으로 채워집니다`
+    setTimeout(() => {
+      if (this.message.startsWith(this.names[idx])) this.message = ''
+    }, 4000)
   }
 
   /**
@@ -1628,8 +1657,7 @@ export class Session {
    */
   private kickSeat(idx: number): void {
     if (!this.isHost || idx === this.cfg.localPlayer || this.dropped.has(idx)) return
-    let id: string | undefined
-    for (const [pid, i] of this.peerIndex) if (i === idx) id = pid
+    const id = this.peerOf(idx)
     const name = this.names[idx] ?? `${idx + 1}번`
     banPeer(this.cfg.link?.code ?? '', id, this.cfg.names?.[idx])
     this.cfg.link?.sendCtl({ t: 'kick', p: idx })
@@ -1797,7 +1825,7 @@ export class Session {
       case 'drop': {
         if (this.peerIndex.get(from) !== 0) return
         this.dropped.add(m.p)
-        this.lockstep?.drop(m.p)
+        this.lockstep?.drop(m.p, m.last + 1)
         this.pendingDrops.push({ p: m.p, tick: m.tick })
         break
       }
@@ -1822,7 +1850,7 @@ export class Session {
         break
       }
       case 'inputsPlease': {
-        this.lockstep?.resendTo(from)
+        this.lockstep?.resendTo(from, Number(m.from) || 0)
         break
       }
       case 'joinLive': {
@@ -3324,8 +3352,8 @@ export class Session {
   }
 
   /**
-   * 난입자: 호스트가 준 피어 목록(자리에 있는 사람들)과 전부 연결되면 호스트에게 알린다.
-   * 호스트는 이걸 받고 나서야 활성화 틱을 정한다 — 그래야 어느 게스트도 내 입력을 못 받아 멈추는 일이 없다.
+   * 난입자: 방장과 붙어 있고 화면이 고르게 그려지면 호스트에게 알린다. 다른 손님과는 못 붙어도 된다 — 방장이 서로의 입력을 넘겨준다
+   * (2026-12-22: 전에는 자리에 있는 모두와 붙어야 해서, 한 사람과라도 못 붙는 망이면 몇 번을 눌러도 "연결이 늦어 들어가지 못했습니다"였다)
    */
   private checkJoinReady(): void {
     if (!this.joiningIn || this.joinReadySent) return
@@ -3336,8 +3364,7 @@ export class Session {
     // 가려진 탭(화면 신호가 없다) · 아주 느린 PC 는 5초 뒤 그냥 알린다 (방장은 12초를 기다린다 — JOIN_TIMEOUT_MS)
     if (this.joinWarm < 90 && performance.now() - this.joinOpenAt < 5000) return
     const ids = this.cfg.peerIds ?? []
-    const need = this.state.players.map((p, i) => (p.left || p.merc >= 0 ? '' : ids[i] ?? '')).filter((id) => id && id !== link.selfId)
-    if (need.some((id) => !link.peers.has(id))) return
+    if (!link.peers.has(ids[0])) return
     this.joinReadySent = true
     link.sendCtl({ t: 'joinReady' }, ids[0])
     this.message = '연결 완료 · 자리를 기다리는 중…'
@@ -3454,7 +3481,11 @@ export class Session {
 
   private exit(): void {
     this.saveMine(true)
-    if (this.cfg.link) this.cfg.link.sendCtl({ t: 'leave' })
+    if (this.cfg.link) {
+      // 마지막 입력을 잃지 않는 줄로 한 번 더 — 빠른 채널에서 마지막 패킷을 누구만 잃으면 나간 틱이 사람마다 달라 어긋난다 (2026-12-22)
+      for (const id of this.cfg.link.peers) this.lockstep?.resendTo(id, this.state.tick - 30)
+      this.cfg.link.sendCtl({ t: 'leave' })
+    }
     this.dispose()
     this.cfg.onExit()
   }

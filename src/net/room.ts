@@ -1,6 +1,7 @@
 // Trystero 기반 방 목록·방 생성·참가. 서버 없이 공개 Nostr 릴레이(기본)로 시그널링한다.
 // - 로비 방('lobby'): 접속 중인 모든 사람이 모이는 공용 방. 호스트가 방 정보를 방송하고, 다른 사람은 목록으로 본다.
-// - 게임 방(code): 호스트 + 게스트 최대 3명 (정원 MAX_PLAYERS). 풀 메시라 모두가 모두에게 보낸다.
+// - 게임 방(code): 호스트 + 게스트 최대 3명 (정원 MAX_PLAYERS). 풀 메시라 모두가 모두에게 보낸다 —
+//   손님끼리 못 붙은 짝은 호스트가 되받아 넘겨준다(호스트와만 붙으면 된다 — 2026-12-22 lacking · relayInput · fwd).
 //   방 상태(멤버 순서·준비·팀)는 호스트가 'room' 메시지로 방송하는 것이 정본이다.
 // 게임 로직은 모른다. 메시지와 피어 이벤트만 다룬다.
 
@@ -238,13 +239,19 @@ export type CtlMessage =
   | { t: 'full' }
   /** 호스트 → 모두: 시작. players 순서가 플레이어 인덱스 */
   | { t: 'start'; seed: number; targetKills: number; delay: number; map: string; scale: number; mode: RoomMode; players: Member[]; botDiff?: string; deathRule?: number; tier?: number; kind?: string; skin?: string }
-  | { t: 'ping'; s: number }
+  /** far: 방장 → 내 입력을 되받아 넘겨주는 손님들까지 방장에게서 가장 먼 왕복(ms) — 입력 지연은 두 다리 길로 셈한다 (RoomLink.rtt) */
+  | { t: 'ping'; s: number; far?: number }
   | { t: 'pong'; s: number }
   | { t: 'hash'; tick: number; h: number }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   | { t: 'resync'; tick: number; state: any }
-  /** 호스트 → 모두: 플레이어 p 를 tick 에 제거 (이탈) */
-  | { t: 'drop'; p: number; tick: number }
+  /** 손님 → 방장: 내가 직접 듣는 사람들 (바뀔 때마다). 여기 없는 손님의 입력 · 말은 방장이 되받아 넘겨준다 */
+  | { t: 'mesh'; ids: string[] }
+  /** 방장 → 손님: 서로 붙지 못한 손님 from 이 모두에게 한 말 m (RELAYED 만 · 방장이 보낸 것만 믿는다) */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  | { t: 'fwd'; from: string; m: any }
+  /** 호스트 → 모두: 플레이어 p 를 tick 에 제거 (이탈). 그 사람 입력은 last 틱까지만 쓴다 — 모두가 같은 틱에서 끊는다 */
+  | { t: 'drop'; p: number; tick: number; last: number }
   /** 팀 신호: 같은 편에게 "여기" 를 찍는다. sim 밖(렌더 전용)이라 결정론과 무관하다 */
   | { t: 'mark'; p: number; x: number; y: number }
   /** 빠른 감정 표현 (ㅋㅋ · 굿 · 미안). sim 밖 */
@@ -274,13 +281,14 @@ export type CtlMessage =
    * 난입 (진행 중인 방에 새로 들어가기). 순서:
    *   1. 게스트 → 호스트 joinAsk. 호스트는 자리를 잡아 두고 곧바로 resume(판 전체)을 보낸다.
    *   2. 난입자는 그 판으로 세션을 열되 **관전 상태**다 — 자기 자리는 아직 판에 없고, 모두의 락스텝도 그 자리를 기다리지 않는다.
-   *   3. 난입자가 모든 피어와 연결되면 joinReady. 호스트가 그 사람 입력까지 실제로 받고 있으면 joinLive 를 방송한다.
+   *   3. 난입자가 방장과 연결돼 있고 화면이 고르게 그려지면 joinReady(다른 손님과 안 붙었으면 방장이 넘겨준다 — 2026-12-22).
+   *      호스트가 그 사람 입력까지 실제로 받고 있으면 joinLive 를 방송한다.
    *   4. joinLive 의 tick 에 모두가 같은 틱에 자리를 채우고, 그때부터 그 사람 입력을 기다린다.
    *   준비가 늦으면(8초) 호스트가 joinCancel 로 자리를 되돌리고 그 사람을 돌려보낸다(rejoinNo).
    * 기존 사람들은 3·4 사이에도 그 자리를 기다리지 않으므로 **난입 때문에 멈추는 일이 없다.**
    */
   | { t: 'joinAsk'; char: string; name: string; sheet?: Sheet; ver?: string }
-  /** 난입자 → 호스트: 모두와 연결됐다 (호스트가 준 피어 목록 기준) */
+  /** 난입자 → 호스트: 들어갈 준비가 됐다 */
   | { t: 'joinReady' }
   /**
    * 호스트 → 모두: 자리 p 에 tick 부터 사람이 들어온다. **id 는 난입자의 피어 id 다.**
@@ -293,8 +301,8 @@ export type CtlMessage =
    * 이게 없으면 그 자리에 유령이 소환되고 모두가 그 입력을 기다리다 멈춘다.
    */
   | { t: 'joinCancel'; p: number; id: string }
-  /** 아무나 → 모두: 지난 입력을 다시 보내 달라 (난입자가 세션을 연 직후 — 그 전에 온 패킷은 받을 곳이 없었다) */
-  | { t: 'inputsPlease' }
+  /** 아무나 → 모두: 지난 입력을 다시 보내 달라 (난입자가 세션을 연 직후 — 그 전에 온 패킷은 받을 곳이 없었다 · from = 이 틱부터 — 오래 비었을 때) */
+  | { t: 'inputsPlease'; from?: number }
   /** 호스트 → 모두: 팀전에서 누가 나가 경기를 끝낸다 (p = 나간 사람). 받은 쪽은 그 자리에서 결과를 띄운다 */
   | { t: 'abort'; p: number }
   /** 호스트 → 돌아온 사람에게만: 그 시점의 판 전체 (이걸로 이어서 시작한다) */
@@ -326,7 +334,7 @@ export interface RoomLink {
   peers: Set<string>
   /** 피어별 왕복 시간 */
   rtts: Map<string, number>
-  /** 가장 느린 피어의 왕복 시간 */
+  /** 가장 느린 피어의 왕복 시간 — 방장을 거쳐 닿는 사람은 두 다리(나 ↔ 방장 ↔ 그 사람)를 더한 값 */
   readonly rtt: number
   /** 누적 수 (계측용) */
   readonly stats: NetStats
@@ -334,6 +342,16 @@ export interface RoomLink {
   sendCtl(m: CtlMessage, to?: string | string[]): void
   /** to 를 주면 그 피어에게만 (늦게 연결된 피어에게 지난 입력을 몰아 보낼 때) */
   sendInput(buf: Uint8Array, to?: string): void
+  /** 방장: 되받은 입력을 이 사람들에게만 (빠른 채널로 — 잃어도 다음 패킷이 겹쳐 싣는다) */
+  relayInput(buf: Uint8Array, to: readonly string[]): void
+  /** 방장: from 을 직접 듣지 못한다고 알려 온 손님들 (다 붙어 있으면 빈 목록 — 되받기를 하지 않는다). 손님에게는 늘 빈 목록 */
+  lacking(from: string): readonly string[]
+  /** 방장: 손님 id 가 직접 듣지 못하는 사람이 새로 생겼다 — 지난 입력을 몰아 보낼 때다 */
+  onLack(cb: (id: string) => void): void
+  /** 손님: 방장이 누구인가 (되받기를 부탁하고 · 되받은 것을 믿는 상대). 대기실에서는 방 정보를 보낸 사람, 게임에서는 0번 자리 */
+  setHost(id: string): void
+  /** 손님: 이 사람의 입력이 한동안 안 온다 — 연결이 살아 보여도 방장에게 되받기를 부탁한다. 다시 5초 내리 잘 오면 저절로 그만둔다 */
+  suspect(id: string): void
   onCtl(cb: (m: CtlMessage, from: string) => void): void
   onInput(cb: (buf: Uint8Array, from: string) => void): void
   onPeerJoin(cb: (id: string) => void): void
@@ -351,6 +369,15 @@ export const ROOM_MAX = MAX_PLAYERS
  * 상대 쪽이 아직 안 열었으면 보낸 것이 사라지므로, 상대에게서 이 채널로 처음 받기 전까지는 원래 줄로도 같이 보낸다
  */
 const FAST_IN_ID = 77
+
+/**
+ * 손님끼리 직접 주고받던 말 가운데 방장이 넘겨주는 것 (2026-12-22): 채팅 · 감정 표현 · 신호 · 방송(말풍선 · 이름 괴물 · 후원 이름표).
+ * 나머지는 방장과만 주고받는 말이라 넘길 까닭이 없다 — 판을 바꾸는 말(drop · resync …)은 방장이 제 이름으로 보낸 것만 듣는다
+ */
+const RELAYED = new Set<CtlMessage['t']>(['chat', 'emote', 'mark', 'mchat', 'mname', 'donate'])
+/** 의심한 연결을 다시 믿기까지: 1초마다 보아 이만큼 내리 입력이 왔을 때 */
+const TRUST_AFTER = 5
+const NOBODY: readonly string[] = []
 
 /**
  * 개발용 망 흉내 (2026-11-12 멀티 최적화): 같은 PC 의 브라우저끼리는 핑이 0 이라 지연 · 손실 · 흔들림을 받는 쪽에서 만들어 넣는다.
@@ -401,6 +428,35 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
   /** 피어별 빠른 입력 채널 · 그 채널로 받은 적이 있는 피어 (FAST_IN_ID) */
   const fast = new Map<string, RTCDataChannel>()
   const fastHeard = new Set<string>()
+  // ---- 되받기 (2026-12-22): 손님끼리 못 붙어도 방장을 거쳐 판이 돌게 ----
+  const lackCbs: ((id: string) => void)[] = []
+  /** 손님: 방장 · 방장이 알려 준 두 번째 다리(ms — ping far) · 연결은 있는데 입력이 안 오는 사람(내리 잘 온 초) · 그 사람 입력을 마지막으로 받은 때 */
+  let hostId = ''
+  let far = 0
+  const suspects = new Map<string, number>()
+  const lastIn = new Map<string, number>()
+  /** 방장: 손님마다 직접 듣는 사람들 (알려 오기 전에는 없다 — 넘기지 않는다) */
+  const mesh = new Map<string, Set<string>>()
+  /** 손님: 직접 듣는 사람들을 방장에게 알린다 */
+  const report = () => {
+    if (role === 'guest' && peers.has(hostId)) link.sendCtl({ t: 'mesh', ids: [...peers].filter((id) => !suspects.has(id)) }, hostId)
+  }
+  /** 방장: 이 사람에게 핑 — 되받아 주는 사람이면 두 번째 다리도 알린다 */
+  const ping = (id: string) => {
+    const f = Math.max(0, ...link.lacking(id).map((g) => rtts.get(g) ?? 0))
+    link.sendCtl(f > 0 ? { t: 'ping', s: performance.now(), far: f } : { t: 'ping', s: performance.now() }, id)
+  }
+  const onMesh = (from: string, ids: unknown) => {
+    if (role !== 'host' || !Array.isArray(ids)) return
+    const had = mesh.get(from)
+    const now = new Set(ids.filter((x): x is string => typeof x === 'string').slice(0, 16))
+    mesh.set(from, now)
+    // 새로 못 듣게 된 사람이 있으면 지난 입력을 메워 주고 · 그 사람들에게 두 번째 다리를 곧바로 알린다(지연을 늘려야 한다)
+    const lost = [...peers].filter((id) => id !== from && !now.has(id) && (!had || had.has(id)))
+    if (lost.length === 0) return
+    for (const cb of [...lackCbs]) cb(from)
+    for (const id of lost) ping(id)
+  }
   const stats: NetStats = { inSent: 0, inSentBytes: 0, inRecv: 0, inRecvBytes: 0, inSlow: 0, ctlSent: 0, ctlRecv: 0 }
   // 개발용 망 흉내: 받은 것을 늦게 넘긴다. 믿을 수 있는 줄은 피어마다 차례를 지킨다(앞 것보다 먼저 나가지 않는다)
   const simLast = new Map<string, number>()
@@ -424,6 +480,7 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
         fastHeard.add(id)
         const buf = new Uint8Array(e.data as ArrayBuffer)
         if (NET_SIM && Math.random() * 100 < NET_SIM.loss) return
+        lastIn.set(id, performance.now())
         simLater(id, false, () => {
           stats.inRecv++
           stats.inRecvBytes += buf.byteLength
@@ -458,8 +515,8 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
     peers,
     rtts,
     get rtt() {
-      let m = 0
-      for (const v of rtts.values()) m = Math.max(m, v)
+      let m = far > 0 ? far + (rtts.get(hostId) ?? 0) : 0
+      for (const [id, v] of rtts) if (!suspects.has(id)) m = Math.max(m, v)
       return m
     },
     stats,
@@ -478,11 +535,14 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
         if (peers.has(to)) void sendInRaw(buf, to)
         return
       }
-      if (peers.size === 0) return
-      stats.inSent += peers.size
-      stats.inSentBytes += buf.byteLength * peers.size
+      link.relayInput(buf, [...peers])
+    },
+    relayInput(buf, to) {
+      if (to.length === 0) return
+      stats.inSent += to.length
+      stats.inSentBytes += buf.byteLength * to.length
       const slow: string[] = []
-      for (const id of peers) {
+      for (const id of to) {
         const ch = fast.get(id)
         const open = ch !== undefined && ch.readyState === 'open'
         if (open) {
@@ -496,6 +556,25 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
       }
       stats.inSlow += slow.length
       if (slow.length > 0) void sendInRaw(buf, slow)
+    },
+    lacking(from) {
+      if (role !== 'host' || mesh.size === 0) return NOBODY
+      let out: string[] | undefined
+      for (const [g, hears] of mesh) if (g !== from && peers.has(g) && !hears.has(from)) (out ??= []).push(g)
+      return out ?? NOBODY
+    },
+    onLack(cb) {
+      lackCbs.push(cb)
+    },
+    setHost(id) {
+      if (hostId === id) return
+      hostId = id
+      report()
+    },
+    suspect(id) {
+      if (role !== 'guest' || id === hostId || suspects.has(id) || !peers.has(id)) return
+      suspects.set(id, 0)
+      report()
     },
     onCtl(cb) {
       ctlCbs.push(cb)
@@ -514,6 +593,7 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
       clearInterval(pingTimer)
       joinCbs.length = 0
       leaveCbs.length = 0
+      lackCbs.length = 0
       ctlCbs.length = 0
       inCbs.length = 0
       leftRooms.add(room)
@@ -542,6 +622,7 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
       if (peers.has(id) || pc.connectionState !== 'connected') continue
       peers.add(id)
       openFast(id)
+      report()
       for (const cb of [...joinCbs]) cb(id)
     }
   }, 0)
@@ -549,19 +630,24 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
     peers.add(id)
     openFast(id)
     // 핑은 붙자마자 한 번 잰다 — 입력 지연을 그 사람에 맞추는 데 쓴다(기다리면 1초 타이머까지 모른다 · session tuneDelay)
-    link.sendCtl({ t: 'ping', s: performance.now() }, id)
+    ping(id)
+    report()
     for (const cb of [...joinCbs]) cb(id)
   })
   room.onPeerLeave((id) => {
     peers.delete(id)
     rtts.delete(id)
+    suspects.delete(id)
+    mesh.delete(id)
     closeFast(id)
+    report()
     for (const cb of [...leaveCbs]) cb(id)
   })
   onCtlRaw((m, from) =>
     simLater(from, true, () => {
       if (m.t === 'ping') {
         link.sendCtl({ t: 'pong', s: m.s }, from)
+        if (from === hostId) far = Math.min(2000, Math.max(0, Number(m.far) || 0))
         return
       }
       if (m.t === 'pong') {
@@ -569,6 +655,21 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
         return
       }
       stats.ctlRecv++
+      if (m.t === 'mesh') return onMesh(from, m.ids)
+      // 대기실: 방 정보를 보내는 사람이 방장이다 (ui/lobby.ts 와 같은 규칙) · 게임에서는 세션이 0번 자리로 정한다
+      if (m.t === 'room' && role === 'guest') link.setHost(from)
+      if (m.t === 'fwd') {
+        // 되받은 말은 방장이 보낸 것만 — 보낸 사람 이름은 방장이 연결을 보고 적었다
+        if (role !== 'guest' || from !== hostId || typeof m.from !== 'string' || !RELAYED.has((m.m as CtlMessage)?.t)) return
+        for (const cb of [...ctlCbs]) cb(m.m as CtlMessage, m.from)
+        return
+      }
+      if (RELAYED.has(m.t)) {
+        // 의심하는 사람의 말은 방장이 넘겨준다 — 뒤늦게 직접 온 것까지 쓰면 두 번 나온다
+        if (suspects.has(from)) return
+        const to = link.lacking(from)
+        if (to.length > 0) link.sendCtl({ t: 'fwd', from, m }, [...to])
+      }
       for (const cb of [...ctlCbs]) cb(m, from)
     }),
   )
@@ -576,12 +677,21 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
     simLater(from, true, () => {
       stats.inRecv++
       stats.inRecvBytes += (buf as Uint8Array).byteLength
+      lastIn.set(from, performance.now())
       for (const cb of [...inCbs]) cb(buf as Uint8Array, from)
     }),
   )
   const pingTimer = setInterval(() => {
-    if (peers.size === 0) return
-    link.sendCtl({ t: 'ping', s: performance.now() })
+    for (const id of peers) ping(id)
+    // 의심한 연결: 입력이 다시 내리 잘 오면 되받기를 그만 부탁한다
+    for (const [id, n] of suspects) {
+      const ok = performance.now() - (lastIn.get(id) ?? -1e9) < 500
+      suspects.set(id, ok ? n + 1 : 0)
+      if (ok && n + 1 >= TRUST_AFTER) {
+        suspects.delete(id)
+        report()
+      }
+    }
   }, 1000)
   return link
 }
