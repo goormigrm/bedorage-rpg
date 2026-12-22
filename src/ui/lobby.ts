@@ -29,12 +29,13 @@ import {
   makeRoomCode, openLobby, openRoom,
 } from '../net/room'
 import { banPeer, isBanned } from '../net/bans'
-import { drawPortrait } from '../render/character'
+import { artUrl } from '../render/art'
 import { BonfireScene, SceneFrame } from './bonfire'
 import { drawMapPreview } from '../render/minimap'
 import { isTouchDevice } from '../game/touch'
 import { resumeConfig } from '../game/resume'
 import { ChatBox, cleanChat } from './chat'
+import { titleTune } from '../audio/title'
 import { SKIN_ICON, SKIN_LABEL, Skin, asSkin, bt, loadSkinPref, saveSkinPref, setSkin } from '../game/skin'
 import { keyLabel } from '../game/keymap'
 import '../game/skinText'
@@ -415,14 +416,12 @@ export class Lobby {
       el.style.setProperty('--c', '#' + c.bodyColor.toString(16).padStart(6, '0'))
       // 한 줄에 한 명. 설명이 카드 안에서 세 줄로 접히면 읽히지 않아 행으로 편다 (2026-09-06 요청)
       el.innerHTML = `
-        <canvas></canvas>
+        <img class="face" src="${artUrl(`face/${c.id}`)}" alt="">
         <div class="ct"><b>${c.name} <em class="lv">Lv ${levelOf(c.id)}</em></b><small>${c.basedOn} · ${WEAPONS[c.weapon].name} · HP ${c.maxHp}</small></div>
         <div class="pv"><b>${c.passiveName}</b> ${c.passiveDesc}
           <div class="sk">${CHAR_SKILLS[c.id].map((sid, k) => `<span class="${k === 2 ? 'ult' : ''}"><i>${['Q', 'E', 'R'][k]}</i>${SKILLS[sid].name}</span>`).join('')}</div></div>`
       el.onclick = () => this.selectChar(c.id)
       chars.appendChild(el)
-      const cv = el.querySelector('canvas') as HTMLCanvasElement
-      requestAnimationFrame(() => drawPortrait(cv, c))
     }
 
     this.seg('#seg-skin', (v) => this.changeSkin(asSkin(v)))
@@ -1780,8 +1779,11 @@ export class Lobby {
     })
   }
 
+  private readonly tuneOff = titleTune()
+
   dispose(): void {
     this.disposed = true
+    this.tuneOff()
     this.czClose?.()
     this.czBadge?.dispose()
     this.czBadge = null

@@ -5,11 +5,9 @@ import { drawAimShape } from './aimShape'
 import { keyLabel } from '../game/keymap'
 import { bt } from '../game/skin'
 import { aimStyle } from '../ui/settings'
-import { WEAPONS } from '../core/weapons'
 import { CHARACTERS } from '../core/characters'
 import { GameState, PlayerState } from '../core/state'
-import { WeaponId } from '../core/weapons'
-import { D4Hud, HudCtx, MINIMAP_SIZE, setWeaponIconPainter } from './d4hud'
+import { D4Hud, HudCtx, MINIMAP_SIZE } from './d4hud'
 
 /** 기준 논리 해상도. 카메라 시야 보정의 기준점이기도 하다 */
 export const BASE_W = 1280
@@ -710,124 +708,6 @@ export class Hud {
   }
 }
 
-/**
- * 무기 그림 (덕의 킬 배너에서 가져옴 — 아이템 아이콘·캐릭터 창에 다시 쓴다). (cx, cy) 가운데, 폭 약 50px, 총구는 오른쪽(죽은 사람 쪽).
- * 화살표 "▶" 대신 무엇으로 죽였는지 보여 준다 (2026-09-05 요청). 선 몇 개로 그린 실루엣이라 폰트가 없어도 같다.
- */
-export function drawWeaponIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, w0: WeaponId): void {
-  // 변형 무기는 계열의 실루엣으로 그리고 오른쪽 위에 작은 별을 단다 (리볼버 → 권총 모양 ★)
-  const w = WEAPONS[w0]?.family ?? w0
-  ctx.save()
-  ctx.translate(cx, cy + 1)
-  ctx.scale(1.25, 1.25) // 34px 글자 옆에서 눈에 들어오는 크기
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.strokeStyle = '#e6edf3'
-  ctx.fillStyle = '#e6edf3'
-  const line = (x0: number, y0: number, x1: number, y1: number, t: number) => {
-    ctx.lineWidth = t
-    ctx.beginPath()
-    ctx.moveTo(x0, y0)
-    ctx.lineTo(x1, y1)
-    ctx.stroke()
-  }
-  const body = (x0: number, x1: number, t = 6) => line(x0, -3, x1, -3, t) // 몸통·총열 (y=-3 선상)
-  const grip = (x: number) => line(x, 0, x - 3, 10, 4) // 손잡이
-  const mag = (x: number, len = 9) => line(x, 0, x - 1, len, 3.5) // 탄창
-  const stock = (x: number) => line(x, -3, x - 11, 3, 5) // 개머리판
-  switch (w) {
-    case 'pistol':
-      body(-9, 11, 7)
-      line(-3, 0, -6, 11, 5) // 손잡이(권총은 크게)
-      line(2, 1, 2, 5, 2) // 방아쇠
-      break
-    case 'smg':
-      body(-14, 8)
-      body(8, 18, 3.5)
-      grip(-8)
-      mag(1)
-      break
-    case 'rifle':
-      stock(-14)
-      body(-14, 8)
-      body(8, 25, 3.5)
-      grip(-6)
-      mag(3)
-      break
-    case 'shotgun':
-      stock(-14)
-      body(-14, 4)
-      body(4, 26, 4)
-      line(2, 2, 12, 2, 3.5) // 펌프
-      grip(-8)
-      break
-    case 'sniper':
-      stock(-16)
-      body(-16, 4, 5.5)
-      body(4, 28, 3)
-      line(-8, -9, 6, -9, 3) // 조준경
-      ctx.strokeStyle = '#f2c94c'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.arc(7, -9, 2.6, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.strokeStyle = '#e6edf3'
-      grip(-8)
-      mag(0, 6)
-      break
-    case 'mg':
-      stock(-16)
-      body(-16, 6, 8)
-      body(6, 26, 4)
-      line(14, 0, 10, 9, 2.5) // 양각대
-      line(14, 0, 18, 9, 2.5)
-      grip(-9)
-      ctx.fillRect(-5, 0, 9, 9) // 탄통
-      break
-    case 'violin':
-      // 고기 바이올린: 목 + 허리 잘록한 몸통 + 흰 지방 줄
-      line(-23, 0, -4, 0, 3.5)
-      ctx.fillStyle = '#c9523f'
-      ctx.beginPath()
-      ctx.ellipse(3, 0, 6, 5.5, 0, 0, Math.PI * 2)
-      ctx.ellipse(13, 0, 8, 7, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = '#f5e2d6'
-      line(8, -4, 16, 4, 1.6)
-      line(12, -6, 19, 1, 1.6)
-      break
-    case 'rapier':
-      // 길고 얇은 검: 손잡이 · 코등이 · 긴 칼날
-      line(-22, 0, -12, 0, 4)
-      ctx.strokeStyle = '#ffd86a'
-      line(-11, -6, -11, 6, 3)
-      ctx.strokeStyle = '#e6edf3'
-      line(-10, 0, 24, 0, 2)
-      break
-    case 'pan':
-      // 옆에서 본 후라이팬: 손잡이 + 납작한 팬, 위에 계란후라이
-      line(-23, 0, -7, 0, 4)
-      ctx.beginPath()
-      ctx.ellipse(8, 1, 14, 5, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#ffffff'
-      ctx.beginPath()
-      ctx.ellipse(8, -3, 8, 3.2, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#f2c94c'
-      ctx.beginPath()
-      ctx.arc(8, -3.5, 2.6, 0, Math.PI * 2)
-      ctx.fill()
-      break
-  }
-  if (w !== w0) {
-    ctx.fillStyle = '#ffd86a'
-    ctx.font = '700 9px sans-serif'
-    ctx.fillText('★', 10, -8)
-  }
-  ctx.restore()
-}
-
 /** 탄창의 20% 이하 (재장전 중·무한 탄약 제외). 카드 숫자와 캐릭터 옆 표시가 같은 기준을 쓴다 */
 export function lowAmmo(p: PlayerState, w: { magSize: number }): boolean {
   return w.magSize > 0 && p.alive && p.reloadTimer === 0 && p.ammo <= Math.max(1, Math.ceil(w.magSize * 0.2))
@@ -851,6 +731,3 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
 export function hex(c: number): string {
   return '#' + c.toString(16).padStart(6, '0')
 }
-
-// 스킬 바의 무기 칸이 덕의 무기 그림을 쓴다 (d4hud 가 hud 를 import 하면 순환이라 주입한다)
-setWeaponIconPainter(drawWeaponIcon)

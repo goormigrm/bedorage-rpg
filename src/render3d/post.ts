@@ -98,11 +98,69 @@ void main() {
 }
 `
 
+/**
+ * 구석 그늘 (AO — 2026-12-23): 장면 깊이만으로 반 크기에서. 화면 점마다 둘레 12곳의 깊이를 보고 얼마나 막혔나 잰다(Alchemy AO).
+ * 물체가 바닥 · 벽에 닿는 자리에 그늘이 져야 떠 보이지 않는다 — 전에는 없어서 모든 것이 스티커처럼 떠 있었다.
+ * 결과 r = 열린 정도 · g = 눈에서의 거리(번짐이 물체 경계를 넘지 않게)
+ */
+const AO = /* glsl */ `
+precision highp float;
+uniform sampler2D tDepth;
+uniform vec4 uProj; // 1/P00, 1/P11, near, far
+uniform vec2 uPx;
+uniform float uRadius;
+varying vec2 vUv;
+float viewZ(vec2 uv) {
+  float d = texture2D(tDepth, uv).r;
+  return uProj.z * uProj.w / (uProj.w - d * (uProj.w - uProj.z));
+}
+vec3 at(vec2 uv) { float z = viewZ(uv); return vec3((uv * 2.0 - 1.0) * uProj.xy * z, -z); }
+void main() {
+  vec3 p = at(vUv);
+  float z = -p.z;
+  if (z > 60.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
+  vec3 r = at(vUv + vec2(uPx.x, 0.0)) - p, l = p - at(vUv - vec2(uPx.x, 0.0));
+  vec3 u = at(vUv + vec2(0.0, uPx.y)) - p, d = p - at(vUv - vec2(0.0, uPx.y));
+  vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+  float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+  vec2 k = uRadius / (z * uProj.xy) * 0.5;
+  float o = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float f = (float(i) + 0.5) / 12.0;
+    float t = a + f * 6.2831853 * 3.0;
+    vec3 v = at(vUv + vec2(cos(t), sin(t)) * k * f) - p;
+    float vv = dot(v, v);
+    float q = max(uRadius * uRadius - vv, 0.0);
+    o += q * q * q * max((dot(v, n) - 0.012 * z * 0.12) / (vv + 0.004), 0.0);
+  }
+  o *= 5.0 / (pow(uRadius, 6.0) * 12.0) * uRadius;
+  gl_FragColor = vec4(clamp(1.0 - o, 0.0, 1.0), z, 0.0, 1.0);
+}
+`
+const AO_BLUR = /* glsl */ `
+precision highp float;
+uniform sampler2D tSrc;
+uniform vec2 uDir;
+varying vec2 vUv;
+void main() {
+  vec2 c = texture2D(tSrc, vUv).rg;
+  float s = c.r, w = 1.0;
+  for (int i = -3; i <= 3; i++) {
+    if (i == 0) continue;
+    vec2 q = texture2D(tSrc, vUv + uDir * float(i)).rg;
+    float k = max(0.0, 1.0 - abs(q.g - c.g) * 4.0) * (1.0 - abs(float(i)) * 0.2);
+    s += q.r * k; w += k;
+  }
+  gl_FragColor = vec4(s / w, c.g, 0.0, 1.0);
+}
+`
+
 const COMP = /* glsl */ `
 precision highp float;
 uniform sampler2D tScene;
 uniform sampler2D tBloomA;
 uniform sampler2D tBloomB;
+uniform sampler2D tAo;
 uniform float uBloom;
 uniform float uSat;
 uniform float uContrast;
@@ -122,7 +180,8 @@ vec3 fxaa(vec2 uv) {
   float lnw = fxLuma(nw), lne = fxLuma(ne), lsw = fxLuma(sw), lse = fxLuma(se), lm = fxLuma(m);
   float lo = min(lm, min(min(lnw, lne), min(lsw, lse)));
   float hi = max(lm, max(max(lnw, lne), max(lsw, lse)));
-  if (hi - lo < max(0.0312, hi * 0.125)) return m;
+  // 가장자리가 아니면 살짝 또렷하게 (재질 결이 산다)
+  if (hi - lo < max(0.0312, hi * 0.125)) return max(m + (m - 0.25 * (nw + ne + sw + se)) * 0.35, vec3(0.0));
   vec2 dir = vec2(-((lnw + lne) - (lsw + lse)), (lnw + lsw) - (lne + lse));
   float red = max((lnw + lne + lsw + lse) * 0.03125, 1.0 / 128.0);
   dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), vec2(-8.0), vec2(8.0)) * uPx;
@@ -136,12 +195,17 @@ vec3 fxaa(vec2 uv) {
 #include <colorspace_pars_fragment>
 void main() {
   vec3 c = fxaa(vUv);
+  // 스스로 빛나는 것(이펙트 · 불꽃)은 그늘지지 않는다
+  c *= mix(texture2D(tAo, vUv).r, 1.0, smoothstep(0.7, 1.6, max(c.r, max(c.g, c.b))));
   c += (texture2D(tBloomA, vUv).rgb * 0.6 + texture2D(tBloomB, vUv).rgb * 0.8) * uBloom;
   c *= uExposure;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, uSat);
   c *= mix(uShadow, uHigh, smoothstep(0.02, 0.7, l));
   c = 0.18 * pow(max(c, vec3(0.0)) / 0.18, vec3(uContrast));
+  // 가장자리를 살짝 어둡게 (눈이 가운데로)
+  vec2 vq = vUv - 0.5;
+  c *= 1.0 - dot(vq, vq) * 0.55;
   gl_FragColor = vec4(c, 1.0);
   #if defined(NEUTRAL_TONE_MAPPING)
     gl_FragColor.rgb = NeutralToneMapping(gl_FragColor.rgb);
@@ -172,6 +236,10 @@ export class PostFx {
   private readonly qb: THREE.WebGLRenderTarget
   private readonly ea: THREE.WebGLRenderTarget
   private readonly eb: THREE.WebGLRenderTarget
+  private readonly aa: THREE.WebGLRenderTarget
+  private readonly ab: THREE.WebGLRenderTarget
+  private readonly aoMat: THREE.RawShaderMaterial
+  private readonly aoBlurMat: THREE.RawShaderMaterial
   private readonly brightMat: THREE.RawShaderMaterial
   private readonly blurMat: THREE.RawShaderMaterial
   private readonly compMat: THREE.RawShaderMaterial
@@ -186,6 +254,13 @@ export class PostFx {
       new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, depthBuffer: depth, stencilBuffer: depth, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter })
     // MSAA 없이 (FXAA 가 맡는다 — COMP). 반정밀 MSAA 4 는 1080p 에서 GPU 4.5ms 였다 (2026-10-22)
     this.scene = rt(0, true)
+    // 깊이를 읽어 구석 그늘을 만든다 (스텐실은 캐릭터 윤곽이 쓴다 — 함께 든 형식)
+    this.scene.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedInt248Type)
+    this.scene.depthTexture.format = THREE.DepthStencilFormat
+    this.aa = rt()
+    this.ab = rt()
+    this.aoMat = mat(AO, { tDepth: { value: this.scene.depthTexture }, uProj: { value: new THREE.Vector4() }, uPx: { value: new THREE.Vector2() }, uRadius: { value: 0.75 } })
+    this.aoBlurMat = mat(AO_BLUR, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } })
     this.qa = rt()
     this.qb = rt()
     this.ea = rt()
@@ -195,7 +270,7 @@ export class PostFx {
     this.compMat = mat(
       COMP,
       {
-        tScene: { value: this.scene.texture }, tBloomA: { value: this.qa.texture }, tBloomB: { value: this.ea.texture },
+        tScene: { value: this.scene.texture }, tBloomA: { value: this.qa.texture }, tBloomB: { value: this.ea.texture }, tAo: { value: this.aa.texture },
         uBloom: { value: 0.5 }, uSat: { value: 1 }, uContrast: { value: 1 }, uShadow: { value: new THREE.Vector3(1, 1, 1) }, uHigh: { value: new THREE.Vector3(1, 1, 1) },
         uExposure: { value: 1 }, toneMappingExposure: { value: 1 }, uPx: { value: new THREE.Vector2(1, 1) },
       },
@@ -213,6 +288,10 @@ export class PostFx {
     this.h = h
     this.scene.setSize(w, h)
     ;(this.compMat.uniforms.uPx.value as THREE.Vector2).set(1 / w, 1 / h)
+    const hw = Math.max(1, Math.round(w / 2))
+    const hh = Math.max(1, Math.round(h / 2))
+    this.aa.setSize(hw, hh)
+    this.ab.setSize(hw, hh)
     const qw = Math.max(1, Math.round(w / 4))
     const qh = Math.max(1, Math.round(h / 4))
     this.qa.setSize(qw, qh)
@@ -241,12 +320,12 @@ export class PostFx {
   async warm(camera: THREE.Camera): Promise<void> {
     if (!this.supported) return
     const s = new THREE.Scene()
-    for (const m of [this.brightMat, this.blurMat, this.compMat]) s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m))
+    for (const m of [this.aoMat, this.aoBlurMat, this.brightMat, this.blurMat, this.compMat]) s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m))
     await this.gl.compileAsync(s, camera).catch(() => {})
     s.traverse((o) => (o as THREE.Mesh).geometry?.dispose())
   }
 
-  render(scene: THREE.Scene, camera: THREE.Camera): void {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
     const gl = this.gl
     if (!this.enabled) {
       gl.setRenderTarget(null)
@@ -256,6 +335,18 @@ export class PostFx {
     const g = this.grade
     gl.setRenderTarget(this.scene)
     gl.render(scene, camera)
+    // ⓪ 구석 그늘 (반 크기 · 번짐 두 번)
+    const e = camera.projectionMatrix.elements
+    ;(this.aoMat.uniforms.uProj.value as THREE.Vector4).set(1 / e[0], 1 / e[5], camera.near, camera.far)
+    ;(this.aoMat.uniforms.uPx.value as THREE.Vector2).set(1 / this.w, 1 / this.h)
+    this.pass(this.aoMat, this.aa)
+    const ao = this.aoBlurMat.uniforms
+    ao.tSrc.value = this.aa.texture
+    ;(ao.uDir.value as THREE.Vector2).set(1 / this.aa.width, 0)
+    this.pass(this.aoBlurMat, this.ab)
+    ao.tSrc.value = this.ab.texture
+    ;(ao.uDir.value as THREE.Vector2).set(0, 1 / this.aa.height)
+    this.pass(this.aoBlurMat, this.aa)
     // ① 밝은 곳 → 1/4
     this.brightMat.uniforms.tSrc.value = this.scene.texture
     ;(this.brightMat.uniforms.uTexel.value as THREE.Vector2).set(1 / this.w, 1 / this.h)
@@ -293,8 +384,8 @@ export class PostFx {
   }
 
   dispose(): void {
-    for (const t of [this.scene, this.qa, this.qb, this.ea, this.eb]) t.dispose()
-    for (const m of [this.brightMat, this.blurMat, this.compMat]) m.dispose()
+    for (const t of [this.scene, this.aa, this.ab, this.qa, this.qb, this.ea, this.eb]) t.dispose()
+    for (const m of [this.aoMat, this.aoBlurMat, this.brightMat, this.blurMat, this.compMat]) m.dispose()
     this.quad.dispose()
   }
 }

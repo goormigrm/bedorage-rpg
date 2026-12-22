@@ -2433,7 +2433,7 @@ function dummyAudio(getT) {
 /** 게임의 소리판(sfx)을 오프라인 소리판에 옮긴 사본 — 되풀이 제한 시각 · 동시 음원 수를 가상 시각에 맞춘다 */
 function cloneSfx(live, ctx, master, bgm, noise, clock) {
   const sx = Object.assign(Object.create(Object.getPrototypeOf(live)), live)
-  Object.assign(sx, { ctx, master, bgmGain: bgm, noise, mutedFlag: false, busRef: new WeakMap(), live: 0, tokens: 36, tokenAt: 0, bgmTimer: 0, bgmOn: false, bgmNextBeat: 0.15, bgmBeatIndex: 0, boss: 0, intensity: 0, lineBufs: new Map(), lineLoading: new Set(), verbIr: null, loadLine: () => {}, speak: () => {} })
+  Object.assign(sx, { ctx, master, bgmGain: bgm, noise, mutedFlag: false, busRef: new WeakMap(), live: 0, tokens: 36, tokenAt: 0, bgmTimer: 0, bgmOn: false, fighting: false, boss: 0, intensity: 0, lineBufs: new Map(), lineLoading: new Set(), verbIr: null, loadLine: () => {}, speak: () => {} })
   // 되풀이 제한의 시각(last… · kindVoice · nextIdle)을 비운다 — 살아 있는 게임에서 복사한 **실제 시각**(수십만 ms)이 그대로면
   // 가상 시각(0 부터)과 비교해 늘 "방금 냈다"가 되어 괴물 소리 · 맞는 소리 · 폭발 … 이 영상 내내 하나도 나지 않았다 (2026-09-24 사용자:
   // "trailer_hq 에서는 왜 몬스터 잡는데 몬스터 소리가 안 들려?")
@@ -2563,6 +2563,7 @@ async function renderAudio(durSec) {
   })
   const { sx } = cloneSfx(live, fproxy, master, bgm, noise, () => fakeT)
   // 배경음: 단서 사이마다 이어서 깐다
+  const songs = []
   const segs = music.map((m, i) => ({ ...m, to: music[i + 1]?.t ?? durSec }))
   for (const s of segs) {
     if (s.kind === 'win') {
@@ -2575,19 +2576,26 @@ async function renderAudio(durSec) {
     sx.musicAct = s.act ?? 0
     sx.ending = false
     sx.intensity = s.kind === 'hot' || s.kind === 'boss' || s.kind === 'rage' ? 1 : s.kind === 'win' ? 0.4 : 0
-    fakeT = Math.max(0, s.to - 0.4)
-    // 밝은 판: 게임과 같은 고르기(평소 놀이곡 · 보스전 추격 곡 — sfx.scheduleBgm)
-    if (BRIGHT) {
-      sx.bgmStyle = 'bright'
-      // 게임처럼 시계를 조금씩 밀며 부른다 — scheduleBgm 은 밀린 박(지금 시각보다 앞)을 버리므로(v1.10.42 · 멈춘 뒤 박이 몰려 나오던 것)
-      // 구간 끝 시각으로 한 번만 부르면 끝 0.4초만 깔렸다 (2026-11-13 — 한 편짜리 영상에서 배경음이 비었다)
-      const end = fakeT
-      for (fakeT = Math.min(end, Math.max(0, s.t)); ; fakeT = Math.min(end, fakeT + 0.25)) {
-        sx.scheduleBgm()
-        if (fakeT >= end) break
-      }
-    } else if (sx.boss) sx.scheduleBoss(fproxy)
-    else sx.scheduleDark(fproxy)
+    // 게임과 같은 고르기(sfx.bgmNow) · 곡이 바뀌면 1.2초 엇바꾼다
+    sx.bgmStyle = BRIGHT ? 'bright' : 'dark'
+    sx.fighting = false
+    const name = sx.bgmNow().music
+    const prev = songs[songs.length - 1]
+    if (prev?.name === name) prev.to = s.to
+    else songs.push({ name, t: s.t, to: s.to })
+  }
+  for (const q of songs) {
+    const src = mctx.createBufferSource()
+    src.buffer = await mctx.decodeAudioData(await (await fetch(`/bedorage-rpg/music/${q.name}.ogg`)).arrayBuffer())
+    src.loop = true
+    const g = mctx.createGain()
+    g.gain.setValueAtTime(0, q.t)
+    g.gain.linearRampToValueAtTime(1, q.t + 1.2)
+    g.gain.setValueAtTime(1, Math.max(q.t + 1.2, q.to))
+    g.gain.linearRampToValueAtTime(0, Math.max(q.t + 1.2, q.to) + 1.2)
+    src.connect(g).connect(bgm)
+    src.start(q.t)
+    src.stop(Math.max(q.t + 1.2, q.to) + 1.3)
   }
   const monEv = sfxCues.reduce((n, c) => n + (c.ev ?? []).filter((e) => e.type === 'mdeath' || e.type === 'wake' || e.type === 'windup').length, 0)
   log.push(`괴물 소리 ${voiced}번 / 부름 ${asked} (괴물 깸 · 공격 · 쓰러짐 단서 ${monEv}) · 빠진 소리 ${dropped}`)

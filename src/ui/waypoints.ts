@@ -5,6 +5,8 @@ import { keyLabel } from '../game/keymap'
 import { CMD_WAYPOINT, WP_TO_LEADER } from '../core/input'
 import { ACTS, AREAS, WAYPOINTS, actLocked, areaDef, areaLevel, isTown, wpBit } from '../core/world'
 import { PlayerState } from '../core/state'
+import { isBright } from '../game/skin'
+import { artUrl } from '../render/art'
 
 export class WaypointPanel {
   readonly el: HTMLElement
@@ -63,11 +65,11 @@ export class WaypointPanel {
           const a = AREAS[id]
           // 파티원은 사냥터로 혼자 가지 않는다 — 마을 · 방장이 있는 곳만
           const led = !!ld && !isTown(id) && id !== ld.area
-          return `<button data-a="${id}" class="${here ? 'here' : ''}" ${known && !here && !led ? '' : 'disabled'}>
+          return `<button data-a="${id}" class="${here ? 'here' : known ? '' : 'unknown'}" style="background-image:url(${artUrl(`place/${isBright() ? 'b' : 'd'}_${a.map}`)})" ${known && !here && !led ? '' : 'disabled'}>
             <span>${known ? a.name : '— 아직 찾지 못함 —'}</span>${here ? '<small>지금 여기</small>' : known && led ? '<small>방장이 이끕니다</small>' : known && a.level ? `<small>지역 레벨 ${areaLevel(id, this.tier())}</small>` : ''}</button>`
         })
         .join('')
-      return `<div class="wpp-act"><div class="wpp-actn">${ai + 1}막 · ${act.name}</div>${rows}</div>`
+      return `<div class="wpp-act"><div class="wpp-actn">${ai + 1}막 · ${act.name}</div><div class="wpp-grid">${rows}</div></div>`
     }).join('')
     const lead = ld
       ? `<button class="wpp-lead" data-lead ${ld.alive ? '' : 'disabled'}><span>👑 방장 곁으로</span><small>${ld.name.replace(/[&<>"]/g, '')} · ${ld.alive ? areaDef(ld.area).name : '쓰러져 있음'}</small></button>`

@@ -5,12 +5,18 @@
 //   발판마다 이름패(앞 단은 발판 앞, 뒤 단은 머리 위). 마우스를 올리면 고리·몸이 밝아지고, 누르면 고른다.
 // 오른쪽 패널·아래 캐릭터 카드에 가리지 않게, 카메라는 **비어 있는 칸(frame)** 한가운데에 무대 전체가 들어오도록 맞춘다.
 // 로비의 배경일 뿐 게임 상태와는 무관하다. 로비를 닫을 때 dispose.
-// 밝은 분위기(2026-10-06): 같은 무대를 해질녘 보랏빛 하늘 · 풀밭 · 파스텔 천막과 발판 · 천막 사이 꼬마전구로 (분위기를 바꾸면 바로 바뀐다).
+// 배경(2026-12-23 그래픽 전환): 먼 풍경은 그림 한 장(public/hd/ui/lobby_{d,b}.webp — 🌙 보름달 아래 무너진 성당 · ☀ 해질녘 놀이공원), 땅 · 발판 · 모닥불 ·
+// 소품은 판과 같은 모형. 분위기를 바꾸면 무대를 다시 짓는다.
 
 import * as THREE from 'three'
 import { CHARACTERS, CharacterId } from '../core/characters'
 import { CharacterRig, buildCharacter } from '../render3d/character3d'
 import { isBright, onSkin } from '../game/skin'
+import { envFor } from '../render3d/hd/env'
+import { Flame, buildFlames } from '../render3d/hd/flame'
+import { airOf } from '../render3d/hd/look'
+import { KIT_SIZE } from '../render3d/hd/kitSizes'
+import { kitMesh } from '../render3d/hd/props'
 
 interface Seat {
   id: CharacterId
@@ -49,10 +55,12 @@ const BACK_H = 1.3
 const FRONT_SPOT = new THREE.Vector3(1.5, 0, 0.5)
 /** 발판 위의 사람들이 바라보는 곳 (불과 카메라 사이 — 얼굴이 보이게) */
 const LOOK = new THREE.Vector3(0, 0, 4.5)
-/** 카메라가 보는 무대 한가운데와 방향(약 20도 내려다봄) · 무대가 들어가야 할 반너비·반높이 (월드 단위) */
+/** 카메라가 보는 무대 한가운데와 방향(약 11도 내려다봄 — 먼 풍경 그림의 지평선과 맞춘다) · 무대가 들어가야 할 반너비·반높이 (월드 단위) */
 const TARGET = new THREE.Vector3(0, 1.3, -0.9)
-const VIEW_DIR = new THREE.Vector3(0, 0.36, 1).normalize()
+const VIEW_DIR = new THREE.Vector3(0, 0.19, 1).normalize()
 const STAGE_HALF_W = 4.6
+/** 먼 풍경 그림을 올리는 양 (화면 높이의 몇 배) */
+const BACK_UP = 0.14
 const STAGE_HALF_H = 2.45
 
 export class BonfireScene {
@@ -68,7 +76,7 @@ export class BonfireScene {
   /** 눌러 고를 수 있는 것 (캐릭터 몸 · 발판) — userData.seat 로 누구인지 */
   private pickables: THREE.Object3D[] = []
   private fire: THREE.PointLight
-  private flames: THREE.Sprite[] = []
+  private flameT = { value: 0 }
   private embers: THREE.Points
   private emberV: Float32Array
   private raf = 0
@@ -81,17 +89,13 @@ export class BonfireScene {
   private goal = { fw: 1, fh: 1, ox: 0, oy: 0, d: 11 }
   private fitted = false
   private textures: THREE.Texture[] = []
-  /** 분위기마다 바뀌는 것 (dark = 공포스러움 · bright = 철면수심전용) */
-  private mood!: {
-    ground: THREE.MeshLambertMaterial
-    tents: THREE.MeshLambertMaterial[]
-    stone: THREE.MeshLambertMaterial
-    cap: THREE.MeshLambertMaterial
-    rocks: THREE.MeshLambertMaterial
-    hemi: THREE.HemisphereLight
-    fairy: THREE.Group
-    bulbs: THREE.SpriteMaterial[]
-  }
+  /** 분위기마다 새로 짓는 것 (땅 · 발판 · 소품 · 불꽃) */
+  private stage = new THREE.Group()
+  private back = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ depthWrite: false, depthTest: false, fog: false, toneMapped: false }))
+  private hemi = new THREE.HemisphereLight()
+  private moon = new THREE.DirectionalLight()
+  private key = new THREE.SpotLight(0xffc890, 60, 30, 0.62, 0.8, 1.2)
+  private peds: { x: number; z: number; back: boolean }[] = []
   private offSkin: () => void = () => {}
 
   constructor(
@@ -108,66 +112,26 @@ export class BonfireScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false })
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
     this.renderer.shadowMap.enabled = true
-    this.scene.background = new THREE.Color(0x030304)
-    this.scene.fog = new THREE.Fog(0x030304, 10, 24)
-
-    // 땅: 다진 흙 + 모닥불 둘레 돌
-    const groundM = new THREE.MeshLambertMaterial({ color: 0x2a241c })
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(14, 48), groundM)
-    ground.rotation.x = -Math.PI / 2
-    ground.receiveShadow = true
-    this.scene.add(ground)
-    const rocksM = new THREE.MeshLambertMaterial({ color: 0x55504a, flatShading: true })
-    for (let k = 0; k < 11; k++) {
-      const a = (k / 11) * Math.PI * 2
-      const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16 + (k % 3) * 0.03, 0), rocksM)
-      s.position.set(Math.cos(a) * 0.62, 0.1, Math.sin(a) * 0.62)
-      s.rotation.set(k, k * 2, 0)
-      this.scene.add(s)
-    }
-    for (let k = 0; k < 3; k++) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.9, 6), new THREE.MeshLambertMaterial({ color: 0x3a2618 }))
-      log.rotation.set(Math.PI / 2, (k * Math.PI * 2) / 3, 0.35)
-      log.position.y = 0.16
-      this.scene.add(log)
-    }
-    // 뒤편 어둠 속의 천막 · 수레 윤곽 (야영지)
-    const tentMs: THREE.MeshLambertMaterial[] = []
-    const TENTS = [[-5.6, -4.6, 1.2], [5.8, -4.2, 1], [0.6, -7.2, 1.4]] as const
-    for (const [x, z, s] of TENTS) {
-      const tentM = new THREE.MeshLambertMaterial({ color: 0x3a2e28 })
-      tentMs.push(tentM)
-      const tent = new THREE.Mesh(new THREE.ConeGeometry(1.3 * s, 1.8 * s, 4), tentM)
-      tent.position.set(x, 0.9 * s, z)
-      tent.rotation.y = 0.4
-      this.scene.add(tent)
-    }
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    // 먼 풍경 그림: 카메라에 붙여 두고 창을 다 덮는다 (applyView 가 크기를 맞춘다)
+    this.back.renderOrder = -10
+    this.camera.add(this.back)
+    this.scene.add(this.camera, this.stage)
 
     // 불: 빛(흔들림) + 불꽃 스프라이트 + 불티
     this.fire = new THREE.PointLight(0xff8a3a, 26, 14, 1.4)
     this.fire.position.set(0, 0.9, 0)
     this.fire.castShadow = true
     this.scene.add(this.fire)
-    const hemi = new THREE.HemisphereLight(0x3a4468, 0x100c08, 0.5)
-    this.scene.add(hemi)
-    // 무대를 위앞에서 은은하게 — 뒤 단은 불에서 멀어 이것 없이는 어둠에 묻힌다
-    const stage = new THREE.SpotLight(0xffc890, 60, 30, 0.62, 0.8, 1.2)
-    stage.position.set(0, 7.5, 6)
-    stage.target.position.set(0, 1, -2.3)
-    this.scene.add(stage, stage.target)
+    // 뒤에서 드는 달빛 · 노을 (윤곽을 떼어 낸다) + 위앞에서 은은하게 — 뒤 단은 불에서 멀어 이것 없이는 어둠에 묻힌다
+    this.moon.position.set(-4, 7, -9)
+    this.key.position.set(0, 6.5, 7)
+    this.key.target.position.set(0, 1, -2.3)
+    this.scene.add(this.hemi, this.moon, this.moon.target, this.key, this.key.target)
     // 앞으로 나온 캐릭터만 비추는 따뜻한 빛 (카메라 쪽, 짧은 거리)
-    const front = new THREE.PointLight(0xffb070, 9, 4.5, 1.6)
+    const front = new THREE.PointLight(0xffc090, 9, 4.5, 1.6)
     front.position.set(0.6, 1.6, 3.3)
     this.scene.add(front)
-    const glow = glowTexture()
-    this.textures.push(glow)
-    const flameMat = new THREE.SpriteMaterial({ map: glow, color: 0xffa04a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
-    for (let k = 0; k < 5; k++) {
-      const sp = new THREE.Sprite(flameMat)
-      sp.position.set(Math.cos(k * 1.3) * 0.12, 0.35 + (k % 2) * 0.2, Math.sin(k * 1.3) * 0.12)
-      this.flames.push(sp)
-      this.scene.add(sp)
-    }
     const N = 70
     const pos = new Float32Array(N * 3)
     this.emberV = new Float32Array(N)
@@ -178,8 +142,6 @@ export class BonfireScene {
     this.scene.add(this.embers)
 
     // 캐릭터: 돌 발판 두 단 (앞 단 여섯 · 뒤 단 여섯)
-    const stoneM = new THREE.MeshLambertMaterial({ color: 0x4a443d, flatShading: true })
-    const capM = new THREE.MeshLambertMaterial({ color: 0x625a50, flatShading: true })
     // 발판 자리 차례: 캐릭터 차례(PLAYABLE) 그대로에서 옥냥란 ↔ 우재란만 바꾼다 (2026-09-24 사용자: "키가 맞게" —
     // 키 큰 우재란이 앞 단 오른쪽 끝, 작은 옥냥란이 뒤 단 오른쪽 끝). 캐릭터 차례는 바꾸지 않는다(용병 명령 번호 등이 그 차례를 쓴다)
     const seatOrder = [...ids]
@@ -190,7 +152,9 @@ export class BonfireScene {
       const back = i >= FRONT_ROW.length
       const [x, z] = (back ? BACK_ROW[i - FRONT_ROW.length] : FRONT_ROW[i]) ?? [0, -4.5]
       const h = back ? BACK_H : FRONT_H
-      const ped = pedestal(h, back, stoneM, capM)
+      this.peds.push({ x, z, back })
+      // 누르는 자리 (보이지 않는다 — 발판 모형은 분위기마다 갈린다)
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, h, 8).translate(0, h / 2, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }))
       ped.position.set(x, 0, z)
       ped.userData.seat = id
       this.scene.add(ped)
@@ -226,25 +190,6 @@ export class BonfireScene {
       this.seats.push({ id, rig, home, front: FRONT_SPOT.clone(), k: 0, ring, plate, glow: 0 })
     })
 
-    // 꼬마전구 (밝게만): 천막 꼭대기 사이에 늘어진 줄 셋 — 전구는 빛 스프라이트 (진짜 빛은 아니다)
-    const fairy = new THREE.Group()
-    const BULB = [0xff8fb8, 0xffd36e, 0x7fdcc0, 0x8fbfff, 0xc6a4ff]
-    const bulbs = BULB.map((c) => new THREE.SpriteMaterial({ map: glow, color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
-    const tops = TENTS.map(([x, z, s]) => new THREE.Vector3(x, 1.8 * s, z))
-    for (const [a, b] of [[tops[0], tops[2]], [tops[2], tops[1]], [tops[0], tops[1]]] as const) {
-      const n = 16
-      for (let i = 1; i < n; i++) {
-        const u = i / n
-        const p = new THREE.Vector3().lerpVectors(a, b, u)
-        p.y -= Math.sin(u * Math.PI) * 0.9
-        const sp = new THREE.Sprite(bulbs[i % bulbs.length])
-        sp.position.copy(p)
-        sp.scale.setScalar(0.32)
-        fairy.add(sp)
-      }
-    }
-    this.scene.add(fairy)
-    this.mood = { ground: groundM, tents: tentMs, stone: stoneM, cap: capM, rocks: rocksM, hemi, fairy, bulbs }
     this.applySkin(isBright())
     this.offSkin = onSkin((s) => this.applySkin(s === 'bright'))
 
@@ -256,22 +201,92 @@ export class BonfireScene {
     this.loop()
   }
 
-  /** 분위기 입히기: 밝게 = 해질녘 보랏빛 하늘 · 풀밭 · 파스텔 천막과 발판 · 꼬마전구 */
+  /** 분위기 입히기: 먼 풍경 · 땅 · 발판 · 소품 · 빛을 갈아 끼운다 */
   private applySkin(bright: boolean): void {
-    const m = this.mood
-    const sky = bright ? 0x6e5c98 : 0x030304
-    this.scene.background = new THREE.Color(sky)
-    ;(this.scene.fog as THREE.Fog).color.setHex(sky)
-    m.ground.color.setHex(bright ? 0x7fae62 : 0x2a241c)
-    m.rocks.color.setHex(bright ? 0xf2e6ff : 0x55504a)
-    const TENT = [0xff9ec4, 0x9fd8ff, 0xffe08a]
-    m.tents.forEach((t, i) => t.color.setHex(bright ? TENT[i % TENT.length] : 0x3a2e28))
-    m.stone.color.setHex(bright ? 0xcdb8ec : 0x4a443d)
-    m.cap.color.setHex(bright ? 0xfff0fa : 0x625a50)
-    m.hemi.color.setHex(bright ? 0xffd8ee : 0x3a4468)
-    m.hemi.groundColor.setHex(bright ? 0x4a5a3a : 0x100c08)
-    m.hemi.intensity = bright ? 1.35 : 0.5
-    m.fairy.visible = bright
+    const k = bright ? 'b' : 'd'
+    const L = new THREE.TextureLoader()
+    const tex = (n: string, srgb = true, rep = 0): THREE.Texture => {
+      const t = L.load(`${import.meta.env.BASE_URL}hd/ui/${n}.webp`)
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace
+      if (rep) {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping
+        t.repeat.set(rep, rep)
+        t.anisotropy = 8
+      }
+      this.textures.push(t)
+      return t
+    }
+    this.scene.background = new THREE.Color(bright ? 0xf0c8d8 : 0x04070e)
+    ;(this.back.material as THREE.MeshBasicMaterial).map = tex(`lobby_${k}`)
+    ;(this.back.material as THREE.Material).needsUpdate = true
+    this.scene.environment = envFor(this.renderer, airOf('town1', bright))
+    this.scene.environmentIntensity = bright ? 0.75 : 0.55
+    this.renderer.toneMappingExposure = bright ? 1.0 : 1.1
+    this.hemi.color.setHex(bright ? 0xffd8ee : 0x4a68a8)
+    this.hemi.groundColor.setHex(bright ? 0x7a8a5a : 0x18120c)
+    this.hemi.intensity = bright ? 0.9 : 0.5
+    this.moon.color.setHex(bright ? 0xffb890 : 0x9cc0ff)
+    this.moon.intensity = bright ? 1.8 : 2.4
+    this.key.intensity = bright ? 95 : 60
+
+    this.stage.clear()
+    // 땅: 둥근 판 — 가장자리가 먼 풍경으로 스며든다
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(13, 64),
+      new THREE.MeshStandardMaterial({ map: tex(`ground_${k}_c`, true, 9), normalMap: tex(`ground_${k}_n`, false, 9), alphaMap: this.fade(), transparent: true, roughness: 1, normalScale: new THREE.Vector2(0.6, 0.6), color: bright ? 0xffffff : 0xb8b0a8 }),
+    )
+    ground.rotation.x = -Math.PI / 2
+    ground.position.z = 1.5
+    ground.receiveShadow = true
+    ground.renderOrder = -5
+    this.stage.add(ground)
+    const put = (n: string, x: number, z: number, s = 1, r = 0, y = 0): THREE.Mesh => {
+      const m = kitMesh(`${k}_${n}`, s)
+      m.position.set(x, y, z)
+      m.rotation.y = r
+      this.stage.add(m)
+      return m
+    }
+    this.peds.forEach((p, i) => {
+      // 발판 모형의 키를 자리 높이에 맞춘다
+      const m = put(p.back ? 'ped_b' : 'ped_a', p.x, p.z, 1, i * 1.3)
+      const h = KIT_SIZE[`${k}_${p.back ? 'ped_b' : 'ped_a'}`]?.[1] ?? 1
+      m.scale.y = (p.back ? BACK_H : FRONT_H) / h
+    })
+    put('fire', 0, 0, 0.85)
+    if (bright) {
+      put('gift', -4.3, 0.6, 0.8, 0.5)
+      put('balloon', -4.9, -0.4, 1.1)
+      put('lampb', 4.5, -0.6, 1.1)
+      put('gift', 3.9, 0.9, 0.6, -0.6)
+      put('flower', -3.6, 1.3)
+      put('flower', 4.6, 1.2)
+    } else {
+      put('tent', -5.4, -3.2, 1.15, 0.7)
+      put('cart', 5.5, -2.6, 1.1, -0.7)
+      put('barrel', -4.4, 0.2, 0.9, 0.5)
+      put('sacks', 4.3, 0.6, 0.9, -0.5)
+      put('lamp', 4.9, -1.2, 1.1)
+      put('rock_b', -5.4, 1.4, 0.8)
+    }
+    const flames: Flame[] = []
+    for (let i = 0; i < 5; i++) flames.push({ x: Math.cos(i * 1.3) * 0.13, y: 0.12 + (i % 2) * 0.08, z: Math.sin(i * 1.3) * 0.13, s: 0.95 - i * 0.1, phase: i * 1.7 })
+    this.stage.add(buildFlames(flames, this.flameT)!)
+  }
+
+  /** 가운데는 짙고 끝은 사라지는 그림 (땅 판의 투명도) */
+  private fade(): THREE.CanvasTexture {
+    const c = document.createElement('canvas')
+    c.width = c.height = 256
+    const g = c.getContext('2d')!
+    const r = g.createRadialGradient(128, 128, 40, 128, 128, 126)
+    r.addColorStop(0, '#fff')
+    r.addColorStop(1, '#000')
+    g.fillStyle = r
+    g.fillRect(0, 0, 256, 256)
+    const t = new THREE.CanvasTexture(c)
+    this.textures.push(t)
+    return t
   }
 
   select(id: CharacterId): void {
@@ -358,9 +373,12 @@ export class BonfireScene {
     this.camera.position.copy(TARGET).addScaledVector(VIEW_DIR, v.d)
     this.camera.lookAt(TARGET)
     this.camera.updateProjectionMatrix()
-    const fog = this.scene.fog as THREE.Fog
-    fog.near = v.d + 1
-    fog.far = v.d + 15
+    // 먼 풍경: 창을 덮고, 그림의 땅 끝(위에서 76%)이 무대의 땅 끝(화면 56%)에 오게 올린다 (창은 넓힌 화면 fw × fh 의 한 조각이다)
+    const D = 60
+    const u = (2 * D * Math.tan((this.camera.fov * Math.PI) / 360)) / v.fh
+    const bw = Math.max(w, (h * 1.2 * 1920) / 1088) * u
+    this.back.scale.set(bw, bw * (1088 / 1920), 1)
+    this.back.position.set((v.ox + w / 2 - v.fw / 2) * u, (v.fh / 2 - v.oy - h / 2 + BACK_UP * h) * u, -D)
   }
 
   private loop = (): void => {
@@ -371,11 +389,7 @@ export class BonfireScene {
     this.t += dt
     const t = this.t
     this.fire.intensity = 26 * (1 + Math.sin(t * 11) * 0.07 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 5.3) * 0.04)
-    this.flames.forEach((f, k) => {
-      const s = (1.05 - k * 0.12) * (1 + Math.sin(t * 12 + k * 1.7) * 0.1)
-      f.scale.set(s * 0.8, s * 1.2, 1)
-    })
-    if (this.mood.fairy.visible) this.mood.bulbs.forEach((b, k) => (b.opacity = 0.7 + Math.sin(t * 2.2 + k * 1.3) * 0.3))
+    this.flameT.value = t
     const pa = this.embers.geometry.getAttribute('position') as THREE.BufferAttribute
     const pos = pa.array as Float32Array
     for (let i = 0; i < this.emberV.length; i++) {
@@ -466,27 +480,6 @@ export class BonfireScene {
   }
 }
 
-/** 돌 발판: 낮은 것은 한 덩이, 높은 것은 밑단 · 기둥 · 윗판 세 켜 */
-function pedestal(h: number, tall: boolean, stone: THREE.Material, cap: THREE.Material): THREE.Group {
-  const g = new THREE.Group()
-  const add = (geo: THREE.BufferGeometry, m: THREE.Material, y: number) => {
-    const mesh = new THREE.Mesh(geo, m)
-    mesh.position.y = y
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    g.add(mesh)
-  }
-  if (tall) {
-    add(new THREE.CylinderGeometry(0.62, 0.68, 0.22, 10), stone, 0.11)
-    add(new THREE.CylinderGeometry(0.46, 0.52, h - 0.36, 10), stone, 0.22 + (h - 0.36) / 2)
-    add(new THREE.CylinderGeometry(0.54, 0.5, 0.14, 10), cap, h - 0.07)
-  } else {
-    add(new THREE.CylinderGeometry(0.52, 0.6, h - 0.12, 10), stone, (h - 0.12) / 2)
-    add(new THREE.CylinderGeometry(0.54, 0.54, 0.12, 10), cap, h - 0.06)
-  }
-  return g
-}
-
 /** 이름패: 금빛 이름 + 작은 둘째 줄 (레벨) */
 function plateTexture(name: string, sub: string, stars = 0): THREE.CanvasTexture {
   const c = document.createElement('canvas')
@@ -515,18 +508,4 @@ function plateTexture(name: string, sub: string, stars = 0): THREE.CanvasTexture
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   return t
-}
-
-function glowTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas')
-  c.width = c.height = 64
-  const g = c.getContext('2d')!
-  const grad = g.createRadialGradient(32, 36, 2, 32, 32, 30)
-  grad.addColorStop(0, 'rgba(255,240,200,1)')
-  grad.addColorStop(0.3, 'rgba(255,170,70,0.9)')
-  grad.addColorStop(0.7, 'rgba(200,70,20,0.3)')
-  grad.addColorStop(1, 'rgba(0,0,0,0)')
-  g.fillStyle = grad
-  g.fillRect(0, 0, 64, 64)
-  return new THREE.CanvasTexture(c)
 }

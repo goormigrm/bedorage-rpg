@@ -2,6 +2,7 @@
 // 3·5랭크에서 변형 둘 중 하나를 고르고, 배운 액티브를 Q · E · 1 · 2 칸에 건다. 마을에서는 골드로 재분배.
 // 상태를 직접 바꾸지 않는다 — CMD_SKILL_* 만 넣는다.
 
+import { artUrl } from '../render/art'
 import { keyLabel, skillKeyLabel } from '../game/keymap'
 import { CMD_RESPEC, CMD_SKILL_MOD, CMD_SKILL_SLOT, CMD_SKILL_UP } from '../core/input'
 import { CHAR_SKILLS, MAX_RANK, PASSIVES, SKILLS, SkillId, TREE_ACTIVE, ULT_NODE, freePoints, modNames, rankText } from '../core/skills'
@@ -90,6 +91,8 @@ const SHORT: Partial<Record<SkillId, string>> = {
 }
 const short = (id: SkillId): string => SHORT[id] ?? SKILLS[id].desc.split(/[.—]/)[0].trim()
 
+const pic = (id: string): string => `<img class="sk-i" src="${artUrl(`skill/${id}`)}" alt="">`
+
 export class SkillPanel {
   readonly el: HTMLElement
   open = false
@@ -148,12 +151,12 @@ export class SkillPanel {
       const def = SKILLS[id]
       const own = n < 2
       const slots = SLOT_LABEL.map((l, k) => `<button data-cmd="${CMD_SKILL_SLOT}" data-arg="${k * 16 + n}" class="${b.s[k] === n ? 'on' : ''}" ${b.r[n] > 0 ? '' : 'disabled'}>${l}</button>`).join('')
-      return `<div class="sk-row"><div class="sk-h"><b>${def.name}</b>${own ? '' : '<small>배우는 스킬</small>'}${pips(n)}${plus(n)}</div>
+      return `<div class="sk-row">${pic(id)}<div class="sk-h"><b>${def.name}</b>${own ? '' : '<small>배우는 스킬</small>'}${pips(n)}${plus(n)}</div>
         <div class="sk-d" title="${def.desc}">${short(id)}<small>${rankText(id)}</small></div><div class="sk-f"><span class="sk-slots">칸 ${slots}</span>${mods(n, id)}</div></div>`
     })
     const ult = SKILLS[CHAR_SKILLS[p.char][2]]
-    const ultRow = `<div class="sk-row ult"><div class="sk-h"><b>${ult.name}</b><small>궁극기 · R</small>${pips(ULT_NODE)}${plus(ULT_NODE)}</div><div class="sk-d" title="${ult.desc}">${short(CHAR_SKILLS[p.char][2])}<small>${rankText(CHAR_SKILLS[p.char][2])}</small></div><div class="sk-f">${mods(ULT_NODE, CHAR_SKILLS[p.char][2])}</div></div>`
-    const passives = PASSIVES.map((ps, k) => `<div class="sk-row pas"><div class="sk-h"><b>${ps.name}</b>${pips(6 + k)}${plus(6 + k)}</div><div class="sk-d">${ps.desc}</div></div>`).join('')
+    const ultRow = `<div class="sk-row ult">${pic(CHAR_SKILLS[p.char][2])}<div class="sk-h"><b>${ult.name}</b><small>궁극기 · R</small>${pips(ULT_NODE)}${plus(ULT_NODE)}</div><div class="sk-d" title="${ult.desc}">${short(CHAR_SKILLS[p.char][2])}<small>${rankText(CHAR_SKILLS[p.char][2])}</small></div><div class="sk-f">${mods(ULT_NODE, CHAR_SKILLS[p.char][2])}</div></div>`
+    const passives = PASSIVES.map((ps, k) => `<div class="sk-row pas">${pic(`pas${k}`)}<div class="sk-h"><b>${ps.name}</b>${pips(6 + k)}${plus(6 + k)}</div><div class="sk-d">${ps.desc}</div></div>`).join('')
     const respec = isTown(p.area) ? `<button class="btn" data-cmd="${CMD_RESPEC}" data-arg="0" ${p.gold >= 50 * p.level ? '' : 'disabled'}>재분배 · ${50 * p.level} 골드</button>` : '<span class="tp-note">재분배는 마을에서</span>'
     this.el.innerHTML = `<div class="tp-head"><b>스킬</b><span class="tp-gold"><span class="pts${free > 0 ? ' on' : ''}">남은 포인트 ${free}</span></span><button class="inv-x" data-x>✕</button></div>
       <p class="tp-line">＋ 를 눌러 배운다 · 칸 단추로 ${skillKeyLabel(0)} · ${skillKeyLabel(1)} · ${skillKeyLabel(3)} · ${skillKeyLabel(4)} 에 건다 (궁극기 ${skillKeyLabel(2)})</p>

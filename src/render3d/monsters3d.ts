@@ -13,7 +13,8 @@ import { GameState, MS_RECOVER, MS_WINDUP, Monster } from '../core/state'
 import { U } from './world3d'
 import { AnchorName, BakedModel, CUTE_SPECS, loadMonsterModel, specOf } from './monsterModels'
 import { isBright } from '../game/skin'
-import { toonMat } from './toon'
+import { bodyMat } from './toon'
+import { kitPart } from './hd/kit'
 
 /** 실사 모델 한 종류: 부품(재질)마다 InstancedMesh + 마리마다 고른 프레임(aFrame) + 겹쳐 그리는 도형 부품 */
 interface ModelKind {
@@ -22,72 +23,45 @@ interface ModelKind {
   /** 마리마다 (프레임 a, 프레임 b, 섞는 비율) — 부품 지오메트리 모두가 같이 쓴다 */
   frame: THREE.InstancedBufferAttribute
   depth: THREE.Material
-  extras: { mesh: InstancedMesh; pose: Part['pose']; s: number; dx: number; dy: number; dz: number; anchor?: Float32Array; still: boolean; flat?: boolean; rx?: number; halo?: boolean }[]
+  /** 손에 든 것(m = 첫 장면의 자리 · 자세, anchor = 붙은 뼈의 움직임) · 머리 위 기호(flat — 늘 화면을 본다) */
+  extras: { mesh: InstancedMesh; m: THREE.Matrix4; anchor?: Float32Array; flat?: boolean }[]
   /** 보이게 했나 (처음엔 숨겨 두고 데우기가 끝나거나 괴물이 화면에 나오면 — 2026-09-23) */
   shown: boolean
   /** 비동기 컴파일을 부탁했다 (askShow — 2026-10-08) */
   asked: boolean
-  /** 🌙 눈빛 무리의 색 (THREE.Color 의 r · g · b — 빛나는 눈이 없는 종류 · ☀ 는 null) */
-  halo: THREE.Color | null
-  /** 눈 재질이 없는 막 보스(도살자 · 관리인)의 눈 자리: 머리 뼈의 첫 장면 자리 + BOSS_EYE (모델 좌표) · 그 뼈의 프레임별 움직임 */
-  eyeAt?: { x: number; y: number; z: number; anchor: Float32Array }
+  /** 🌙 눈빛 무리: 색 · 자리(머리 뼈의 첫 장면 자리 + EYE_AT, 모델 좌표) · 그 뼈의 프레임별 움직임 (☀ · 머리 뼈가 없는 네 발 짐승은 없음) */
+  eye?: { c: THREE.Color; x: number; y: number; z: number; anchor: Float32Array }
 }
 
 /**
- * 실사 모델에 없는 것을 도형 부품으로 겹쳐 그린다 (2026-09-19): 해골 궁수의 **활**(예고 때 당긴다) · **빛나는 눈**.
- * part = BUILDERS 부품 번호(음수면 뒤에서 — -1 = 마지막), s = 크기(도형 몸이 모델보다 조금 크다), dy · dz = 자리 보정. 따로 인스턴스를 둔다
- * (도형 부품과 번호를 같이 쓰면 다른 부품의 옛 자리가 유령처럼 남는다).
- * at = 붙일 뼈(monsterModels FILE_ANCHORS) — 그 뼈가 첫 장면(대기 첫 장)에서 움직인 만큼 부품도 움직인다(자리 값은 첫 장면 기준).
- * still = 도형 부품 자체의 예고 · 휘두름 움직임을 끈다 (손에 든 것 — 모델의 팔이 대신 휘두른다).
+ * 손에 든 것 (2026-12-23 — 도형 부품을 새 모형으로 바꿨다): kit = 소품 모형 이름(길이 1 · 앞 +z) · s = 길이 · at = 붙일 뼈(monsterModels FILE_ANCHORS) ·
+ * x · y · z = 그 뼈의 첫 장면 자리에서 얼마나 · rx · ry · rz = 자세. 뼈가 움직이면 같이 움직인다 — 팔이 겨누면 총구도 앞을 본다
  */
-type Extra = { part: number; s: number; dx?: number; dy: number; dz?: number; at?: AnchorName; still?: boolean; rx?: number; halo?: number }
+type Extra = { kit: string; s: number; at: AnchorName; x?: number; y?: number; z?: number; rx?: number; ry?: number; rz?: number }
+const DOWN = Math.PI / 2
 const MODEL_EXTRAS: Record<number, Extra[]> = {
-  // 해골 모델 (궁수 · 방패병 · 강령술사 · 그림자 · 관리인): 기준 자세는 UAL 대기 첫 장(곧게 선 자세, 두개골이 맨 위).
-  // 자리 값은 굽기가 적어 둔 뼈 자리(anchorRest)에서 계산했다 — 머리 뼈는 두개골 아래끝, 몸이 조금 뒤(-z) · 머리가 조금 오른쪽(-x)
-  1: [
-    { part: 4, s: 0.88, dx: 0.131, dy: -0.088, dz: -0.255, at: 'handL', still: true }, // 활 (왼손)
-    // 눈 (2026-11-13 2차: 눈구멍을 덮는 큰 원반이라 0.7 → 0.5 — 가운데 자리는 그대로 · halo = 눈빛 무리 색)
-    { part: 3, s: 0.5, dx: -0.058, dy: 0.52, dz: -0.115, at: 'head', halo: 0xff3b24 },
-  ],
-  // 방패병 (2026-09-24 제 모델 — Cursed Undead Soldier): 칼은 모델이 들었다 · 방패만 도형으로 몸 앞에 (정면 막기가 보이게)
+  1: [{ kit: 'w_bow', s: 0.85, at: 'handL', y: -0.42 }],
   9: [
-    // 자리 = 부품 자세(방패 0.04 · 0.62 · 0.36) × s + (dx, dy, dz). 가슴 뼈(0 · 0.77 · -0.15) 앞 · 조금 아래에 오게
-    { part: 3, s: 0.72, dx: 0.05, dy: 0.17, dz: -0.21, at: 'chest' }, // 방패
-    { part: 4, s: 0.72, dx: 0.05, dy: 0.17, dz: -0.21, at: 'chest' }, // 방패 징
+    { kit: 'w_shield', s: 0.75, at: 'handL', y: -0.35, z: 0.12 },
+    { kit: 'w_rapier', s: 0.8, at: 'handR', rx: DOWN * 0.6 },
   ],
-  // 고블린 · 버섯 주술사 · 강령술사 · 산성 토사꾼 · 그림자는 2026-09-24 제 모델이 생겨 도형 부품을 뺐다
-  // 총잡이 (2026-10-17): 총은 도형 부품을 오른손에 — 쉴 때는 총구가 아래(rx = 90°), 겨누는 동작(UAL 권총 쏘기)이 손을 들면 앞을 본다
-  16: [
-    // 자리 = 손 뼈 첫 자리(-0.184 · 0.674 · -0.15) - 부품 자세(0.12 · 0.84 · 0.22) × s
-    { part: 4, s: 0.88, dx: -0.29, dy: -0.065, dz: -0.344, at: 'handR', still: true, rx: Math.PI / 2 }, // 소총
-    { part: 3, s: 0.5, dx: -0.058, dy: 0.52, dz: -0.115, at: 'head', halo: 0xff3b24 }, // 눈
-  ],
-  // 구울 손은 쉴 때도 앞으로 들려 있어 총구를 앞으로 둔다(돌리지 않음 — 겨누면 허리에서 앞을 본다)
-  17: [{ part: 8, s: 0.8, dx: -0.295, dy: 0.084, dz: -0.062, at: 'handR', still: true }], // 산탄총 (구울 손 -0.199 · 0.756 · 0.114)
-  // 경비병은 겨누는 동작이 없는 모델(칼 휘두르기뿐) — 기관단총을 허리에 앞으로 든다
-  18: [{ part: 5, s: 0.85, dx: -0.222, dy: -0.094, dz: -0.037, at: 'chest', still: true }], // 오른쪽 허리 앞(-0.12 · 0.62 · 0.15)
-  19: [
-    { part: 4, s: 0.88, dx: -0.29, dy: -0.065, dz: -0.344, at: 'handR', still: true, rx: Math.PI / 2 }, // 저격총
-    { part: 3, s: 0.5, dx: -0.058, dy: 0.52, dz: -0.115, at: 'head', halo: 0xffd060 }, // 눈
-  ],
+  12: [{ kit: 'w_katana', s: 1.25, at: 'handR', rx: DOWN * 0.7 }],
+  16: [{ kit: 'w_rifle', s: 0.75, at: 'handR', rx: DOWN }], // 쉴 때는 총구가 아래 — 겨누는 동작이 손을 들면 앞을 본다
+  17: [{ kit: 'w_doublebarrel', s: 0.7, at: 'handR' }], // 구울 손은 쉴 때도 앞으로 들려 있다
+  18: [{ kit: 'w_smg', s: 0.55, at: 'chest', x: -0.18, y: -0.15, z: 0.2 }], // 겨누는 동작이 없는 뼈대 — 허리 앞
+  19: [{ kit: 'w_sniper', s: 0.95, at: 'handR', rx: DOWN }],
 }
-/**
- * 🌙 막 보스의 눈빛 (2026-11-13 2차 — 모델에 빛나는 눈 재질이 없는 둘): 머리 뼈에서 위 · 앞으로 이만큼(모델 좌표)에 눈빛 무리.
- * 여왕은 모델의 눈 재질(spec.glow)로 · 군주는 뼈 자리가 없어 뺀다
- */
-const BOSS_EYE: Record<number, { c: number; y: number; z: number }> = {
+/** 🌙 눈빛 무리: 머리 뼈에서 위 · 앞으로 이만큼(모델 좌표) */
+const EYE_AT: Record<number, { c: number; y: number; z: number }> = {
   3: { c: 0xff4a2a, y: 0.07, z: 0.1 },
   12: { c: 0xff7a2a, y: 0.06, z: 0.1 },
 }
-/** 밝은 분위기에서 겹쳐 그리는 부품 — 총잡이 진행요원의 물총만 (다른 귀여운 모델은 제 모습 그대로) */
-// 진행요원 손(가운뎃손가락 뿌리 -0.431 · 0.232 · -0.231)은 쉴 때 낮게 늘어져 있고 'Weapon' 동작도 팔을 높이 들지 않는다 → 총구를 앞으로 둔 채 손에
-const CUTE_HAND: Extra = { part: 4, s: 0.8, dx: -0.527, dy: -0.44, dz: -0.407, at: 'handR', still: true }
+/** ☀ 총잡이 진행요원의 물총 — 손이 쉴 때 낮게 늘어져 있고 'Weapon' 동작도 팔을 높이 들지 않는다 → 총구를 앞으로 */
 const CUTE_EXTRAS: Record<number, Extra[]> = {
-  16: [CUTE_HAND],
-  17: [{ ...CUTE_HAND, part: 8 }],
-  // 가슴 뼈(0.016 · 0.459 · -0.269) 아래 오른쪽 허리 앞(-0.2 · 0.33 · 0.12)
-  18: [{ part: 5, s: 0.8, dx: -0.296, dy: -0.342, dz: -0.056, at: 'chest', still: true }],
-  19: [CUTE_HAND],
+  16: [{ kit: 'w_watergun', s: 0.5, at: 'handR' }],
+  17: [{ kit: 'w_waterspray', s: 0.5, at: 'handR' }],
+  18: [{ kit: 'w_watersmg', s: 0.45, at: 'chest', x: -0.2, y: -0.15, z: 0.3 }],
+  19: [{ kit: 'w_watersniper', s: 0.75, at: 'handR' }],
 }
 
 /**
@@ -166,7 +140,6 @@ function badgeGeometry(shape: 0 | 1 | 2): THREE.BufferGeometry {
   return g
 }
 
-const STILL = { walk: 0, move: 0, wind: 0, swing: 0, flash: 0, crit: false, dead: 0, squash: 0, squashV: 0, yaw: 0 }
 const ONE = new THREE.Vector3(1, 1, 1)
 
 /** 몬스터가 매 프레임 넘기는 움직임 상태 */
@@ -284,7 +257,7 @@ const POP_LIFE = 2.2
 const CUTE_FAM: number[] = CUTE_SPECS.map((sp) => (sp?.clips.idle?.clip === 'Flying_Idle' ? 2 : sp?.clips.attack?.clip === 'Bite_Front' ? 1 : 0))
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 /** 도형 괴물 부품: 툰 명암 + 먹선 (2026-10-08 G8 — 실사 모델 · 계란과 한 그림체) */
-const lambert = (color: number) => toonMat({ color })
+const lambert = (color: number) => bodyMat({ color })
 const glow = (color: number) => new THREE.MeshBasicMaterial({ color })
 
 function cap(r: number, len: number): THREE.BufferGeometry {
@@ -868,7 +841,7 @@ function wardenParts(): Part[] {
 
 /** 그림자: 떠다니는 검보랏빛 두건 망령 · 보랏빛 눈 · 긴 발톱 팔. 순간이동 예고 때 오그라들며 흐려진다 */
 function shadeParts(): Part[] {
-  const cloak = toonMat({ color: 0x2a1e34, transparent: true, opacity: 0.88 })
+  const cloak = bodyMat({ color: 0x2a1e34, transparent: true, opacity: 0.88 })
   const claw = lambert(0x4a3a56)
   const eye = glow(0xd89aff)
   const fade = (a: Anim) => 1 - a.wind * 0.75
@@ -947,7 +920,7 @@ function lordParts(): Part[] {
   const bone = lambert(0xd8ccb0)
   const crack = glow(0xff5a2a)
   const eye = glow(0xffd24a)
-  const wing = toonMat({ color: 0x7a2a30, side: THREE.DoubleSide })
+  const wing = bodyMat({ color: 0x7a2a30, side: THREE.DoubleSide })
   const wingGeo = new THREE.BufferGeometry()
   wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.9, 0.5, 0, 0.8, -0.35, 0, 0, 0, 0, 0.8, -0.35, 0, 0.35, -0.5, 0], 3))
   wingGeo.computeVertexNormals()
@@ -1068,6 +1041,57 @@ export const isQuadruped = (kind: number): boolean => QUADRUPEDS.has(kind)
 
 export const MONSTER_TOP = [1.05, 1.45, 1.4, 0.8, 0.85, 0.8, 0.8, 1.2, 0.8, 1.3, 1.3, 0.7, 1.25, 1.3, 0.9, 1.4, 1.45, 1.05, 1.3, 1.45]
 
+/** 정예 발밑 마법진: 겹 테 · 오각별 · 눈금 글자 — 흰 그림(색은 등급이 입힌다) */
+function sigilTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 512
+  const g = c.getContext('2d')!
+  g.translate(256, 256)
+  const halo = g.createRadialGradient(0, 0, 90, 0, 0, 250)
+  halo.addColorStop(0, 'rgba(255,255,255,0)')
+  halo.addColorStop(0.72, 'rgba(255,255,255,0.3)')
+  halo.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = halo
+  g.fillRect(-256, -256, 512, 512)
+  g.strokeStyle = g.fillStyle = '#fff'
+  g.shadowColor = '#fff'
+  g.shadowBlur = 12
+  const ring = (r: number, w: number): void => {
+    g.lineWidth = w
+    g.beginPath()
+    g.arc(0, 0, r, 0, Math.PI * 2)
+    g.stroke()
+  }
+  ring(212, 7)
+  ring(168, 3)
+  ring(98, 2.5)
+  g.lineWidth = 3
+  g.beginPath()
+  for (let i = 0; i <= 5; i++) {
+    const a = ((i * 2) / 5) * Math.PI * 2
+    g.lineTo(Math.sin(a) * 166, -Math.cos(a) * 166)
+  }
+  g.stroke()
+  // 두 테 사이의 글자 (획 두셋씩)
+  g.lineWidth = 4
+  for (let i = 0; i < 20; i++) {
+    g.save()
+    g.rotate((i / 20) * Math.PI * 2)
+    g.translate(0, -190)
+    g.beginPath()
+    const h = (k: number): number => (Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1
+    g.moveTo(h(1) * 7, -11)
+    g.lineTo(h(2) * 7, 11)
+    g.moveTo(-8, h(3) * 9)
+    g.lineTo(8, h(4) * 9)
+    g.stroke()
+    g.restore()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
 export class MonsterView {
   readonly group = new THREE.Group()
   /**
@@ -1154,7 +1178,7 @@ export class MonsterView {
       const white = new THREE.Color(0xffffff)
       for (const parts of this.kinds)
         for (const p of parts) {
-          const m = p.mesh.material as THREE.MeshToonMaterial
+          const m = p.mesh.material as THREE.MeshStandardMaterial
           if (done.has(m) || !m.color) continue
           done.add(m)
           m.color.lerp(white, 0.45)
@@ -1177,11 +1201,13 @@ export class MonsterView {
     this.blob.renderOrder = -1
     this.blob.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.group.add(this.blob)
-    // 관: 테 + 뾰족한 살 다섯 + 앞 보석 (빛을 받지 않는다 — 어두운 던전에서도 먼저 보인다)
+    // 관: 넓은 테 + 둥근 구슬 달린 살 다섯 + 앞 보석 — 금속으로 반짝이되 스스로도 조금 빛난다 (어두운 던전에서도 먼저 보이게)
     // (다면체는 색인이 없다 — 합치려면 모두 색인 없이)
+    const at = (i: number, r: number): [number, number] => [Math.cos((i / 5) * Math.PI * 2 + Math.PI / 2) * r, Math.sin((i / 5) * Math.PI * 2 + Math.PI / 2) * r]
     const crownGeo = mergeGeometries([
-      new THREE.TorusGeometry(0.2, 0.035, 5, 14).rotateX(Math.PI / 2).toNonIndexed(),
-      ...[0, 1, 2, 3, 4].map((i) => new THREE.ConeGeometry(0.05, 0.17, 4).translate(Math.cos((i / 5) * Math.PI * 2 + Math.PI / 2) * 0.2, 0.1, Math.sin((i / 5) * Math.PI * 2 + Math.PI / 2) * 0.2).toNonIndexed()),
+      new THREE.LatheGeometry([[0.185, -0.04], [0.215, -0.045], [0.222, -0.02], [0.205, 0], [0.222, 0.05], [0.205, 0.06], [0.185, 0.05]].map(([x, y]) => new THREE.Vector2(x, y)), 24).toNonIndexed(),
+      ...[0, 1, 2, 3, 4].map((i) => new THREE.ConeGeometry(0.062, 0.17, 8).translate(at(i, 0.205)[0], 0.125, at(i, 0.205)[1]).toNonIndexed()),
+      ...[0, 1, 2, 3, 4].map((i) => new THREE.SphereGeometry(0.03, 8, 6).translate(at(i, 0.205)[0], 0.215, at(i, 0.205)[1]).toNonIndexed()),
       new THREE.OctahedronGeometry(0.055).translate(0, 0.02, 0.23),
     ])!
     const RANK = 48
@@ -1196,20 +1222,15 @@ export class MonsterView {
       this.group.add(m)
       return m
     }
-    this.crown = mkRank(crownGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }))
-    // 발밑 고리: 톱니 바깥 테 (바닥에 눕힌다) — 🌙 는 더하기 빛 · ☀ 는 보통 섞기(밝은 바닥에 묻히지 않게)
-    const ring = new THREE.Shape()
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2
-      const r = i % 2 === 0 ? 1.16 : 0.98
-      if (i === 0) ring.moveTo(Math.cos(a) * r, Math.sin(a) * r)
-      else ring.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.85, roughness: 0.28 })
+    gold.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * 0.45;')
     }
-    ring.closePath()
-    ring.holes.push(new THREE.Path().absarc(0, 0, 0.84, 0, Math.PI * 2, true))
+    this.crown = mkRank(crownGeo, gold)
+    // 발밑 마법진 (한 장 그림을 바닥에 눕힌다) — 🌙 는 더하기 빛 · ☀ 는 보통 섞기(밝은 바닥에 묻히지 않게)
     this.aura = mkRank(
-      new THREE.ShapeGeometry(ring, 10).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: this.bright ? 0.8 : 0.6, depthWrite: false, blending: this.bright ? THREE.NormalBlending : THREE.AdditiveBlending }),
+      new THREE.PlaneGeometry(2.7, 2.7).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: sigilTexture(), transparent: true, opacity: this.bright ? 0.85 : 0.75, depthWrite: false, blending: this.bright ? THREE.NormalBlending : THREE.AdditiveBlending }),
     )
     this.aura.renderOrder = -1
   }
@@ -1357,35 +1378,31 @@ export class MonsterView {
           this.group.add(mesh)
           return mesh
         })
-        // 겹쳐 그리는 도형 부품(활 · 방패 …)은 실사 모델에만 — 귀여운 모델은 제 모습 그대로 (밝은 분위기)
-        const extras: ModelKind['extras'] = ((isBright() ? CUTE_EXTRAS : MODEL_EXTRAS)[kind] ?? []).map((e) => {
-          const src = this.kinds[kind][e.part < 0 ? this.kinds[kind].length + e.part : e.part]
-          const mesh = new THREE.InstancedMesh(src.mesh.geometry, src.mesh.material, CAP) as InstancedMesh
+        const held = (geo: THREE.BufferGeometry, mat: THREE.Material): InstancedMesh => {
+          const mesh = new THREE.InstancedMesh(geo, mat, CAP) as InstancedMesh
           mesh.count = 0
           mesh.frustumCulled = false
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
           this.group.add(mesh)
-          return { mesh, pose: src.pose, s: e.s, dx: e.dx ?? 0, dy: e.dy, dz: e.dz ?? 0, anchor: e.at ? baked.anchors[e.at] : undefined, still: !!e.still, rx: e.rx, halo: e.halo !== undefined }
+          return mesh
+        }
+        const extras: ModelKind['extras'] = ((isBright() ? CUTE_EXTRAS : MODEL_EXTRAS)[kind] ?? []).map((e) => {
+          const p = kitPart(e.kit)
+          const r = baked.anchorRest[e.at] ?? [0, 0, 0]
+          const m = new THREE.Matrix4().compose(
+            new THREE.Vector3(r[0] + (e.x ?? 0), r[1] + (e.y ?? 0), r[2] + (e.z ?? 0)),
+            new THREE.Quaternion().setFromEuler(new THREE.Euler(e.rx ?? 0, e.ry ?? 0, e.rz ?? 0)),
+            new THREE.Vector3().setScalar(e.s),
+          )
+          return { mesh: held(p.geo, p.mat), m, anchor: baked.anchors[e.at] }
         })
         // 밝은 분위기: 진행요원 머리 위 기호 (♡ · ◇)
         const badge = isBright() ? BRIGHT_BADGE[kind] : undefined
-        if (badge) {
-          const mesh = new THREE.InstancedMesh(badgeGeometry(badge.shape), new THREE.MeshBasicMaterial({ color: badge.color }), CAP) as InstancedMesh
-          mesh.count = 0
-          mesh.frustumCulled = false
-          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-          this.group.add(mesh)
-          extras.push({ mesh, pose: () => {}, s: 1, dx: 0, dy: (specOf(kind)?.size ?? 1) + 0.25, dz: 0, still: true, flat: true })
-        }
-        // 🌙 눈빛 무리: 모델에 빛나는 눈 재질이 있거나(구울 · 늑대 · 여왕) 눈을 도형으로 겹친 종류(해골)
-        const haloHex = isBright() ? undefined : (MODEL_EXTRAS[kind]?.find((e) => e.halo !== undefined)?.halo ?? (baked.eye ? Object.values(specOf(kind)?.glow ?? {})[0] : undefined))
-        const mk: ModelKind = { baked, meshes, frame, depth, extras, shown: false, asked: false, halo: haloHex !== undefined ? new THREE.Color(haloHex) : null }
-        const be = isBright() ? undefined : BOSS_EYE[kind]
+        if (badge) extras.push({ mesh: held(badgeGeometry(badge.shape), new THREE.MeshBasicMaterial({ color: badge.color })), m: new THREE.Matrix4().makeTranslation(0, (specOf(kind)?.size ?? 1) + 0.25, 0), flat: true })
+        const mk: ModelKind = { baked, meshes, frame, depth, extras, shown: false, asked: false }
+        const be = isBright() ? undefined : EYE_AT[kind]
         const hr = baked.anchorRest.head
-        if (be && hr && baked.anchors.head) {
-          mk.halo = new THREE.Color(be.c)
-          mk.eyeAt = { x: hr[0], y: hr[1] + be.y, z: hr[2] + be.z, anchor: baked.anchors.head }
-        }
+        if (be && hr && baked.anchors.head) mk.eye = { c: new THREE.Color(be.c), x: hr[0], y: hr[1] + be.y, z: hr[2] + be.z, anchor: baked.anchors.head }
         this.models[kind] = mk
         // 처음에는 숨겨 둔다: 보이는 순간(괴물 수 0 이어도) 셰이더 컴파일 · 모양 키 텍스처(3~15MB) 만들기가 그 프레임에 몰린다.
         // 마을에서 데우기가 끝나면 보이게 한다. 그 전에 이 괴물이 화면에 나오면(던전) 그때 보이게 한다 (update)
@@ -1895,54 +1912,30 @@ export class MonsterView {
     const f = fi - i0
     mk.frame.setXYZ(i, seg.start + i0, seg.start + i1, f)
     // 뿌리(this.local)는 put 이 몸 동작(body)까지 곱해 두었다
-    // 눈빛 무리: 모델의 눈 재질 가운데(프레임 두 장을 섞은 자리)를 월드로 — 도형 눈(해골)은 아래 겹쳐 그리는 부품에서
-    const halo = a.dead === 0 ? mk.halo : null
-    if (halo && b.eye) {
-      const E = b.eye
-      const o0 = (seg.start + i0) * 3
-      const o1 = (seg.start + i1) * 3
-      this.ap.set(E[o0] + (E[o1] - E[o0]) * f, E[o0 + 1] + (E[o1 + 1] - E[o0 + 1]) * f, E[o0 + 2] + (E[o1 + 2] - E[o0 + 2]) * f).applyMatrix4(this.local)
-      this.eye(this.ap.x, this.ap.y, this.ap.z, halo, a)
-    } else if (halo && mk.eyeAt) {
-      const A = mk.eyeAt.anchor
-      const o0 = (seg.start + i0) * 7
-      const o1 = (seg.start + i1) * 7
+    const o0 = (seg.start + i0) * 7
+    const o1 = (seg.start + i1) * 7
+    /** 뼈의 움직임(프레임 두 장을 섞은 것) → this.ap · this.aq */
+    const bone = (A: Float32Array): void => {
       const Aa = A as unknown as number[]
       THREE.Quaternion.slerpFlat(this.aqa, 0, Aa, o0 + 3, Aa, o1 + 3, f)
       this.aq.fromArray(this.aqa)
-      this.fp.set(A[o0] + (A[o1] - A[o0]) * f, A[o0 + 1] + (A[o1 + 1] - A[o0 + 1]) * f, A[o0 + 2] + (A[o1 + 2] - A[o0 + 2]) * f)
-      this.ap.set(mk.eyeAt.x, mk.eyeAt.y, mk.eyeAt.z).applyQuaternion(this.aq).add(this.fp).applyMatrix4(this.local)
-      this.eye(this.ap.x, this.ap.y, this.ap.z, halo, a)
+      this.ap.set(A[o0] + (A[o1] - A[o0]) * f, A[o0 + 1] + (A[o1 + 1] - A[o0 + 1]) * f, A[o0 + 2] + (A[o1 + 2] - A[o0 + 2]) * f)
+    }
+    if (mk.eye && a.dead === 0) {
+      bone(mk.eye.anchor)
+      this.fp.set(mk.eye.x, mk.eye.y, mk.eye.z).applyQuaternion(this.aq).add(this.ap).applyMatrix4(this.local)
+      this.eye(this.fp.x, this.fp.y, this.fp.z, mk.eye.c, a)
     }
     for (const mesh of mk.meshes) {
       mesh.setMatrixAt(i, this.local)
       mesh.setColorAt(i, this.col)
     }
-    // 겹쳐 그리는 도형 부품 (활 · 눈 · 투구 …): 도형 몸의 자세를 모델 크기로 줄여 붙인다.
-    // 뼈 자리(at)가 있으면 그 뼈의 움직임(프레임 두 장을 섞은 것)을 더한다 — 쓰러지면 투구도 같이 넘어진다
     for (const ex of mk.extras) {
-      this.o.position.set(0, 0, 0)
-      this.o.rotation.set(0, 0, 0)
-      this.o.scale.setScalar(1)
-      ex.pose(ex.still ? STILL : a, this.o)
-      if (ex.rx) this.o.rotateX(ex.rx)
-      this.o.position.multiplyScalar(ex.s)
-      this.o.position.x += ex.dx
-      this.o.position.y += ex.dy
-      this.o.position.z += ex.dz
-      this.o.scale.multiplyScalar(ex.s)
-      this.o.updateMatrix()
       if (ex.anchor) {
-        const A = ex.anchor
-        const o0 = (seg.start + i0) * 7
-        const o1 = (seg.start + i1) * 7
-        this.ap.set(A[o0] + (A[o1] - A[o0]) * f, A[o0 + 1] + (A[o1 + 1] - A[o0 + 1]) * f, A[o0 + 2] + (A[o1 + 2] - A[o0 + 2]) * f)
-        const Aa = A as unknown as number[]
-        THREE.Quaternion.slerpFlat(this.aqa, 0, Aa, o0 + 3, Aa, o1 + 3, f)
-        this.aq.fromArray(this.aqa)
+        bone(ex.anchor)
         this.am.compose(this.ap, this.aq, ONE)
-        this.tmp.multiplyMatrices(this.local, this.am).multiply(this.o.matrix)
-      } else this.tmp.multiplyMatrices(this.local, this.o.matrix)
+        this.tmp.multiplyMatrices(this.local, this.am).multiply(ex.m)
+      } else this.tmp.multiplyMatrices(this.local, ex.m)
       if (ex.flat) {
         this.tmp.decompose(this.fp, this.fq, this.fs)
         // 3인칭 · 정조준: 눕힌 기호를 옆에서 보면 납작한 흰 판이었다 → 세워서 카메라를 보게 (기호의 위 = -z 를 +y 로 · 면은 카메라 쪽)
@@ -1957,10 +1950,6 @@ export class MonsterView {
         this.tmp.compose(this.fp, this.fq, this.fs)
       }
       ex.mesh.setMatrixAt(i, this.tmp)
-      if (halo && ex.halo) {
-        const e = this.tmp.elements
-        this.eye(e[12], e[13], e[14], halo, a)
-      }
     }
   }
 

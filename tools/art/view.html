@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#444"><script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+const S = +(new URLSearchParams(location.search).get("s") ?? 640)
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(S, S); document.body.append(r.domElement)
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.03).texture
+const cam = new THREE.PerspectiveCamera(24, 1, 0.01, 50)
+window.show = async (b64, yaws, wire, pitch = 0.15) => {
+  const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer
+  const g = await new GLTFLoader().parseAsync(buf, '')
+  const s = new THREE.Scene(); s.background = new THREE.Color(window.bg ?? 0x5a5d66); s.environment = env; s.environmentIntensity = 0.55
+  const d = new THREE.DirectionalLight(0xfff0dd, 2.6); d.position.set(2, 3.5, 3); s.add(d)
+  const rim = new THREE.DirectionalLight(0x99bbff, 1.6); rim.position.set(-3, 2, -3); s.add(rim)
+  const o = g.scene, piv = new THREE.Group(); piv.add(o); s.add(piv)
+  let tri = 0; o.traverse((m) => { if (m.isMesh) { tri += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; if (wire) m.material.wireframe = true } })
+  const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()); o.position.sub(c)
+  piv.scale.setScalar(1 / Math.max(z.x, z.y, z.z)); const R = 1 // 괴물 모형은 키가 0.01 ~ 230 까지 제각각이다
+  const out = []
+  for (const y of yaws) { piv.rotation.y = y; cam.position.set(0, Math.sin(pitch) * R * 2.9, Math.cos(pitch) * R * 2.9); cam.lookAt(0, 0, 0); r.render(s, cam); out.push(r.domElement.toDataURL('image/jpeg', 0.9)) }
+  return { out, tri, size: z.toArray(), clips: g.animations.map((a) => a.name) }
+}
+window.ready = true
+</script>

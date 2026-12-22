@@ -1,0 +1,598 @@
+{
+ "music": {
+  "d_title": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, main theme, slow solo cello melody over low choir pads, french horns, distant church bell, melancholic and epic, slow build",
+   70,
+   "D minor",
+   110
+  ],
+  "d_town": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, safe camp at night, fingerpicked nylon guitar and lute, soft cello, warm low strings, quiet, melancholic, restful, intimate",
+   72,
+   "D minor",
+   110
+  ],
+  "d_act1": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, exploration in a ruined cathedral graveyard, gothic, deep string drones, distant choir, soft tolling bells, eerie solo violin, sparse, tense",
+   60,
+   "D minor",
+   110
+  ],
+  "d_act2": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, exploration in a cursed misty forest, low wooden flute, frame drum like a slow heartbeat, whispering textures, dark strings, mysterious folk",
+   64,
+   "C minor",
+   110
+  ],
+  "d_act3": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, exploration in a flooded underground sewer, metallic percussion, echoing low piano, dissonant strings, low brass swells, claustrophobic",
+   62,
+   "E minor",
+   110
+  ],
+  "d_act4": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, exploration in a burning abyss, infernal, slow war drums, distorted low brass, deep monk choir drones, ominous and grand",
+   70,
+   "C minor",
+   110
+  ],
+  "d_fight1": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, intense battle music, driving taiko drums, fast staccato string ostinato, brass hits, gothic choir, aggressive, urgent",
+   132,
+   "D minor",
+   110
+  ],
+  "d_fight2": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, furious battle music, heavy distorted electric guitars with orchestra, double bass drums, war drums, fast strings, demonic, aggressive",
+   140,
+   "C minor",
+   110
+  ],
+  "d_boss": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, epic boss battle, massive latin choir, pipe organ, pounding drums, brass fanfares, fast strings, gothic, terrifying, relentless",
+   150,
+   "D minor",
+   120
+  ],
+  "d_lord": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, final boss battle, apocalyptic full orchestra and huge choir, church organ, metal guitars, blast drums, tragic heroic melody",
+   160,
+   "C minor",
+   120
+  ],
+  "d_end": [
+   "dark fantasy action RPG video game soundtrack, instrumental, no vocals, high quality orchestral recording, ending credits, hopeful piano and warm strings, solo violin, gentle choir, sunrise after a long night, emotional",
+   72,
+   "F major",
+   120
+  ],
+  "b_title": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, title theme, ukulele, glockenspiel, whistling melody, hand claps, toy orchestra, sunny and catchy",
+   120,
+   "C major",
+   100
+  ],
+  "b_town": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, cozy village, acoustic guitar, accordion, marimba, soft flute, relaxed and warm",
+   96,
+   "G major",
+   100
+  ],
+  "b_act1": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, sunny meadow adventure, pizzicato strings, clarinet, xylophone, light snare, playful and bouncy",
+   112,
+   "C major",
+   100
+  ],
+  "b_act2": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, storybook forest waltz, flute, harp, celesta, light strings, magical and gentle",
+   100,
+   "F major",
+   100
+  ],
+  "b_act3": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, water park bossa nova, steel drums, nylon guitar, upright bass, shaker, breezy",
+   110,
+   "D major",
+   100
+  ],
+  "b_act4": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, candy kingdom march, toy trumpets, tuba, snare drum, glockenspiel, funny and proud",
+   116,
+   "G major",
+   100
+  ],
+  "b_fight": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, energetic chase, fast ska brass, slap bass, hand claps, drum kit, xylophone runs, exciting and funny",
+   152,
+   "A major",
+   100
+  ],
+  "b_boss": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, comical big boss battle, circus organ, tuba, fast polka drums, dramatic full orchestra, mischievous",
+   160,
+   "A minor",
+   110
+  ],
+  "b_end": [
+   "cute cheerful family video game soundtrack, instrumental, no vocals, high quality live recording, happy ending, toy piano, warm strings, acoustic guitar, celebration, heart-warming",
+   88,
+   "F major",
+   110
+  ],
+  "arena": [
+   "high energy action video game soundtrack, instrumental, no vocals, breakbeat drums, funky electric bass, brass stabs, distorted guitar, competitive arena chase",
+   132,
+   "A minor",
+   110
+  ]
+ },
+ "sfx": {
+  "g_pistol": [
+   "silenced pistol shot, suppressed gunshot, short dull thump, close up, dry",
+   1,
+   3
+  ],
+  "g_revolver": [
+   "single loud revolver gunshot, magnum, powerful, close up, outdoor tail",
+   2,
+   3
+  ],
+  "g_smg": [
+   "single submachine gun shot, 9mm, short punchy, close up, dry",
+   1,
+   4
+  ],
+  "g_rifle": [
+   "single assault rifle gunshot, 5.56, punchy, close up, short outdoor tail",
+   1.5,
+   4
+  ],
+  "g_shotgun": [
+   "single pump shotgun blast, heavy, powerful, close up",
+   2,
+   3
+  ],
+  "g_doublebarrel": [
+   "double barrel shotgun blast, huge heavy boom, close up",
+   2.5,
+   3
+  ],
+  "g_mg": [
+   "single heavy machine gun shot, deep, punchy, close up, dry",
+   1,
+   4
+  ],
+  "g_sniper": [
+   "single sniper rifle shot, loud supersonic crack with long echo",
+   3,
+   2
+  ],
+  "g_railgun": [
+   "sci-fi railgun shot, electric charge and massive magnetic discharge",
+   2,
+   3
+  ],
+  "g_launcher": [
+   "grenade launcher shot, hollow deep thump, tube pop",
+   1.2,
+   3
+  ],
+  "g_crossbow": [
+   "crossbow firing, string snap and bolt whoosh, close up",
+   1,
+   3
+  ],
+  "g_flamer": [
+   "short flamethrower burst, roaring gas flame whoosh",
+   1,
+   3
+  ],
+  "boom": [
+   "huge explosion, deep fireball blast with debris falling, cinematic",
+   3,
+   4
+  ],
+  "boomS": [
+   "small magical explosion impact, punchy low thud with crackle",
+   1.5,
+   3
+  ],
+  "fire": [
+   "burst of fire igniting, whoosh and crackle",
+   1.5,
+   2
+  ],
+  "cast": [
+   "fantasy magic spell cast, quick whoosh with shimmering energy",
+   1.2,
+   3
+  ],
+  "ult": [
+   "epic fantasy ultimate ability activation, rising power surge and heavy impact",
+   2.5,
+   2
+  ],
+  "dash": [
+   "fast cloth and air whoosh, dodge roll movement",
+   0.7,
+   3
+  ],
+  "swipe": [
+   "large claw swipe through air, heavy whoosh",
+   0.7,
+   3
+  ],
+  "reload": [
+   "rifle magazine reload, metallic clicks, mag in and bolt",
+   1.2,
+   2
+  ],
+  "casing": [
+   "single brass bullet casing dropping on stone floor, tiny metallic ping",
+   0.8,
+   3
+  ],
+  "impact": [
+   "bullet impact on stone wall, debris chips, short",
+   0.7,
+   3
+  ],
+  "hurt": [
+   "blunt body hit, heavy thud with cloth, short",
+   0.6,
+   3
+  ],
+  "levelup": [
+   "fantasy RPG level up fanfare, bright orchestral hit with sparkling chimes and choir",
+   2.5,
+   1
+  ],
+  "legend": [
+   "legendary item drop sound, deep resonant gong with heavenly choir and golden shimmer",
+   3,
+   1
+  ],
+  "quest": [
+   "fantasy RPG quest complete, short noble brass and strings flourish",
+   2.5,
+   1
+  ],
+  "victory": [
+   "victory fanfare, orchestra and choir, triumphant, short",
+   4,
+   1
+  ],
+  "portal": [
+   "magic portal opening, swirling energy, deep whoosh, mystical",
+   2.5,
+   1
+  ],
+  "warp": [
+   "teleport, energy sucked in and burst, shimmering",
+   1.5,
+   1
+  ],
+  "shrine": [
+   "holy blessing, deep bell with angelic choir and shimmer",
+   3,
+   1
+  ],
+  "heal": [
+   "gentle healing magic, warm shimmering chime",
+   1.5,
+   2
+  ],
+  "revive": [
+   "resurrection magic, rising heavenly swell with chimes",
+   2,
+   1
+  ],
+  "down": [
+   "dramatic low orchestral hit, defeat, short",
+   2,
+   1
+  ],
+  "alarm": [
+   "ominous deep war horn blast, terrifying, long low brass",
+   3.5,
+   1
+  ],
+  "drum": [
+   "two huge ominous war drum hits with deep reverb",
+   2,
+   1
+  ],
+  "anvil": [
+   "blacksmith hammer striking anvil, one ringing metallic hit",
+   1.5,
+   2
+  ],
+  "toy_wake": [
+   "cute cartoon creature surprised squeak, adorable, high pitched",
+   0.8,
+   4
+  ],
+  "toy_atk": [
+   "cute cartoon boing and squeak, toy attack, funny",
+   0.7,
+   4
+  ],
+  "toy_die": [
+   "cute cartoon creature deflating squeaky toy, falling whistle and pop",
+   1.2,
+   4
+  ],
+  "toy_boss": [
+   "big goofy cartoon monster roar, funny trombone growl, silly",
+   1.8,
+   3
+  ],
+  "m_ghoul_wake": [
+   "zombie ghoul, raspy guttural roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_ghoul_atk": [
+   "zombie ghoul, raspy guttural attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_ghoul_die": [
+   "zombie ghoul, raspy guttural death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_archer_wake": [
+   "undead skeleton, rattling dry bones and hollow breath roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_archer_atk": [
+   "undead skeleton, rattling dry bones and hollow breath attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_archer_die": [
+   "undead skeleton, rattling dry bones and hollow breath death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_bloater_wake": [
+   "huge bloated corpse monster, wet gurgling roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_bloater_atk": [
+   "huge bloated corpse monster, wet gurgling attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_bloater_die": [
+   "huge bloated corpse monster, wet gurgling death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_goblin_wake": [
+   "small greedy goblin, cackling high voice roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_goblin_atk": [
+   "small greedy goblin, cackling high voice attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_goblin_die": [
+   "small greedy goblin, cackling high voice death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_wolf_wake": [
+   "giant savage wolf roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_wolf_atk": [
+   "giant savage wolf attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_wolf_die": [
+   "giant savage wolf death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_spider_wake": [
+   "giant spider, hissing and clicking roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_spider_atk": [
+   "giant spider, hissing and clicking attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_spider_die": [
+   "giant spider, hissing and clicking death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_shaman_wake": [
+   "old swamp witch shaman creature, croaking roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_shaman_atk": [
+   "old swamp witch shaman creature, croaking attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_shaman_die": [
+   "old swamp witch shaman creature, croaking death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_queen_wake": [
+   "monstrous spider queen, shrieking and hissing roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   2.8800000000000003,
+   2
+  ],
+  "m_queen_atk": [
+   "monstrous spider queen, shrieking and hissing attack growl, short aggressive monster vocalization, horror video game creature sound",
+   1.62,
+   2
+  ],
+  "m_queen_die": [
+   "monstrous spider queen, shrieking and hissing death cry, monster dying, collapsing, horror video game creature sound",
+   2.7,
+   2
+  ],
+  "m_shield_wake": [
+   "heavily armored undead soldier, metal armor clank and grunt roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_shield_atk": [
+   "heavily armored undead soldier, metal armor clank and grunt attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_shield_die": [
+   "heavily armored undead soldier, metal armor clank and grunt death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_necro_wake": [
+   "necromancer, whispering dark voice roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_necro_atk": [
+   "necromancer, whispering dark voice attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_necro_die": [
+   "necromancer, whispering dark voice death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_spitter_wake": [
+   "acid spitting mutant, retching roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_spitter_atk": [
+   "acid spitting mutant, retching attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_spitter_die": [
+   "acid spitting mutant, retching death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_warden_wake": [
+   "giant undead jailer with chains, deep metallic roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   2.8800000000000003,
+   2
+  ],
+  "m_warden_atk": [
+   "giant undead jailer with chains, deep metallic attack growl, short aggressive monster vocalization, horror video game creature sound",
+   1.62,
+   2
+  ],
+  "m_warden_die": [
+   "giant undead jailer with chains, deep metallic death cry, monster dying, collapsing, horror video game creature sound",
+   2.7,
+   2
+  ],
+  "m_shade_wake": [
+   "shadow ghost, cold wind-like whisper roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_shade_atk": [
+   "shadow ghost, cold wind-like whisper attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_shade_die": [
+   "shadow ghost, cold wind-like whisper death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_demon_wake": [
+   "fire demon, deep burning roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   1.6,
+   2
+  ],
+  "m_demon_atk": [
+   "fire demon, deep burning attack growl, short aggressive monster vocalization, horror video game creature sound",
+   0.9,
+   2
+  ],
+  "m_demon_die": [
+   "fire demon, deep burning death cry, monster dying, collapsing, horror video game creature sound",
+   1.5,
+   2
+  ],
+  "m_butcher_wake": [
+   "giant fat butcher demon, pig-like roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   2.8800000000000003,
+   2
+  ],
+  "m_butcher_atk": [
+   "giant fat butcher demon, pig-like attack growl, short aggressive monster vocalization, horror video game creature sound",
+   1.62,
+   2
+  ],
+  "m_butcher_die": [
+   "giant fat butcher demon, pig-like death cry, monster dying, collapsing, horror video game creature sound",
+   2.7,
+   2
+  ],
+  "m_lord_wake": [
+   "colossal demon lord of the abyss, earth-shaking roar, monster waking up and noticing prey, menacing, horror video game creature sound",
+   2.8800000000000003,
+   2
+  ],
+  "m_lord_atk": [
+   "colossal demon lord of the abyss, earth-shaking attack growl, short aggressive monster vocalization, horror video game creature sound",
+   1.62,
+   2
+  ],
+  "m_lord_die": [
+   "colossal demon lord of the abyss, earth-shaking death cry, monster dying, collapsing, horror video game creature sound",
+   2.7,
+   2
+  ]
+ },
+ "loop": {
+  "amb_town": [
+   "night camp ambience, crackling campfire close, gentle wind, distant owl, calm",
+   24
+  ],
+  "amb_field": [
+   "eerie night moor ambience, cold wind, distant crows, dry grass rustling",
+   24
+  ],
+  "amb_forest": [
+   "dark forest night ambience, crickets, frogs, creaking trees, distant wolf",
+   24
+  ],
+  "amb_sewer": [
+   "underground sewer ambience, water drips with echo, slow flowing water, low hum",
+   24
+  ],
+  "amb_hell": [
+   "volcanic hell ambience, bubbling lava, deep rumbling, distant fire",
+   24
+  ],
+  "amb_bright": [
+   "sunny meadow ambience, cheerful birds chirping, light breeze",
+   24
+  ]
+ }
+}

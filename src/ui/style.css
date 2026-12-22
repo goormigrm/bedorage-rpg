@@ -87,7 +87,7 @@ button { font-family: inherit; }
 .char::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c, #888); opacity: .85; }
 .char:hover { transform: translateX(2px); border-color: #46525f; }
 .char.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset, 0 6px 18px rgba(227,179,65,.18); }
-.char canvas { width: 46px; height: 46px; }
+.char .face { width: 46px; height: 46px; }
 .char .ct { min-width: 0; }
 .char .ct b { display: block; font-size: 15px; line-height: 1.2; }
 .char .ct small { display: block; color: var(--ink-3); font-size: 12.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -95,7 +95,7 @@ button { font-family: inherit; }
 .char .pv b { display: inline; font-size: 12.5px; color: var(--gold); margin-right: 4px; }
 @media (max-width: 700px) {
   .char { grid-template-columns: 40px minmax(0, 1fr); row-gap: 2px; }
-  .char canvas { width: 40px; height: 40px; }
+  .char .face { width: 40px; height: 40px; }
   .char .pv { grid-column: 1 / -1; }
 }
 
@@ -256,7 +256,7 @@ input.code:focus { outline: 2px solid var(--duck); border-color: transparent; }
 .pick { background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 8px; cursor: pointer; color: var(--ink); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: transform .12s, border-color .12s; }
 .pick:hover { border-color: var(--gold); transform: translateY(-2px); }
 .pick.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
-.pick canvas { width: 60px; height: 60px; }
+.pick .face { width: 60px; height: 60px; }
 .pick b { font-size: 14px; }
 .pick small { color: var(--ink-3); font-size: 12.5px; line-height: 1.3; }
 .pick .key { font: 700 12px "IBM Plex Mono", monospace; color: var(--gold); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; }
@@ -558,7 +558,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .inv-tip .down { color: #ff7a6a; }
 
 /* 웨이포인트 창 (F) */
-.wpp { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); width: 360px; pointer-events: auto; cursor: default; z-index: 20;
+.wpp { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); width: 860px; max-width: calc(100vw / var(--z, 1) - 40px); pointer-events: auto; cursor: default; z-index: 20;
   background: linear-gradient(180deg, rgba(28,24,21,0.97), rgba(10,9,8,0.97)); border: 1.5px solid rgba(201,162,74,0.6); border-radius: 6px;
   box-shadow: 0 10px 40px rgba(0,0,0,0.6), inset 0 0 0 4px rgba(0,0,0,0.3); padding: 12px 14px; color: #d8cfbf; font: 500 13px "IBM Plex Sans KR", sans-serif; }
 .wpp[hidden] { display: none; }
@@ -566,12 +566,16 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .wpp-head b { font: 800 20px "Nanum Myeongjo", serif; color: #9ac8ff; margin-right: auto; }
 .wpp-hint { margin: 4px 0 10px; font-size: 12.5px; color: #8d8170; }
 .wpp-actn { font: 700 12px "Nanum Myeongjo", serif; color: #b8a67e; margin: 6px 0 4px; }
-.wpp-act button { display: flex; justify-content: space-between; align-items: baseline; width: 100%; margin: 3px 0; padding: 7px 10px; cursor: pointer;
-  background: rgba(58,108,255,0.08); border: 1px solid rgba(122,184,255,0.35); border-radius: 4px; color: #d8e6ff; font: 600 13px "Nanum Myeongjo", serif; }
-.wpp-act button:hover:not([disabled]) { background: rgba(58,108,255,0.22); border-color: #7ab8ff; }
-.wpp-act button[disabled] { opacity: 0.4; cursor: default; }
-.wpp-act button.here { opacity: 0.85; border-color: #c9a24a; color: #f1d58a; }
-.wpp-act button small { font: 500 12px "IBM Plex Sans KR", sans-serif; color: #8d8170; }
+.wpp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wpp-act button { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 1px; aspect-ratio: 16 / 8.4; padding: 8px 11px; cursor: pointer; overflow: hidden; text-align: left;
+  background: #14110e center / cover; border: 1px solid rgba(201,162,74,.45); border-radius: 4px; color: #f6ead0; font: 800 15px "Nanum Myeongjo", serif; text-shadow: 0 1px 4px #000, 0 0 10px #000; transition: filter .15s, border-color .15s, transform .15s; }
+.wpp-act button::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 35%, rgba(0,0,0,.82)); }
+.wpp-act button > * { position: relative; }
+.wpp-act button:hover:not([disabled]) { filter: brightness(1.25); border-color: #ffd98a; transform: translateY(-1px); }
+.wpp-act button[disabled] { cursor: default; filter: grayscale(.7) brightness(.55); }
+.wpp-act button.unknown { filter: grayscale(1) brightness(.28); }
+.wpp-act button.here { filter: none; border-color: #ffd98a; box-shadow: 0 0 0 1px #ffd98a, 0 0 18px rgba(255,200,100,.35); }
+.wpp-act button small { font: 500 12px "IBM Plex Sans KR", sans-serif; color: #d8c9a6; }
 
 /* ================================================================
    D2 "첫인상" (GUIDE 11장): 덕의 노란 버튼·남색 유리 패널을 걷어 내고 **돌과 쇠, 바랜 금, 명조체**로 통일한다.
@@ -740,7 +744,7 @@ body { background: var(--bg); }
   background: linear-gradient(180deg, rgba(28,24,21,0.97), rgba(10,9,8,0.97)); border: 1.5px solid rgba(201,162,74,0.6); border-radius: 6px;
   box-shadow: 0 10px 40px rgba(0,0,0,0.6), inset 0 0 0 4px rgba(0,0,0,0.3); padding: 12px 14px; color: #d8cfbf; font: 500 12px "IBM Plex Sans KR", sans-serif; }
 .tp[hidden] { display: none; }
-.tp.wide { width: min(880px, calc(100vw / var(--z, 1) - 40px)); }
+.tp.wide { width: min(960px, calc(100vw / var(--z, 1) - 40px)); }
 .tp.smith { width: min(640px, calc(100vw / var(--z, 1) - 40px)); }
 .tp-head { display: flex; align-items: baseline; gap: 10px; }
 .tp-head b { font: 800 20px "Nanum Myeongjo", serif; color: #f1d58a; margin-right: auto; }
@@ -832,7 +836,7 @@ body { background: var(--bg); }
 .inv-tip .leg { color: #ff9a3a; margin-top: 6px; font-weight: 700; line-height: 1.45; }
 
 /* 스킬 창 (K) */
-.skp { width: 860px; }
+.skp { width: 960px; }
 .sk-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
 .sk-row { background: rgba(0,0,0,.3); border: 1px solid #2e261c; border-radius: 3px; padding: 7px 9px; margin-bottom: 5px; }
 .sk-row.ult { border-color: #6a5430; }
@@ -1342,7 +1346,7 @@ body { background: var(--bg); }
 /* ---- 아이템 그림 · 등급 빛 (2026-10-08 퀄리티 3단계 — ui/itemIcons.ts) ---- */
 .cell { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 2px 3px 2px;
   background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--rc) 20%, transparent), rgba(0,0,0,0.42) 72%); }
-.cell .ic { position: absolute; left: 50%; top: 2px; width: 32px; height: 32px; transform: translateX(-50%); background: center / contain no-repeat; pointer-events: none; }
+.cell .ic { position: absolute; left: 50%; top: 0; width: 38px; height: 38px; transform: translateX(-50%); background: center / contain no-repeat; pointer-events: none; }
 .cell b { position: relative; width: 100%; text-align: center; font-size: 12px; text-shadow: 0 1px 2px #000; }
 .cell.r0 b { color: #cfc8bb; }
 .cell.r2, .cell.r3, .cell.r4 { box-shadow: inset 0 0 8px color-mix(in srgb, var(--rc) 45%, transparent); }
@@ -1441,15 +1445,19 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 .skin-bright .tp.stashp .st-grid { border-color: rgba(255,158,196,.3); }
 
 /* 게임 시작 로딩 화면 (2026-10-08 — 첫 그림에서 셰이더를 한꺼번에 컴파일하느라 몇 초 까맸다 · session.showLoading) */
-.game-load { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 55%, #1f1710 0%, #0b0907 62%, #050403 100%); transition: opacity .35s ease; }
+/* 지역 그림이 덮는 동안 화면 단추 · 안내는 비켜 준다 */
+.game-ui { transition: opacity .25s; }
+.covering .game-ui { opacity: 0; }
+.game-load { position: absolute; inset: 0; z-index: 60; display: grid; place-items: end center; background: #050403 center / cover; transition: opacity .35s ease; }
+.game-load::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.1) 40%, rgba(0,0,0,.9)); }
 .game-load.done { opacity: 0; pointer-events: none; }
-.game-load .bi { display: grid; justify-items: center; gap: 18px; transform: translateY(-4vh); }
-.game-load .bl { font: 400 56px "Black Han Sans", "Malgun Gothic", sans-serif; letter-spacing: .02em; color: #d8c08a; text-shadow: 0 2px 0 #3a2a10, 0 0 24px rgba(201,162,74,.25); }
-.game-load .bl b { font-weight: 400; margin: 0 4px; background: linear-gradient(180deg, #fff6c2 0%, #ffc61a 32%, #ff8a00 66%, #ff5400 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 10px rgba(255,110,0,.7)); }
-.game-load .bb { width: 260px; height: 4px; border-radius: 2px; background: rgba(201,162,74,.16); overflow: hidden; }
-.game-load .bb i { display: block; height: 100%; width: 38%; border-radius: 2px; background: linear-gradient(90deg, transparent, #f1d58a, transparent); animation: bootbar 1.1s ease-in-out infinite; }
-.game-load .bm { font: 500 13px "IBM Plex Sans KR", sans-serif; color: #8d8170; letter-spacing: .04em; }
-.game-load .bt { max-width: 520px; text-align: center; font: 500 13px "IBM Plex Sans KR", sans-serif; color: #b8a67e; padding: 8px 16px; border-top: 1px solid rgba(201,162,74,.2); }
+.game-load .bi { position: relative; display: grid; justify-items: center; gap: 14px; padding-bottom: 6vh; text-shadow: 0 2px 10px #000; }
+.game-load .bl { font: 800 58px "Nanum Myeongjo", serif; letter-spacing: .04em; color: #f6e3b4; text-shadow: 0 3px 0 rgba(40,24,4,.9), 0 0 34px rgba(255,170,70,.45); }
+.game-load .bl b { margin: 0 4px; background: linear-gradient(180deg, #fff6c2 0%, #ffc61a 32%, #ff8a00 66%, #ff5400 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 10px rgba(255,110,0,.7)); }
+.game-load .bb { width: 320px; height: 3px; border-radius: 2px; background: rgba(255,220,150,.2); overflow: hidden; }
+.game-load .bb i { display: block; height: 100%; width: 38%; border-radius: 2px; background: linear-gradient(90deg, transparent, #ffe2a0, transparent); animation: bootbar 1.1s ease-in-out infinite; }
+.game-load .bm { font: 500 13px "IBM Plex Sans KR", sans-serif; color: #d8c9a6; letter-spacing: .04em; }
+.game-load .bt { max-width: 620px; text-align: center; font: 500 14px "IBM Plex Sans KR", sans-serif; color: #f0e4c8; padding: 8px 16px; }
 .game-load .bt::before { content: '도움말 · '; color: #f1d58a; font-weight: 700; }
 @keyframes bootbar { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
 
@@ -1477,7 +1485,7 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 /* NPC 대사 상자 (2026-10-08 퀄리티 2차 7단계 U6): 둥근 초상 + 이름 + 한 글자씩 나오는 대사 */
 .tp-talk { display: flex; gap: 12px; align-items: flex-start; margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer;
   background: linear-gradient(180deg, rgba(40, 30, 20, 0.55), rgba(16, 12, 8, 0.55)); border: 1px solid rgba(201, 162, 74, 0.35); }
-.tp-face { width: 64px; height: 64px; flex: none; border-radius: 50%; border: 2px solid rgba(241, 213, 138, 0.7); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+.tp-face { width: 64px; height: 64px; flex: none; border-radius: 50%; object-fit: contain; background: radial-gradient(circle at 50% 40%, #6a5230, #14100c 75%); border: 2px solid rgba(241, 213, 138, 0.7); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
 .tp-say { display: flex; flex-direction: column; gap: 4px; min-height: 56px; }
 .tp-say b { font: 800 13px "Nanum Myeongjo", serif; color: #f1d58a; }
 .tp-said { font: 500 14px/1.65 "Nanum Myeongjo", serif; color: #e2d4b4; }
@@ -1594,7 +1602,7 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 .cell .cmpm { position: absolute; left: 4px; top: 4px; font: 900 15px/1 "IBM Plex Sans KR", sans-serif; font-style: normal; text-shadow: 0 0 3px #000, 0 1px 2px #000; pointer-events: none; }
 .cell .cmpm.up { color: #ff3b3b; }
 .cell .cmpm.dn { color: #4a95ff; }
-.cell .cmpm.eq { color: #e6ddcb; font-size: 20px; top: 0; }
+.cell .cmpm.same { color: #e6ddcb; font-size: 20px; top: 0; }
 .bag-best { border-color: #ff6b6b; color: #ffd7d7; }
 
 /* ---- 방송 화면에서 글씨가 눈에 들어오게 (2026-10-23 사용자: "40대가 하고 방송에 송출 — GUI 자체는 키우지 말고 글씨 크기 · 색 · 글꼴 · 자간으로.
@@ -1680,3 +1688,13 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 /* 크루 완주 · 깬 난이도 별 (H2) */
 .crew { color: #ffd86a; font-weight: 700; }
 .stars { color: #ffd86a; letter-spacing: 1px; }
+
+/* ---- 그려 둔 창 테두리 (tools/art/ui.py · 2026-12-23): 크기를 바꾸지 않게 바깥으로 물려 그린다 ---- */
+.inv, .tp, .wpp { border-radius: 2px; border-image: url(/hd/ui/hud/panel_d.webp) 100 / 20px / 7px stretch; }
+.skin-bright .inv, .skin-bright .tp, .skin-bright .wpp { border-image-source: url(/hd/ui/hud/panel_b.webp); }
+/* 스킬 창: 왼쪽에 스킬 그림 */
+.sk-row { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 10px; }
+.sk-row > * { grid-column: 2; }
+.sk-row > .sk-i { grid-column: 1; grid-row: 1 / span 3; width: 46px; height: 46px; border-radius: 4px; border: 1px solid rgba(201, 162, 74, 0.55); }
+/* 어두운 총 · 갑옷이 칸 바탕에 묻히지 않게 */
+.cell .ic, .eq .ic, .it-head .ic, .tp-n .ic { filter: brightness(1.45) drop-shadow(0 0 1px rgba(255, 238, 205, 0.55)); }

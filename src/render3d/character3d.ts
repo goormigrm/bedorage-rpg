@@ -1,25 +1,20 @@
-// 덕코프식 일체형 캐릭터: 머리와 몸이 하나인 달걀형 몸통에 얼굴·옷이 텍스처로 그려진다.
-// 머리카락·모자·귀·마이크는 작은 메쉬, 팔은 옆구리의 짧은 캡슐(총을 앞에 든 자세), 다리는 바닥의 작은 캡슐.
+// 덕코프식 일체형 캐릭터: 머리와 몸이 하나인 달걀 모형(public/hd/char — 머리카락 · 모자 · 옷까지 한 덩어리).
+// 팔은 옆구리의 짧은 캡슐(총을 앞에 든 자세), 다리는 바닥의 작은 캡슐.
 // 로컬 좌표: 발 아래 원점, +y 위, 정면 = +z. 단위 1 = 타일 한 칸(32px).
 
 import * as THREE from 'three'
 import { CharacterDef, Look } from '../core/characters'
 import { WEAPONS, WeaponDef } from '../core/weapons'
-import { FACES, Face, bodyTexture, labelTexture, peekBodyTexture } from './faceTexture'
-import { ToonFx, toonMat } from './toon'
-import { Bake, Tint, V3, at, ball, hoop, limb } from './bake'
+import { ToonFx, bodyMat } from './toon'
+import { Bake, V3, at, ball, hoop, limb } from './bake'
 import { buildGun } from './weapon3d'
+import { CHAR_SIZE } from './hd/charSizes'
+import { Face, charFace, charPart } from './hd/charBody'
 
 export { buildGun }
 
-const OUTLINE = 0x2b2412
-
-/** 달걀 세로 비율 (반지름 대비) */
-const EGG_Y = 1.15
 /** 가려진 몸 윤곽의 짙기 */
 const XRAY_OPACITY = 0.7
-/** 정수리 쪽 좁아지는 정도 */
-const EGG_TAPER = 0.1
 const LEG_H = 0.14
 /** 손에 든 총의 배율 */
 const GUN_HOLD = 1.4
@@ -29,32 +24,26 @@ const RIG_FX: ToonFx = { rim: 0.6 }
 /** 등급 색 (items.ts RARITY_COLORS) — 투구 · 갑옷 장식 */
 const RARITY_HEX = [0xd8d8d8, 0x6c9cff, 0xffd84a, 0xff8a2a, 0xe060ff]
 
-/** 몸 반지름: 대두·덩치가 둘 다 달걀 크기에 반영된다 */
+/** 팔 · 총 · 장식의 크기 기준 (대두 · 덩치) */
 export function eggRadius(L: Look): number {
   return 0.4 * (0.55 * L.headScale + 0.45 * L.bodyScale)
 }
 
-/** 구 지오메트리를 달걀형으로 (위가 좁고, 세로로 길게). 중심은 원점 */
-function eggify(g: THREE.BufferGeometry, r: number): THREE.BufferGeometry {
-  const pos = g.getAttribute('position') as THREE.BufferAttribute
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const z = pos.getZ(i)
-    const t = y / r
-    const k = 1 - EGG_TAPER * Math.max(0, t)
-    pos.setXYZ(i, x * k, y * EGG_Y, z * k)
+/** 만든 몸에서 중심(구르기 축)의 높이 비율 */
+const HD_MID = 0.46
+/** 몸 둘레: at(중심에서의 높이) = 반지름 · half = 중심에서 정수리까지 · front = 앞뒤가 옆보다 얼마나 얇은가 */
+interface BodyShape { at(y: number): number; half: number; front: number }
+function hdShape(c: { s: [number, number, number]; r: number[] }): BodyShape {
+  const [w, h, d] = c.s
+  return {
+    at: (y) => {
+      const t = Math.max(0, Math.min(18.99, (y / h + HD_MID) * 20 - 0.5))
+      const i = Math.floor(t)
+      return c.r[i] + (c.r[i + 1] - c.r[i]) * (t - i)
+    },
+    half: h * HD_MID,
+    front: Math.min(1, d / w),
   }
-  pos.needsUpdate = true
-  g.computeVertexNormals()
-  return g
-}
-
-/** 달걀 표면의 높이 y(중심 기준)에서의 가로 반지름 */
-function eggRadiusAt(r: number, y: number): number {
-  const t = Math.max(-1, Math.min(1, y / (r * EGG_Y)))
-  const k = 1 - EGG_TAPER * Math.max(0, t)
-  return r * Math.sqrt(Math.max(0, 1 - t * t)) * k
 }
 
 export interface CharacterRig {
@@ -80,7 +69,7 @@ export interface CharacterRig {
   /** 가려진 몸 윤곽 (판 안에서만 켠다 — enableXray) */
   xray: THREE.Mesh
   /** 피격 플래시용 재질 목록 */
-  flashMats: THREE.MeshToonMaterial[]
+  flashMats: THREE.MeshStandardMaterial[]
   /** 피격 플래시. tint 는 색(기본 흰색) — 몸통은 빨강, 머리는 금색 */
   setFlash(k: number, tint?: number): void
   /** 무기 바꿔 끼우기 (무기 칸에 변형 무기를 끼면 — 리볼버 · 석궁 … · 고기 악기는 고기가 바뀌어도 · 등급이 바뀌어도) */
@@ -89,7 +78,7 @@ export interface CharacterRig {
   rarity: number
   /** 투구 · 갑옷 등급을 겉모습에 (2026-11-12): 투구 = 머리띠와 보석 · 갑옷 = 어깨 보호대. 0 이면 없음 */
   setGear(helm: number, armor: number): void
-  /** 표정 (미리 구운 얼굴 그림으로 바꿔 끼운다 — 아직 안 구워진 표정이면 평소 얼굴 · 깜빡임은 뜬 눈인 캐릭터만) */
+  /** 표정 (얼굴 그림을 바꿔 끼운다 — 아직 못 받은 표정이면 평소 얼굴) */
   setFace(face: Face): void
 }
 
@@ -108,25 +97,24 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
   const root = new THREE.Group()
   const body = new THREE.Group()
   root.add(body)
-  const flashMats: THREE.MeshToonMaterial[] = []
-  const track = (m: THREE.MeshToonMaterial) => {
+  const flashMats: THREE.MeshStandardMaterial[] = []
+  const track = (m: THREE.MeshStandardMaterial) => {
     flashMats.push(m)
     return m
   }
   // 부품은 모두 정점 색으로 칠해 이 재질 하나로 그린다 (bake.ts — 머리 장식 · 팔 · 다리가 메시 하나씩)
-  const rigM = track(toonMat({ vertexColors: true }, 0.7, RIG_FX))
+  const rigM = track(bodyMat({ vertexColors: true }, RIG_FX))
 
   const R = eggRadius(L)
-  // 가로(마름)·세로(키) 배율. 몸통 그룹에 걸어 두면 구르기 회전에도 같이 따라 돈다
-  const wide = L.slim ?? 1
   const tall = L.tall ?? 1
   // 위에서 내려다보는 시점이라 세로로 늘리는 것만으로는 키 차이가 잘 안 보인다.
   // 그래서 키가 큰 쪽은 **다리를 더 길게** 해 몸을 바닥에서 띄운다. 그림자와 벌어지는 거리가 키로 읽힌다.
   const legStretch = Math.max(0.35, 1 + (tall - 1) * 2.2)
   const legLen = (LEG_H + R * 0.25) * legStretch
-  const centerY = LEG_H * legStretch + R * EGG_Y
-  const top = R * EGG_Y
   const cloth = L.coat !== undefined ? L.coat : L.shirt
+  const hd = charPart(def.id, L.skin)
+  const shape = hdShape(CHAR_SIZE[def.id])
+  const centerY = LEG_H * legStretch + hd.size[1] * HD_MID
 
   // ---- 다리: 바지 통 · 바짓단 · 운동화(몸 · 앞코 · 흰 밑창) — 다리 하나가 메시 하나 ----
   const pants = L.pants ?? 0x34405a
@@ -144,16 +132,19 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
   }
   const legL = mkLeg()
   const legR = mkLeg()
-  legL.position.set(-R * 0.36, legLen, 0)
-  legR.position.set(R * 0.36, legLen, 0)
+  const legX = shape.at(-shape.half * 0.7) * 0.42
+  legL.position.set(-legX, legLen, 0)
+  legR.position.set(legX, legLen, 0)
   body.add(legL, legR)
 
-  // ---- 몸통 (달걀, 얼굴·옷 텍스처) ----
-  const head = new THREE.Group() // 머리 장식이 붙는 그룹 (몸통 중심)
+  // ---- 몸통 ----
+  const head = new THREE.Group() // 투구 · 갑옷 장식이 붙는 그룹 (몸통 중심)
   head.position.y = centerY
   body.add(head)
-  const bodyM = track(toonMat({ map: bodyTexture(def) }, 0.7, RIG_FX))
-  const egg = new THREE.Mesh(eggify(new THREE.SphereGeometry(R, 40, 28), R), bodyM)
+  const { map, normalMap, roughnessMap, metalnessMap, aoMap } = hd.mat
+  const bodyM = track(bodyMat({ map, normalMap, roughnessMap, metalnessMap, aoMap, roughness: 1, metalness: 1 }, RIG_FX))
+  const egg = new THREE.Mesh(hd.geo, bodyM)
+  egg.position.y = -hd.size[1] * HD_MID
   egg.castShadow = true
   head.add(egg)
   // 가려진 몸: 무언가(거대한 보스 · 벽) 뒤에 있으면 옅은 윤곽만 보인다 (2026-09-24 — 보스가 네 배로 커져 뒤에 선 사람이 사라졌다).
@@ -178,77 +169,11 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
   xray.visible = false
   egg.add(xray)
 
-  // ---- 머리 장식: 귀 · 머리카락 · 모자 · 옷깃 · 후드 … 를 메시 하나로 ----
-  const deco = new Bake()
-  const earY = top * 0.48
-  const earS = (L.earScale ?? 1) * R * 0.2
-  if (L.animal === 'cat') {
-    // 고양이: 뾰족한 귀(안쪽 분홍) · 등 뒤로 말아 올린 꼬리(끝이 짙다)
-    const fur = L.furColor ?? L.skin
-    for (const side of [-1, 1]) {
-      const ex = side * R * 0.5
-      const ey = top * 0.82
-      deco.add(at(new THREE.ConeGeometry(R * 0.26, R * 0.5, 4), ex, ey + R * 0.16, R * 0.02, 0, Math.PI / 4, -side * 0.42, 1, 1, 0.55), fur)
-      deco.add(at(new THREE.ConeGeometry(R * 0.15, R * 0.32, 4), ex * 1.01, ey + R * 0.13, R * 0.075, 0, Math.PI / 4, -side * 0.42, 1, 1, 0.4), 0xffb8b0)
-    }
-    const ty = -top * 0.55
-    const curve = new THREE.CatmullRomCurve3([V3(0, ty, -eggRadiusAt(R, ty) * 0.9), V3(R * 0.1, ty - R * 0.05, -R * 1.05), V3(R * 0.28, ty + R * 0.3, -R * 1.3), V3(R * 0.2, ty + R * 0.75, -R * 1.22), V3(R * 0.02, ty + R * 0.95, -R * 1.02)])
-    deco.add(new THREE.TubeGeometry(curve, 14, R * 0.085, 7), fur, (_x, y) => (y > ty + R * 0.62 ? -0.35 : 0))
-    deco.add(ball(R * 0.085, R * 0.02, ty + R * 0.95, -R * 1.02), fur, () => -0.35)
-  } else {
-    // 귀: 눈 높이 옆 — 귓바퀴 + 안쪽 그늘
-    for (const side of [-1, 1]) {
-      const ex = side * (eggRadiusAt(R, earY) - earS * 0.2)
-      deco.add(ball(earS, ex, earY, R * 0.02, 0.45, 1, 0.75, 12, 10), L.skin)
-      deco.add(ball(earS * 0.55, ex + side * earS * 0.28, earY - earS * 0.05, R * 0.02 + earS * 0.16, 0.4, 0.9, 0.6, 8, 6), L.skin, () => -0.22)
-    }
-  }
-  buildHair(deco, L, def, R)
-  // 옷깃: 그림 한 줄이던 목선을 도톰한 띠로 (앞은 낮고 뒤는 높다 — faceTexture 의 옷깃 선과 같은 기울기). V넥은 그림 그대로 · 후드는 굵게
-  if (L.neck !== 'v') {
-    const yf = Math.cos(0.7 * Math.PI) * top
-    const yb = Math.cos(0.58 * Math.PI) * top
-    const rf = eggRadiusAt(R, yf)
-    const rb = eggRadiusAt(R, yb)
-    const rho = Math.hypot(yf - yb, rf + rb) / 2
-    const tilt = -Math.atan2(yf - yb, rf + rb)
-    const yc = (yf + yb) / 2
-    const hooded = L.hood !== undefined
-    const tube = R * (hooded ? 0.085 : 0.04)
-    const g = new THREE.TorusGeometry(rho * 1.0, tube, 7, 30)
-    g.rotateX(Math.PI / 2)
-    deco.add(at(g, 0, yc, (rf - rb) / 2, tilt, 0, 0, (eggRadiusAt(R, yc) / rho) * 1.01, 1, 1), hooded ? L.hood! : cloth, () => (hooded ? 0 : L.coat !== undefined ? 0.14 : -0.14))
-    if (hooded) {
-      // 등에 늘어진 후드 주머니 + 앞의 끈 둘
-      deco.add(ball(R * 0.42, 0, yb - R * 0.12, -rb * 0.92, 1.25, 0.8, 0.5, 14, 10), L.hood!)
-      for (const side of [-1, 1]) deco.add(limb(V3(side * R * 0.14, yf + R * 0.02, rf * 1.0), V3(side * R * 0.17, yf - R * 0.2, eggRadiusAt(R, yf - R * 0.2) * 1.02), R * 0.022, R * 0.022, 6), 0xf4f0e6)
-    }
-  }
-  // 나비넥타이 (단군란): 그림 위에 도톰하게
-  if (L.bowTie !== undefined) {
-    const y = Math.cos(0.7 * Math.PI) * top - R * 0.02
-    const z = eggRadiusAt(R, y) * 1.03
-    for (const side of [-1, 1]) deco.add(at(new THREE.ConeGeometry(R * 0.11, R * 0.2, 4), side * R * 0.1, y, z, 0, 0, side * Math.PI / 2, 1, 1, 0.5), L.bowTie)
-    deco.add(ball(R * 0.045, 0, y, z + R * 0.01), 0x333333)
-  }
-  const decoMesh = deco.mesh(rigM)
-  head.add(decoMesh)
-  // 모자 라벨 ("침착") — 글자 그림이라 따로
-  if (L.extra === 'cap' && L.capText) {
-    const brimY = Math.cos(Math.PI * 0.34) * top * 1.08
-    const labelM = toonMat({ map: labelTexture(L.capText, L.capBand ?? 0xf4f4f0, def.accentColor) }, 0.7, RIG_FX)
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.62, R * 0.31), labelM)
-    const ly = brimY + R * 0.28
-    label.position.set(0, ly, eggRadiusAt(R * 1.08, ly / 1.0) + 0.012)
-    label.rotation.x = -0.35
-    head.add(label)
-  }
-
   // ---- 팔 + 무기 (옆구리에서 앞으로, 하나의 그룹) ----
   const arms = new THREE.Group()
   // 팔은 얼굴 아래(옷깃 높이)에서 앞으로 — 총이 입을 가리지 않게
-  const armY = -top * 0.3
-  arms.position.set(0, centerY + armY, eggRadiusAt(R, armY) * 0.5)
+  const armY = -shape.half * 0.3
+  arms.position.set(0, centerY + armY, shape.at(armY) * shape.front * 0.5)
   body.add(arms)
   const armLen = R * 0.9
   const armR = R * 0.15
@@ -259,7 +184,7 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
    */
   const mkArms = (melee: boolean): THREE.Mesh => {
     const b = new Bake()
-    const rs = eggRadiusAt(R, armY) * 0.82
+    const rs = shape.at(armY) * 0.9
     const long = L.coat !== undefined || L.hood !== undefined
     for (const side of [-1, 1]) {
       const S = V3(side * rs, 0, -R * 0.15)
@@ -298,17 +223,15 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
   // ---- 투구 · 갑옷 등급 장식 (끼면 겉모습에 드러난다) ----
   let gear: THREE.Group | null = null
   let gearKey = 0
-  const faceTex: Partial<Record<Face, THREE.Texture>> = { normal: bodyTexture(def) }
 
-  body.scale.set(wide, tall, wide)
-  const height = (centerY + R * EGG_Y + R * 0.35) * tall
+  const height = centerY + hd.size[1] * (1 - HD_MID) + 0.05
   const dropGroup = (g: THREE.Object3D) => {
     // 재질은 도는 셰이더 컴파일이 끝난 뒤에 지운다 (rigDisposer — 렌더러가 건다)
     laterDispose(() =>
       g.traverse((o) => {
         const m = o as THREE.Mesh
         if (!m.isMesh) return
-        m.geometry.dispose()
+        if (!m.userData.sharedGeo) m.geometry.dispose()
         if (m.material !== rigM) (m.material as THREE.Material).dispose()
       }),
     )
@@ -354,15 +277,13 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
         gear = null
       }
       if (helm <= 0 && armor <= 0) return
-      gear = buildGear(L, R, helm, armor, rigM, armY)
+      gear = buildGear(shape, R, helm, armor, rigM, armY)
       head.add(gear)
       if (xray.visible) markStencil(gear)
       if (rigM.opacity < 1) setRigOpacity(rig, rigM.opacity)
     },
     setFace(face: Face) {
-      if (face === 'blink' && !canBlink(def)) face = 'normal'
-      // 깜빡임은 그 자리에서 굽는다(로비 — 전부터 그랬다) · 나머지는 렌더러가 구워 둔 것만
-      const want = (faceTex[face] ??= (face === 'blink' ? bodyTexture(def, face) : peekBodyTexture(def, face)) ?? undefined) ?? faceTex.normal!
+      const want = charFace(def.id, face) ?? map
       if (bodyM.map !== want) bodyM.map = want
     },
   }
@@ -370,8 +291,8 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
 }
 
 /** 스스로 빛나는 장식 재질 (전설 · 신화 보석과 테) — 캐릭터 재질과 같은 셰이더 */
-function glowMat(c: number): THREE.MeshToonMaterial {
-  const m = toonMat({ vertexColors: true }, 0.7, RIG_FX)
+function glowMat(c: number): THREE.MeshStandardMaterial {
+  const m = bodyMat({ vertexColors: true }, RIG_FX)
   m.emissive.set(c).multiplyScalar(0.75)
   return m
 }
@@ -380,7 +301,7 @@ function glowMat(c: number): THREE.MeshToonMaterial {
  * 투구 · 갑옷 등급 장식 (2026-11-12 — 전에는 무엇을 끼든 겉모습이 같았다): 투구 = 이마의 머리띠 + 등급 색 보석(희귀부터 금테 · 전설부터 빛나고 깃 둘 · 신화는 뿔 셋),
  * 갑옷 = 어깨 보호대(등급 색 테 · 전설부터 빛난다 · 신화는 가시). 메시 하나(빛나는 것이 있으면 둘)
  */
-function buildGear(L: Look, R: number, helm: number, armor: number, rigM: THREE.Material, armY: number): THREE.Group {
+function buildGear(S: BodyShape, R: number, helm: number, armor: number, rigM: THREE.Material, armY: number): THREE.Group {
   const g = new THREE.Group()
   const b = new Bake()
   const glows = new Map<number, Bake>()
@@ -389,13 +310,13 @@ function buildGear(L: Look, R: number, helm: number, armor: number, rigM: THREE.
     if (!x) glows.set(c, (x = new Bake()))
     return x
   }
-  const top = R * EGG_Y
+  const top = S.half
   const STEEL = 0x8a93a0
   const GOLD = 0xe0b548
   if (helm > 0) {
     const c = RARITY_HEX[helm] ?? RARITY_HEX[1]
     const y = top * 0.6
-    const rr = eggRadiusAt(R, y) * 1.12
+    const rr = S.at(y) * 1.04
     b.add(hoop(rr, R * 0.04, y), helm >= 2 ? GOLD : STEEL)
     const to = helm >= 3 ? glow(c) : b
     to.add(at(new THREE.OctahedronGeometry(R * 0.085), 0, y + R * 0.02, rr + R * 0.02, 0, 0, 0, 0.8, 1.25, 0.6), c)
@@ -408,7 +329,7 @@ function buildGear(L: Look, R: number, helm: number, armor: number, rigM: THREE.
   }
   if (armor > 0) {
     const c = RARITY_HEX[armor] ?? RARITY_HEX[1]
-    const rs = eggRadiusAt(R, armY) * 0.95
+    const rs = S.at(armY) * 0.95
     const to = armor >= 3 ? glow(c) : b
     for (const side of [-1, 1]) {
       const x = side * rs
@@ -422,150 +343,12 @@ function buildGear(L: Look, R: number, helm: number, armor: number, rigM: THREE.
     // 가슴 보석 (희귀부터)
     if (armor >= 2) {
       const y = Math.cos(0.7 * Math.PI) * top - R * 0.16
-      to.add(at(new THREE.OctahedronGeometry(R * 0.07), 0, y, eggRadiusAt(R, y) * 1.02, 0, 0, 0, 1, 1.2, 0.5), c)
+      to.add(at(new THREE.OctahedronGeometry(R * 0.07), 0, y, S.at(y) * 1.02, 0, 0, 0, 1, 1.2, 0.5), c)
     }
   }
   if (!b.empty) g.add(b.mesh(rigM))
   for (const [c, x] of glows) g.add(x.mesh(glowMat(c), false))
-  void L
   return g
-}
-
-/** 이 캐릭터가 쓰는 표정들 (렌더러가 한 프레임에 하나씩 구워 미리 올려 둔다 — 깜빡임은 뜬 눈인 캐릭터만) */
-export function facesOf(def: CharacterDef): Face[] {
-  return canBlink(def) ? FACES : FACES.filter((f) => f !== 'blink')
-}
-
-/** 뜬 눈으로 그려진 캐릭터만 깜빡인다 (웃는 눈 · 실눈은 늘 감은 모양) */
-function canBlink(def: CharacterDef): boolean {
-  const e = def.look.eyes
-  return def.look.glasses !== 'sunglasses' && (e === 'normal' || e === 'angry' || e === 'calm' || e === 'sharp' || e === 'lidded')
-}
-
-/** 달걀 표면을 따라가는 캡(머리카락 · 모자). thetaLength 는 정수리부터의 각도 */
-function capGeo(r: number, scale: number, thetaLength: number, phiStart = 0, phiLength = Math.PI * 2): THREE.BufferGeometry {
-  return eggify(new THREE.SphereGeometry(r * scale, 28, 14, phiStart, phiLength, 0, thetaLength), r * scale)
-}
-
-/** 캡 아래 끝의 도톰한 단 (얇은 껍질 끝이 칼로 자른 듯했다 — 머리카락 · 모자에 두께가 생긴다) */
-function capRim(r: number, scale: number, theta: number, tube: number, phi0 = 0, phiLen = Math.PI * 2): THREE.BufferGeometry {
-  const c = Math.cos(theta)
-  const rr = Math.sin(theta) * r * scale * (1 - EGG_TAPER * Math.max(0, c))
-  return hoop(rr, tube, c * r * scale * EGG_Y, phi0, phiLen, Math.max(8, Math.round((28 * phiLen) / (Math.PI * 2))))
-}
-
-function buildHair(d: Bake, L: Look, def: CharacterDef, R: number): void {
-  const top = R * EGG_Y
-  const hc = L.hairColor
-  // 윤기 띠: 정수리 아래 한 바퀴가 조금 밝다 (검은 머리가 한 색 덩어리였다) · 아래 끝은 조금 짙게
-  // + 머리카락 결: 정수리에서 내려오는 가닥을 한 줄 걸러 조금 다른 밝기로 (매끈하면 헬멧처럼 보였다)
-  const hcC = new THREE.Color(hc)
-  const strand = hcC.r + hcC.g + hcC.b < 0.25 ? 0.03 : -0.07
-  const sheen: Tint = (x, y, z) => {
-    const t = (top * 1.05 - y) / (top * 0.6)
-    const col = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * 28)
-    return 0.09 * Math.exp(-(((t - 0.33) / 0.16) ** 2)) + (t > 0.12 && col % 2 === 0 ? strand : 0)
-  }
-  const rimT = R * 0.04
-  switch (L.hair) {
-    case 'spiky': {
-      // 회색 옆머리 띠: 눈 위 높이, 앞(얼굴)은 비우고 옆·뒤로만
-      if (L.sideColor !== undefined) {
-        d.add(eggify(new THREE.SphereGeometry(R * 1.03, 28, 10, Math.PI * 0.85, Math.PI * 1.3, Math.PI * 0.25, Math.PI * 0.14), R * 1.03), L.sideColor)
-      }
-      d.add(capGeo(R, 1.04, Math.PI * 0.24), hc)
-      // 가시 머리: 바깥 줄(크게 · 밖으로 눕는다) + 안쪽 줄 + 가운데 하나
-      const spike = (a: number, ring: number, len: number, lean: number) => {
-        d.add(at(new THREE.ConeGeometry(R * 0.14, R * len, 6), Math.cos(a) * R * ring, top * 0.9 + R * len * 0.25, Math.sin(a) * R * ring, Math.sin(a) * lean, 0, -Math.cos(a) * lean), hc, (_x, y) => (y > top * 1.12 ? 0.16 : 0))
-      }
-      for (let i = 0; i < 8; i++) spike((i / 8) * Math.PI * 2 + 0.2, 0.52, 0.62 + (i % 3) * 0.12, 0.75)
-      for (let i = 0; i < 5; i++) spike((i / 5) * Math.PI * 2 + 0.7, 0.26, 0.7 + (i % 2) * 0.14, 0.35)
-      spike(0, 0, 0.8, 0)
-      if (L.crown === 'star') {
-        // 흰 별 (철면수심 마스코트): 다섯 꼭짓점 별을 이마 위에 세운다
-        const sh = new THREE.Shape()
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2 + Math.PI / 2
-          const rr = R * (i % 2 === 0 ? 0.24 : 0.1)
-          if (i === 0) sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr)
-          else sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr)
-        }
-        sh.closePath()
-        const star = new THREE.ExtrudeGeometry(sh, { depth: R * 0.05, bevelEnabled: true, bevelThickness: R * 0.02, bevelSize: R * 0.02, bevelSegments: 1 })
-        d.add(at(star, 0, top * 1.2, R * 0.4, -0.35), 0xffffff)
-      }
-      break
-    }
-    case 'bowl': {
-      // 바가지: 눈썹 위까지 덮는 둥근 캡 + 도톰한 끝단
-      d.add(capGeo(R, 1.06, Math.PI * 0.4), hc, sheen)
-      d.add(capRim(R, 1.06, Math.PI * 0.4, R * 0.03), hc)
-      break
-    }
-    case 'short':
-    case 'flat':
-    case 'side': {
-      d.add(capGeo(R, 1.05, Math.PI * 0.26), hc, sheen)
-      // 뒷머리: 뒤쪽만 더 내려온다
-      d.add(capGeo(R, 1.045, Math.PI * 0.42, Math.PI * 1.1, Math.PI * 0.8), hc, sheen)
-      d.add(capRim(R, 1.045, Math.PI * 0.42, rimT, Math.PI * 1.1, Math.PI * 0.8), hc)
-      d.add(capRim(R, 1.05, Math.PI * 0.26, rimT, Math.PI * 0.05, Math.PI * 0.9), hc)
-      // 앞머리 볼륨: 이마 위로 넘긴 덩이 셋 (모자를 쓰면 안 보인다)
-      if (L.extra !== 'cap') {
-        const y = Math.cos(Math.PI * 0.2) * top * 1.05
-        for (const [x, s] of [[-0.26, 0.2], [0.02, 0.25], [0.3, 0.19]] as const) d.add(ball(R * s, R * x, y + R * 0.02, eggRadiusAt(R, y) * 0.92, 1.15, 0.7, 0.9, 10, 8), hc)
-      }
-      break
-    }
-    case 'fringe': {
-      // 짧은 머리 + 이마 한쪽을 덮는 옆으로 넘긴 앞머리 (보는 사람 기준 왼쪽으로 쏠림)
-      d.add(capGeo(R, 1.05, Math.PI * 0.25), hc, sheen)
-      d.add(capGeo(R, 1.045, Math.PI * 0.42, Math.PI * 1.1, Math.PI * 0.8), hc, sheen)
-      d.add(capRim(R, 1.045, Math.PI * 0.42, rimT, Math.PI * 1.1, Math.PI * 0.8), hc)
-      // 앞머리: 안경 위(이마)까지만, 보는 사람 기준 오른쪽으로 쏠린 조각
-      d.add(capGeo(R, 1.055, Math.PI * 0.29, Math.PI * 0.44, Math.PI * 0.34), hc)
-      d.add(capRim(R, 1.055, Math.PI * 0.29, rimT * 1.2, Math.PI * 0.44, Math.PI * 0.34), hc)
-      d.add(capRim(R, 1.05, Math.PI * 0.25, rimT, Math.PI * 0.05, Math.PI * 0.39), hc)
-      // 가르마 옆으로 뻗친 머리 한 가닥
-      d.add(at(new THREE.ConeGeometry(R * 0.07, R * 0.3, 5), -R * 0.12, top * 1.07, -R * 0.1, -0.5, 0, 0.5), hc)
-      break
-    }
-    case 'buzz': {
-      d.add(capGeo(R, 1.02, Math.PI * 0.3), hc)
-      break
-    }
-    case 'bob': {
-      // 단발(통천란): 정수리 캡 + 볼 옆·뒤로 턱까지 내려오는 커튼 + 일자 앞머리.
-      // 얼굴은 +Z 쪽(phi = pi/2)이라 커튼은 그 앞을 비워 둔다.
-      d.add(capGeo(R, 1.05, Math.PI * 0.32), hc, sheen)
-      d.add(capGeo(R, 1.05, Math.PI * 0.64, Math.PI * 0.82, Math.PI * 1.36), hc, sheen)
-      d.add(capGeo(R, 1.058, Math.PI * 0.36, Math.PI * 0.27, Math.PI * 0.46), hc)
-      // 안으로 말린 머리끝 · 일자 앞머리 끝단
-      d.add(capRim(R, 1.05, Math.PI * 0.64, R * 0.06, Math.PI * 0.82, Math.PI * 1.36), hc)
-      d.add(capRim(R, 1.058, Math.PI * 0.36, rimT, Math.PI * 0.27, Math.PI * 0.46), hc)
-      break
-    }
-    case 'none':
-    default:
-      break
-  }
-  if (L.extra === 'cap') {
-    // 야구 모자: 통 · 끝단 · 꼭대기 단추 · 납작한 챙 · 앞 핀
-    const band = L.capBand ?? 0xf4f4f0
-    d.add(capGeo(R, 1.08, Math.PI * 0.34), def.accentColor, (x, y, z) => (Math.abs(Math.atan2(z, x) % (Math.PI / 3)) < 0.03 && y < top ? -0.18 : 0))
-    d.add(capRim(R, 1.08, Math.PI * 0.34, R * 0.03), def.accentColor, () => -0.15)
-    d.add(ball(R * 0.07, 0, top * 1.08, 0, 1, 0.5, 1, 8, 6), def.accentColor, () => -0.15)
-    const brimY = Math.cos(Math.PI * 0.34) * top * 1.08
-    d.add(ball(R * 0.62, 0, brimY, eggRadiusAt(R, brimY) * 0.85, 1.15, 0.08, 1.05, 16, 10), band)
-    if (L.capPin !== undefined) d.add(ball(R * 0.07, R * 0.3, brimY + R * 0.26, eggRadiusAt(R * 1.08, brimY + R * 0.26) * 0.99, 1, 1, 0.5, 8, 6), L.capPin)
-  }
-  if (L.extra === 'mic') {
-    // 손 마이크: 자루 · 고리 · 그물 머리
-    const my = -R * 0.12
-    d.add(at(new THREE.CapsuleGeometry(0.02, R * 0.6, 3, 8), R * 0.4, my - R * 0.3, eggRadiusAt(R, my) * 0.95, 0, 0, -0.5), 0x2b2b2b)
-    d.add(ball(R * 0.15, R * 0.26, my, eggRadiusAt(R, my) * 0.98, 1, 1, 1, 12, 10), 0x8f8f8f, (_x, y) => (Math.round((y - my) / (R * 0.05)) % 2 === 0 ? 0.25 : 0))
-    d.add(at(new THREE.TorusGeometry(R * 0.11, R * 0.025, 5, 12), R * 0.3, my - R * 0.1, eggRadiusAt(R, my) * 0.97, Math.PI / 2, -0.5, 0), 0xd0d0d0)
-  }
 }
 
 /** 죽었을 때 재질을 반투명으로 (페이드) */
@@ -616,10 +399,8 @@ export function setRigOpacity(rig: CharacterRig, opacity: number): void {
         ;(mm as THREE.ShaderMaterial).uniforms.opacity.value = XRAY_OPACITY * opacity
         continue
       }
-      mm.transparent = opacity < 1 || (mm as THREE.MeshToonMaterial).map !== undefined
+      mm.transparent = opacity < 1 || (mm as THREE.MeshStandardMaterial).map !== undefined
       mm.opacity = opacity
     }
   })
 }
-
-export { OUTLINE }

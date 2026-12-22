@@ -18,6 +18,14 @@ import { BRIGHT_FLOOR, applyGrain, grainTexture, hash, paintBrightBand } from '.
 import { BRIGHT_PROPS, BRIGHT_WALL, ballTexture, vc } from './brightWalls'
 import { buildLandmarks, planLandmarks } from './brightLandmarks'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { hdLook } from './hd/look'
+import { makeSplat } from './hd/splat'
+import { buildGround } from './hd/ground'
+import { buildGrass } from './hd/grass'
+import { Flame, buildFlames } from './hd/flame'
+import { buildMason } from './hd/mason'
+import { Lamp, placeKit } from './hd/place'
+import { kitMesh, loadProps } from './hd/props'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { GameMap, TILE, TILE_CRATE, TILE_FLOOR, TILE_SANDBAG, TILE_WALL } from '../core/map'
@@ -32,6 +40,8 @@ export const U = 1 / TILE
 export interface World3D {
   group: THREE.Group
   sun: THREE.DirectionalLight
+  /** HD 재질 · 모형을 다 받았나 (없으면 받을 것이 없다) */
+  ready?: Promise<unknown>
   /** 부서진 모래주머니 · 던전 구조물을 화면에서 지운다 */
   breakSandbag(tx: number, ty: number): void
   /** 남은 내구도 비율(0~1)에 따라 색을 어둡게 — 곧 터진다는 신호 (던전 구조물도) */
@@ -167,35 +177,52 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   const isWall = (tx: number, ty: number) => tx < 0 || ty < 0 || tx >= map.w || ty >= map.h || map.tiles[ty * map.w + tx] === TILE_WALL
 
   // ---- 바닥 ----
-  const floorTex = painted ?? paintFloor(map, style)
-  disposables.push(floorTex)
-  const floorMat = new THREE.MeshLambertMaterial({ map: floorTex })
-  // ☀ 맵별 바닥 (brightFloor — 없는 맵은 예전 바닥)
+  const hd = hdLook(map.id, bright)
   const fdef = bright ? BRIGHT_FLOOR[map.id] : undefined
-  if (fdef) disposables.push(applyGrain(floorMat, map, fdef))
-  else if (!bright) disposables.push(nearGrain(floorMat))
-  if (bright) capPointLights(floorMat)
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h), floorMat)
-  floor.rotation.x = -Math.PI / 2
-  floor.position.set(map.w / 2, 0, map.h / 2)
-  floor.receiveShadow = true
-  floor.userData.noVisFog = true
-  group.add(floor)
-  // 맵 밖: 바닥이 이어지다 안개로 사라진다 (2026-10-08 퀄리티 2차 1단계 — 전에는 한 색 판이라 밝은 분위기에서 하늘에 뜬 섬 같았다)
-  const outTex = paintOutside(map)
-  disposables.push(outTex)
-  const outside = new THREE.Mesh(new THREE.PlaneGeometry(map.w * 4, map.h * 4), new THREE.MeshBasicMaterial({ map: outTex }))
-  outside.rotation.x = -Math.PI / 2
-  outside.position.set(map.w / 2, -0.02, map.h / 2)
-  outside.userData.noVisFog = true
-  group.add(outside)
+  let ready: Promise<unknown> | undefined
+  const sp = hd ? makeSplat(map, hd.splat, !bright && (!!hd.mason || hd.indoor)) : undefined
+  if (hd && sp) {
+    const g = buildGround(map, sp, hd.ground, swayT)
+    g.mesh.userData.noVisFog = true
+    group.add(g.mesh)
+    disposables.push(g)
+    ready = g.ready
+  } else {
+    const floorTex = painted ?? paintFloor(map, style)
+    disposables.push(floorTex)
+    const floorMat = new THREE.MeshLambertMaterial({ map: floorTex })
+    // ☀ 맵별 바닥 (brightFloor — 없는 맵은 예전 바닥)
+    if (fdef) disposables.push(applyGrain(floorMat, map, fdef))
+    else if (!bright) disposables.push(nearGrain(floorMat))
+    if (bright) capPointLights(floorMat)
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h), floorMat)
+    floor.rotation.x = -Math.PI / 2
+    floor.position.set(map.w / 2, 0, map.h / 2)
+    floor.receiveShadow = true
+    floor.userData.noVisFog = true
+    group.add(floor)
+    // 맵 밖: 바닥이 이어지다 안개로 사라진다 (2026-10-08 퀄리티 2차 1단계 — 전에는 한 색 판이라 밝은 분위기에서 하늘에 뜬 섬 같았다)
+    const outTex = paintOutside(map)
+    disposables.push(outTex)
+    const outside = new THREE.Mesh(new THREE.PlaneGeometry(map.w * 4, map.h * 4), new THREE.MeshBasicMaterial({ map: outTex }))
+    outside.rotation.x = -Math.PI / 2
+    outside.position.set(map.w / 2, -0.02, map.h / 2)
+    outside.userData.noVisFog = true
+    group.add(outside)
+  }
 
+  const made: THREE.InstancedMesh[] = []
+  if (hd?.grass && sp) {
+    const g = buildGrass(map, sp, hd.grass, swayT)
+    group.add(...g.meshes)
+    made.push(...g.meshes)
+    disposables.push(g)
+  }
   const m4 = new THREE.Matrix4()
   const q = new THREE.Quaternion()
   const pos = new THREE.Vector3()
   const scl = new THREE.Vector3()
   const col = new THREE.Color()
-  const made: THREE.InstancedMesh[] = []
   const inst = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], n: number, shadow = true) => {
     const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n))
     m.castShadow = shadow
@@ -216,7 +243,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
 
   // ☀ 맵 밖 띠 (2026-10-25 검토 — 맵 밖이 지평선까지 맨땅이라 3인칭에서 울타리 너머가 비어 보였다): 1.5 ~ 12칸에 낮은 막대사탕 나무 · 덤불.
   // 그림자 없음 · 인스턴스 셋(구역으로 나눠 화면 밖은 거른다 — chunkInstances) · 자리는 맵마다 같다(hash)
-  if (bright) {
+  if (bright && !hd?.kit) {
     const spots: [number, number, number][] = []
     for (let i = 0; i < 1400 && spots.length < 420; i++) {
       const x = -12 + hash(i, map.w, 900) * (map.w + 24)
@@ -254,8 +281,12 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   }
 
   // ---- 벽 ----
-  const walls: [number, number][] = []
-  for (let ty = 0; ty < map.h; ty++) for (let tx = 0; tx < map.w; tx++) if (map.tiles[ty * map.w + tx] === TILE_WALL) walls.push([tx, ty])
+  const tilesOf = (tile: number): [number, number][] => {
+    const out: [number, number][] = []
+    for (let ty = 0; ty < map.h; ty++) for (let tx = 0; tx < map.w; tx++) if (map.tiles[ty * map.w + tx] === tile) out.push([tx, ty])
+    return out
+  }
+  const walls = tilesOf(TILE_WALL)
   const [h0, h1] = look.wallH
   // 안쪽(바닥과 닿은) 벽만 그린다 — 맵 밖 테두리 덩어리는 어둠에 묻힌다
   const touching = (tx: number, ty: number) => {
@@ -269,7 +300,31 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   if (marks.length) buildLandmarks(marks, inst, put)
   // ☀ 맵별 벽 (brightWalls — 레고 블록 · 수영장 타일 · 생울타리 · 모래성 …). 대기실은 아래 마을 가지(울타리 · 숙소)
   const bwall = bright ? BRIGHT_WALL[map.id] : undefined
-  if (bwall) bwall({ map, vis, t, wallH: look.wallH, inst, put, isWall, isFloor, shade: groundShade, toy, disposables })
+  const fire = MAPS[map.id]?.fire
+  const isFire = (tx: number, ty: number) => !!fire && tx >= fire[0] && tx < fire[0] + 2 && ty >= fire[1] && ty < fire[1] + 2
+  // HD 모형: 벽 · 상자 · 소품 · 맵 밖을 한 번에 (아래 예전 모습들은 건너뛴다)
+  const inBlock = new Map<number, unknown>()
+  const blocks: { x0: number; y0: number; x1: number; y1: number }[] = []
+  if (hd?.kit?.block)
+    for (const [i, c] of wallClusters(map)) {
+      if (c.x0 <= 3 || c.y0 <= 3 || c.x1 >= map.w - 4 || c.y1 >= map.h - 4) continue
+      inBlock.set(i, c)
+      if (!blocks.includes(c)) blocks.push(c)
+    }
+  const rim = blocks.length ? vis.filter(([tx, ty]) => !inBlock.has(ty * map.w + tx)) : vis
+  const kit = hd?.kit && placeKit({ w: map.w, h: map.h, vis: rim, crates: tilesOf(TILE_CRATE).filter(([tx, ty]) => !isFire(tx, ty)), floors: tilesOf(TILE_FLOOR), blocks, isFloor, isWall }, hd.kit)
+  const mason = hd?.mason && buildMason({ w: map.w, h: map.h, vis, isWall }, hd.mason)
+  ready = Promise.all([ready, loadProps(bright)])
+  if (mason) {
+    group.add(...mason.meshes)
+    disposables.push(mason)
+    ready = Promise.all([ready, mason.ready])
+  }
+  if (kit) {
+    group.add(...kit.rest)
+    made.push(...kit.rest)
+    ready = Promise.all([ready, kit.ready])
+  } else if (bwall) bwall({ map, vis, t, wallH: look.wallH, inst, put, isWall, isFloor, shade: groundShade, toy, disposables })
   else if (look.wall === 'stone') {
     const wtex = wallTexture(bright)
     disposables.push(wtex)
@@ -431,12 +486,10 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
 
   // ---- 장애물 (상자 타일) ----
   const crateFrom = group.children.length
-  const crates: [number, number][] = []
-  for (let ty = 0; ty < map.h; ty++) for (let tx = 0; tx < map.w; tx++) if (map.tiles[ty * map.w + tx] === TILE_CRATE) crates.push([tx, ty])
-  const fire = MAPS[map.id]?.fire
-  const isFire = (tx: number, ty: number) => !!fire && tx >= fire[0] && tx < fire[0] + 2 && ty >= fire[1] && ty < fire[1] + 2
+  const crates = tilesOf(TILE_CRATE)
   const cc = new THREE.Color(t.crate)
-  if (bright && look.crate === 'coffin') {
+  if (kit) group.add(...kit.cover)
+  else if (bright && look.crate === 'coffin') {
     // 선물 상자: 둥근 모서리 색 상자 + 흰 리본 두 줄 + 큰 나비 매듭 (그래픽 개편 C — 매듭을 키우고 비스듬히)
     const box = inst(new RoundedBoxGeometry(0.66, 0.52, 0.66, 1, 0.05).translate(0, 0.26, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), crates.length)
     const ribbonGeo = mergeGeometries([
@@ -534,7 +587,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   for (let ty = 1; ty < map.h - 1; ty++) for (let tx = 1; tx < map.w - 1; tx++) if (isFloor(tx, ty)) floors.push([tx, ty])
   const nearWall = (tx: number, ty: number) => isWall(tx + 1, ty) || isWall(tx - 1, ty) || isWall(tx, ty + 1) || isWall(tx, ty - 1)
   const candles: { x: number; z: number }[] = []
-  const P = new Set(look.props)
+  const P = new Set(kit ? [] : look.props)
   const boneGeo = mergeGeometries([new THREE.CylinderGeometry(0.03, 0.03, 0.34, 4).rotateZ(Math.PI / 2), new THREE.SphereGeometry(0.05, 5, 4).translate(0.17, 0, 0), new THREE.SphereGeometry(0.05, 5, 4).translate(-0.17, 0, 0)])!
   // 밝게: 뼈 → 구슬 셋 · 해골 → 딱지 · 양초는 색 양초 · 풀은 연두
   const marbleGeo = mergeGeometries([new THREE.SphereGeometry(0.06, 8, 6).translate(0, 0.06, 0), new THREE.SphereGeometry(0.06, 8, 6).translate(0.15, 0.06, 0.05), new THREE.SphereGeometry(0.06, 8, 6).translate(0.04, 0.06, 0.16)])!
@@ -558,7 +611,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   }
   grassMat.customProgramCacheKey = () => 'grass-sway'
   // ☀ 맵별 바닥: 풀은 바깥에서만 · 반으로 줄이고 그 자리 일부를 작은 꽃으로 (실내 · 대기실 마루에는 없다)
-  const grass = P.has('grass') && (!fdef || fdef.outdoor) ? inst(grassGeometry(), grassMat, floors.length, false) : null
+  const grass = P.has('grass') && !hd?.grass && (!fdef || fdef.outdoor) ? inst(grassGeometry(), grassMat, floors.length, false) : null
   const grassUntil = fdef ? 0.125 : 0.2
   const petals = fdef?.outdoor ? inst(flowerGeometry(), new THREE.MeshLambertMaterial({ color: 0xffffff }), floors.length, false) : null
   const flowerMid = petals ? inst(new THREE.SphereGeometry(0.048, 6, 4).scale(1, 0.5, 1).translate(0, 0.05, 0), new THREE.MeshLambertMaterial({ color: 0xffd34a }), floors.length, false) : null
@@ -610,7 +663,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
     } else if (bloodM && r < (fdef ? 0.08 : 0.3)) put(bloodM, x, 0.012, z, 0.6 + hash(tx, ty, 38), 1, 0.6 + hash(tx, ty, 39), 0, bright ? col.setHex(toy(tx, ty, 47)) : undefined)
   }
   // ☀ 맵 주제 소품 (운동장 콘 · 줄넘기 · 체육관 농구공 · 뜀틀 · 오리 튜브 · 사탕 · 꿀단지 · 볼풀 공 · 별 스티커 — brightWalls)
-  const bprops = bright ? BRIGHT_PROPS[map.id] : undefined
+  const bprops = bright && !kit ? BRIGHT_PROPS[map.id] : undefined
   if (bprops) bprops({ map, vis, t, wallH: look.wallH, inst, put, isWall, isFloor, shade: groundShade, toy, disposables, floors, nearWall })
   for (const m of group.children) if (m instanceof THREE.InstancedMesh) {
     m.instanceMatrix.needsUpdate = true
@@ -618,9 +671,11 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   }
 
   // ---- 불: 벽 횃불 · 양초 · 모닥불 ----
-  const flames: { x: number; y: number; z: number; s: number; phase: number }[] = []
-  const torchSpots: { x: number; y: number; z: number }[] = []
-  if (look.torches > 0 && bright) {
+  const flames: Flame[] = kit ? kit.flames : []
+  const torchSpots: Lamp[] = kit ? kit.lights : []
+  if (kit && !mason) {
+    // 만든 소품이 불을 들고 있다 (화로 · 촛대 · 수정)
+  } else if (look.torches > 0 && bright) {
     // 밝게: 벽마다 풍선 (끈 + 동그란 풍선) — 불도 빛도 없다(낮이라 밝다 · 빛 수만큼 셰이더가 무거워진다)
     const string = inst(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 3).translate(0, 0.45, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), 400, false)
     const balloon = inst(mergeGeometries([new THREE.SphereGeometry(0.2, 12, 9).scale(1, 1.2, 1).translate(0, 1.12, 0), new THREE.ConeGeometry(0.04, 0.06, 6).rotateX(Math.PI).translate(0, 0.89, 0)])!, new THREE.MeshLambertMaterial({ color: 0xffffff }), 400, false)
@@ -660,36 +715,26 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
       const z = ty + 0.5 + d[1] * 0.58
       put(bracket, x, 1.25, z, 1, 1, 1, Math.atan2(d[0], d[1]))
       torchSpots.push({ x, y: 1.55, z })
-      flames.push({ x, y: 1.6, z, s: 0.55, phase: hash(tx, ty, 41) * 10 })
+      flames.push({ x, y: 1.46, z, s: 0.5, phase: hash(tx, ty, 41) * 10 })
     }
     bracket.instanceMatrix.needsUpdate = true
   }
-  for (const c of candles) flames.push({ x: c.x, y: 0.3, z: c.z, s: 0.2, phase: c.x * 3 + c.z })
+  for (const c of candles) flames.push({ x: c.x, y: 0.22, z: c.z, s: 0.14, phase: c.x * 3 + c.z })
   if (fire) {
     // 모닥불: 돌 둘레 + 장작 + 큰 불꽃 + 빛
     const fx = fire[0] + 1
     const fz = fire[1] + 1
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.16, 6, 14), new THREE.MeshLambertMaterial({ color: 0x5a5650 }))
-    ring.rotation.x = -Math.PI / 2
-    ring.position.set(fx, 0.12, fz)
-    const logs = new THREE.Mesh(mergeGeometries([new THREE.CylinderGeometry(0.07, 0.07, 1.1, 5).rotateZ(Math.PI / 2), new THREE.CylinderGeometry(0.07, 0.07, 1.1, 5).rotateX(Math.PI / 2)])!, new THREE.MeshLambertMaterial({ color: 0x3a2618 }))
-    logs.position.set(fx, 0.14, fz)
-    group.add(ring, logs)
-    disposables.push(ring.geometry, logs.geometry)
-    for (let k = 0; k < 5; k++) flames.push({ x: fx + Math.cos(k * 1.3) * 0.18, y: 0.45 + (k % 2) * 0.2, z: fz + Math.sin(k * 1.3) * 0.18, s: 1.1 - k * 0.12, phase: k * 1.7 })
+    const pit = kitMesh(bright ? 'b_fire' : 'd_fire')
+    pit.position.set(fx, 0, fz)
+    group.add(pit)
+    for (let k = 0; k < 5; k++) flames.push({ x: fx + Math.cos(k * 1.3) * 0.18, y: 0.1 + (k % 2) * 0.12, z: fz + Math.sin(k * 1.3) * 0.18, s: 1.15 - k * 0.12, phase: k * 1.7 })
     torchSpots.push({ x: fx, y: 1.2, z: fz })
   }
-  // 불꽃 스프라이트 (가산 혼합 — 어둠 속에서 빛나 보인다)
-  const flameTex = glowTexture()
-  disposables.push(flameTex)
-  const flameMat = new THREE.SpriteMaterial({ map: flameTex, color: 0xffa24a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
-  const sprites = flames.map((f) => {
-    const sp = new THREE.Sprite(flameMat)
-    sp.position.set(f.x, f.y, f.z)
-    sp.scale.setScalar(f.s)
-    group.add(sp)
-    return sp
-  })
+  const fires = buildFlames(flames, swayT)
+  if (fires) {
+    group.add(fires)
+    disposables.push(fires.geometry, fires.material as THREE.Material)
+  }
   // 진짜 빛은 가까운 여섯에만 (빛 수가 셰이더 비용이다)
   const lights = Array.from({ length: Math.min(6, torchSpots.length) }, () => {
     const l = new THREE.PointLight(0xff9a4a, 0, 9, 1.6)
@@ -717,7 +762,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   // ☀ 아래쪽 빛(땅에서 튄 빛)을 밝게 — 벽 옆면 · 그늘이 탁하지 않게
   const hemi = new THREE.HemisphereLight(t.ambientColor, darken(t.floor, bright ? 0.7 : 0.5), t.dark ? t.dark.hemi : 0.9)
   group.add(hemi)
-  const sun = makeSun(t.sunColor, t.dark ? t.dark.sun : 2.2)
+  const sun = hd ? makeSun(hd.sun.color, hd.sun.k) : makeSun(t.sunColor, t.dark ? t.dark.sun : 2.2)
   group.add(sun, sun.target)
 
   // 큰 소품 묶음은 구역으로 나눠 화면 밖을 거른다 — 칸 번호로 붙잡는 모래주머니 · 던전 구조물은 그대로
@@ -729,6 +774,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   return {
     group,
     sun,
+    ready,
     breakSandbag(tx: number, ty: number) {
       cover.hide(ty * map.w + tx)
       const id = bagIndex.get(ty * map.w + tx)
@@ -746,11 +792,6 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
     },
     update(time: number, x: number, z: number) {
       swayT.value = time
-      for (let i = 0; i < sprites.length; i++) {
-        const f = flames[i]
-        const k = 1 + Math.sin(time * 11 + f.phase) * 0.08 + Math.sin(time * 23 + f.phase * 2) * 0.05
-        sprites[i].scale.set(f.s * k * 0.8, f.s * k * 1.15, 1)
-      }
       // 0.25초마다 가까운 횃불을 고른다. 이미 비추는 횃불의 빛은 그대로 두고, 새로 든 횃불에만 빈 빛을 옮겨 0.3초에 걸쳐 밝힌다 —
       // 전에는 가까운 순서대로 빛을 통째로 다시 놓아 걸을 때마다 빛 웅덩이가 툭툭 켜지고 꺼졌다(3인칭에서 잘 보였다 · 2026-10-25 검토)
       const pick = Math.floor(time * 4)
@@ -773,6 +814,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
           if (!l) break
           const s = torchSpots[i]
           l.position.set(s.x, s.y, s.z)
+          l.color.setHex(s.color ?? 0xff9a4a)
           l.userData.at = i
           l.userData.t0 = time
           l.userData.fire = s === fireLight
@@ -788,7 +830,6 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
     },
     dispose() {
       for (const d of disposables) d.dispose()
-      flameMat.dispose()
     },
   }
 }
@@ -1219,20 +1260,6 @@ function nearGrain(mat: THREE.MeshLambertMaterial): THREE.Texture {
   }
   mat.customProgramCacheKey = () => 'floor-neargrain2'
   return tex
-}
-
-function glowTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas')
-  c.width = c.height = 64
-  const g = c.getContext('2d')!
-  const grad = g.createRadialGradient(32, 36, 2, 32, 32, 30)
-  grad.addColorStop(0, 'rgba(255,240,200,1)')
-  grad.addColorStop(0.3, 'rgba(255,170,70,0.9)')
-  grad.addColorStop(0.7, 'rgba(200,70,20,0.3)')
-  grad.addColorStop(1, 'rgba(0,0,0,0)')
-  g.fillStyle = grad
-  g.fillRect(0, 0, 64, 64)
-  return new THREE.CanvasTexture(c)
 }
 
 function makeSun(color: number, intensity: number): THREE.DirectionalLight {

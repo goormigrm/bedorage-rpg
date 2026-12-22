@@ -73,7 +73,7 @@ function cellTag(it: Item): string {
 function cmpMark(it: Item, me: PlayerState): string {
   if (it.slot === SLOT_WEAPON && !canWield(me, it)) return ''
   const d = wearGain(it, me.equip)
-  return d > 1 ? '<i class="cmpm up" title="끼고 있는 것보다 좋다">▲</i>' : d < -1 ? '<i class="cmpm dn" title="끼고 있는 것보다 낮다">▼</i>' : '<i class="cmpm eq" title="끼고 있는 것과 비슷하다">-</i>'
+  return d > 1 ? '<i class="cmpm up" title="끼고 있는 것보다 좋다">▲</i>' : d < -1 ? '<i class="cmpm dn" title="끼고 있는 것보다 낮다">▼</i>' : '<i class="cmpm same" title="끼고 있는 것과 비슷하다">-</i>'
 }
 
 /**

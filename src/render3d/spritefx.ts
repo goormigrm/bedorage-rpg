@@ -3,6 +3,7 @@
 // 연기 · 먼지는 커지며 옅어지는 반투명 알갱이로. 카메라를 늘 보는 네모 하나를 인스턴스로 그린다(한 번에 그리기 · 셰이더에서 돌려 세운다).
 
 import * as THREE from 'three'
+import { FX, fxTexture } from './fxAtlas'
 
 interface Sprite {
   x: number
@@ -26,6 +27,8 @@ interface Sprite {
   drag: number
   rot: number
   spin: number
+  /** 그림 칸 (fxAtlas FX) · -1 = 그림 없이 둥근 빛 */
+  tile: number
 }
 
 /**
@@ -40,13 +43,14 @@ attribute vec3 aCenter;
 attribute vec4 aColor;
 attribute float aSize;
 attribute float aRot;
+attribute float aTile;
 varying vec2 vUv;
 varying vec4 vColor;
-varying float vSeed;
+varying float vTile;
 void main() {
   vUv = uv;
   vColor = aColor;
-  vSeed = aRot;
+  vTile = aTile;
   vec4 mv = modelViewMatrix * vec4(aCenter, 1.0);
   if (uNear > 0.0) vColor.a *= smoothstep(uNear * 0.3, uNear, -mv.z);
   float c = cos(aRot);
@@ -57,22 +61,20 @@ void main() {
 `
 
 const FRAG = /* glsl */ `
-uniform float uSoft;
+uniform sampler2D uTex;
 uniform float uCore;
-uniform float uCloud;
 varying vec2 vUv;
 varying vec4 vColor;
-varying float vSeed;
+varying float vTile;
 void main() {
-  float d = length(vUv - 0.5) * 2.0;
-  // 연기 · 먼지: 가장자리를 몽글몽글하게 (덕코프식 먼지 구름 — 2026-10-17). 씨앗 = 돌기 각이라 돌면서 꿈틀거린다
-  float n = sin(vUv.x * 11.0 + vSeed * 3.0) * sin(vUv.y * 9.0 - vSeed * 2.1) + 0.6 * sin((vUv.x + vUv.y) * 17.0 + vSeed * 4.3);
-  d += n * 0.11 * uCloud;
-  float a = pow(clamp(1.0 - d, 0.0, 1.0), uSoft);
-  if (a * vColor.a < 0.004) discard;
-  // 더하기 빛은 가운데가 하얗게 탄다 (불꽃 · 마법의 뜨거운 심)
-  vec3 col = mix(vColor.rgb, vec3(1.0), pow(a, 3.0) * uCore);
-  gl_FragColor = vec4(col, vColor.a * a);
+  // 그림 칸(연기 · 불꽃 · 총구 불꽃) 또는 둥근 빛
+  float t = max(vTile, 0.0);
+  vec4 p = texture2D(uTex, (vec2(mod(t, 4.0), 3.0 - floor(t / 4.0)) + clamp(vUv, 0.01, 0.99)) / 4.0);
+  if (vTile < -0.5) p = vec4(pow(clamp(1.0 - length(vUv - 0.5) * 2.0, 0.0, 1.0), 1.6));
+  if (p.a * vColor.a < 0.004) discard;
+  // 더하기 빛은 가운데가 하얗게 탄다(불꽃 · 마법의 뜨거운 심) · 연기는 그림의 밝고 어두운 결로 부피가 보인다
+  vec3 col = uCore > 0.0 ? mix(vColor.rgb, vec3(1.0), pow(p.r, 3.0) * uCore) : vColor.rgb * mix(0.45, 1.15, p.r);
+  gl_FragColor = vec4(col, vColor.a * p.a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -86,6 +88,7 @@ export class SpriteFx {
   private readonly aColor: THREE.InstancedBufferAttribute
   private readonly aSize: THREE.InstancedBufferAttribute
   private readonly aRot: THREE.InstancedBufferAttribute
+  private readonly aTile: THREE.InstancedBufferAttribute
   private readonly tmp = new THREE.Color()
 
   /** additive = 불꽃 · 마법(더하기 빛), 아니면 연기 · 먼지(반투명) */
@@ -107,16 +110,18 @@ export class SpriteFx {
     this.aColor = attr(4)
     this.aSize = attr(1)
     this.aRot = attr(1)
+    this.aTile = attr(1)
     g.setAttribute('aCenter', this.aCenter)
     g.setAttribute('aColor', this.aColor)
     g.setAttribute('aSize', this.aSize)
     g.setAttribute('aRot', this.aRot)
+    g.setAttribute('aTile', this.aTile)
     g.instanceCount = 0
     this.geo = g
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: { uSoft: { value: additive ? 1.6 : 1.2 }, uCore: { value: additive ? 0.55 : 0 }, uCloud: { value: additive ? 0 : 1 }, uNear: SPRITE_NEAR },
+      uniforms: { uTex: { value: fxTexture('atlas') }, uCore: { value: additive ? 0.55 : 0 }, uNear: SPRITE_NEAR },
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -134,7 +139,7 @@ export class SpriteFx {
   spawn(
     x: number, y: number, z: number, vx: number, vy: number, vz: number,
     life: number, color: number, size: number,
-    o: { grow?: number; alpha?: number; gravity?: number; drag?: number } = {},
+    o: { grow?: number; alpha?: number; gravity?: number; drag?: number; tile?: number; rot?: number } = {},
   ): void {
     // 넘치면 가장 오래된 것 자리에
     if (this.list.length >= this.max) this.list.shift()
@@ -145,7 +150,8 @@ export class SpriteFx {
       alpha: o.alpha ?? (this.additive ? 1 : 0.5),
       gravity: o.gravity ?? (this.additive ? 0.12 : -0.02),
       drag: o.drag ?? (this.additive ? 0.94 : 0.9),
-      rot: Math.random() * Math.PI * 2,
+      rot: o.rot ?? Math.random() * Math.PI * 2,
+      tile: o.tile ?? (this.additive ? -1 : FX.smoke[Math.floor(Math.random() * FX.smoke.length)]),
       spin: (Math.random() - 0.5) * (this.additive ? 2 : 1.2),
     })
   }
@@ -162,6 +168,7 @@ export class SpriteFx {
     const col = this.aColor.array as Float32Array
     const sz = this.aSize.array as Float32Array
     const rot = this.aRot.array as Float32Array
+    const tile = this.aTile.array as Float32Array
     for (let i = 0; i < this.list.length; i++) {
       const q = this.list[i]
       q.life -= dt
@@ -190,13 +197,14 @@ export class SpriteFx {
       col[live * 4 + 3] = q.alpha * fade
       sz[live] = q.size * (1 + (q.grow - 1) * t)
       rot[live] = q.rot
+      tile[live] = q.tile
       this.list[live++] = q
     }
     this.list.length = live
     this.geo.instanceCount = live
     if (live > 0) {
       // 산 알갱이 칸만 올린다 (끊김 줄이기 2026-10-17)
-      for (const a of [this.aCenter, this.aColor, this.aSize, this.aRot]) {
+      for (const a of [this.aCenter, this.aColor, this.aSize, this.aRot, this.aTile]) {
         a.clearUpdateRanges()
         a.addUpdateRange(0, live * a.itemSize)
         a.needsUpdate = true

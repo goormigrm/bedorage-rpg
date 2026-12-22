@@ -26,18 +26,20 @@ import {
   Vector3 as QV3,
   Vector4,
 } from 'three.quarks'
+import { FX } from './fxAtlas'
 import type { EmitterShape, FunctionValueGenerator, ValueGenerator } from 'three.quarks'
 
-/** 아틀라스 칸 (4 × 2 · 128px) */
+/** 아틀라스 칸 (4 × 2 · 256px) */
 const TILE = { glow: 0, star: 1, confetti: 2, sparkle: 3, heart: 4, smoke: 5, drop: 6, note: 7 } as const
 
 /** 흰 모양을 그린 아틀라스 한 장 (색은 입자 색이 입힌다) */
-function atlas(): THREE.CanvasTexture {
+function atlas(bright: boolean): THREE.CanvasTexture {
   const S = 128
   const c = document.createElement('canvas')
-  c.width = S * 4
-  c.height = S * 2
+  c.width = S * 8
+  c.height = S * 4
   const g = c.getContext('2d')!
+  g.scale(2, 2)
   const cell = (i: number, f: (cx: number, cy: number) => void) => {
     g.save()
     g.translate((i % 4) * S, Math.floor(i / 4) * S)
@@ -105,6 +107,20 @@ function atlas(): THREE.CanvasTexture {
   })
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
+  // 연기 · 핏방울(🌙)은 그려 둔 그림으로 바꿔 끼운다 (받는 동안은 위의 모양)
+  const im = new Image()
+  im.onload = () => {
+    const put = (to: number, from: number) => {
+      const x = (to % 4) * S
+      const y = Math.floor(to / 4) * S
+      g.clearRect(x, y, S, S)
+      g.drawImage(im, (from % 4) * 256, Math.floor(from / 4) * 256, 256, 256, x + 2, y + 2, S - 4, S - 4)
+    }
+    put(TILE.smoke, FX.smoke[0])
+    if (!bright) put(TILE.drop, FX.splash)
+    tex.needsUpdate = true
+  }
+  im.src = `${import.meta.env.BASE_URL}hd/fx/atlas.webp`
   return tex
 }
 
@@ -202,7 +218,7 @@ export class QuarksFx {
   quality = 1
 
   constructor(bright: boolean) {
-    this.tex = atlas()
+    this.tex = atlas(bright)
     const mat = (blending: THREE.Blending) => new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, blending, depthWrite: false })
     const add = mat(THREE.AdditiveBlending)
     const norm = mat(THREE.NormalBlending)

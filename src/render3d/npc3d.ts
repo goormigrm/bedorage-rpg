@@ -8,14 +8,18 @@
 
 import * as THREE from 'three'
 import type { NpcId } from '../core/world'
-import { toonMat } from './toon'
+import { charPart } from './hd/charBody'
+import { CHAR_SIZE } from './hd/charSizes'
+import { KIT_SIZE } from './hd/kitSizes'
+import { kitMesh, runeRing, vortex } from './hd/props'
+import { bodyMat } from './toon'
 
 const R = 0.4
 const CY = 0.62
 const EGG_Y = 1.25
 
 /** 마을 사람 재질: 툰 명암 + 먹선 (2026-10-08 G8 — 계란 캐릭터와 같다) */
-const lam = (color: number, extra: THREE.MeshToonMaterialParameters = {}) => toonMat({ color, ...extra })
+const lam = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) => bodyMat({ color, ...extra })
 
 function mesh(geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const o = new THREE.Mesh(geo, m)
@@ -68,7 +72,7 @@ function faceTexture(cloth: number, beard: boolean): THREE.CanvasTexture {
 
 /** 계란 몸 + 발 + 손 (공통) */
 function eggBody(f: THREE.Group, cloth: number, beard = false): { handL: THREE.Vector3; handR: THREE.Vector3 } {
-  const egg = mesh(new THREE.SphereGeometry(R, 32, 22), toonMat({ map: faceTexture(cloth, beard) }), 0, CY, 0)
+  const egg = mesh(new THREE.SphereGeometry(R, 32, 22), bodyMat({ map: faceTexture(cloth, beard) }), 0, CY, 0)
   egg.scale.set(1, EGG_Y, 1)
   f.add(egg)
   const shoe = lam(0x3a2e26)
@@ -152,11 +156,57 @@ function trialGate(f: THREE.Group, bright: boolean): void {
   f.userData.rune = rune
 }
 
+/** HD 마을 사람: 모형 하나가 몸 · 머리 · 옷이다 — 발 · 곁의 물건만 붙인다 */
+function hdNpc(f: THREE.Group, id: NpcId, key: string): void {
+  const [w] = CHAR_SIZE[key].s
+  const part = charPart(key, 0xf2dcc0)
+  const egg = mesh(part.geo, part.mat, 0, 0.09, 0)
+  egg.receiveShadow = true
+  f.add(egg)
+  const shoe = lam(0x2e241e)
+  for (const s of [-1, 1]) {
+    const foot = mesh(new THREE.SphereGeometry(0.11, 18, 12), shoe, s * w * 0.2, 0.065, 0.07)
+    foot.scale.set(1, 0.62, 1.4)
+    f.add(foot)
+  }
+  const put = (name: string, x: number, z: number, r = 0): void => {
+    const k = kitMesh(name)
+    k.position.set(x, 0, z)
+    k.rotation.y = r
+    f.add(k)
+  }
+  if (id === 'smith') put('d_forge', w * 0.5 + 0.55, 0.15, 0.4)
+  else if (id === 'forger') put('d_crucible', w * 0.5 + 0.55, 0.1)
+  else if (key === 'npc_elder') {
+    const x = w * 0.5 + 0.06
+    f.add(mesh(new THREE.CylinderGeometry(0.026, 0.034, 1.35, 10), lam(0x6a4a2a), x, 0.675, 0.16), mesh(new THREE.TorusGeometry(0.085, 0.024, 8, 18, 4.6), lam(0x7a5632), x, 1.42, 0.16))
+  } else if (key === 'npc_momo') {
+    const x = w * 0.5 + 0.03
+    const flag = mesh(new THREE.PlaneGeometry(0.36, 0.24), lam(0xffd36e, { side: THREE.DoubleSide }), x + 0.19, 1.18, 0.14)
+    f.add(mesh(new THREE.CylinderGeometry(0.016, 0.016, 1, 8), lam(0xffffff), x, 0.82, 0.14), flag)
+  }
+}
+
 /** 마을 사람 하나 (bright = 철면수심전용) */
 export function buildNpc(id: NpcId, bright: boolean): THREE.Group {
   const f = new THREE.Group()
+  const sk = bright ? 'b_' : 'd_'
   if (id === 'trial') {
-    trialGate(f, bright)
+    if (KIT_SIZE[`${sk}trial`]) {
+      const sw = vortex(bright ? 0xff5ab8 : 0x8a3cff, bright ? 0xfff0fa : 0xe8d0ff, bright)
+      sw.scale.set(0.62, 0.98, 1)
+      sw.position.y = 1.05
+      f.add(kitMesh(`${sk}trial`), sw, runeRing(bright ? 0xff5ab8 : 0x9a5aff, 0xffffff, bright, 1.5))
+    } else trialGate(f, bright)
+    return f
+  }
+  const key = id === 'elder' && bright ? 'npc_momo' : `npc_${id}`
+  if (CHAR_SIZE[key]) {
+    hdNpc(f, id, key)
+    return f
+  }
+  if (id === 'stash' && KIT_SIZE[`${sk}stash`]) {
+    f.add(kitMesh(`${sk}stash`))
     return f
   }
   if (id === 'stash') {

@@ -1,7 +1,6 @@
 // 게임 본편 진입점. 로비 ↔ 게임 세션 전환.
 
 import type { Session, SessionConfig } from './game/session'
-import { setFavicon } from './ui/favicon'
 import { restoreFromMirror } from './game/save'
 import { openLobby } from './net/room'
 import { Lobby } from './ui/lobby'
@@ -13,6 +12,8 @@ import { installKoBreak } from './ui/koBreak'
 import { setInLobby, watchUpdates } from './ui/update'
 import { applyUiZoom } from './ui/settings'
 
+// 개발 서버의 시험 도구(tools/*.mjs)가 받은 자원 목록에서 모듈 주소를 찾는다 — 기본 250개는 로비 그림만으로 넘친다
+if (import.meta.env.DEV) performance.setResourceTimingBufferSize(9999)
 // 오류 보고 단추 (2026-10-08 — 잡히지 않은 오류가 나면 화면 아래에 · ui/errorReport.ts)
 installErrorReport()
 // 한국어 줄바꿈: 가운뎃점 · 줄표가 줄 머리에 오지 않게 (ui/koBreak.ts)
@@ -94,7 +95,6 @@ function hideBoot(): void {
 // 무슨 일이 있어도 첫 화면이 게임을 막지 않게
 setTimeout(hideBoot, 8000)
 
-setFavicon()
 // 세이브 거울(IndexedDB): localStorage 가 비었으면 되살린 뒤 로비를 연다 (2026-09-25 — 캐릭터가 통째로 사라지지 않게)
 const bootMsg = document.getElementById('boot-msg')
 if (bootMsg) bootMsg.textContent = '글꼴 · 세이브 준비 중…'

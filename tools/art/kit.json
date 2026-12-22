@@ -1,0 +1,690 @@
+{
+ "d_rock_a": {
+  "p": "a large weathered granite boulder, chunky angular faceted shape, cracks, patches of dark green moss and pale lichen",
+  "w": 1.35,
+  "faces": 2500
+ },
+ "d_rock_b": {
+  "p": "a cluster of four jagged field rocks of different heights huddled together, wet dark granite, moss in the crevices",
+  "w": 1.45,
+  "faces": 3500
+ },
+ "d_rock_c": {
+  "p": "a tall leaning standing stone menhir with worn carved runes, mossy base with small rocks",
+  "h": 1.9,
+  "faces": 3000
+ },
+ "d_tree_a": {
+  "p": "a gnarled leafless dead oak tree, thick twisted trunk, many crooked bare branches, exposed roots, dark brown bark",
+  "h": 3.6,
+  "faces": 7000,
+  "res": 1536
+ },
+ "d_tree_b": {
+  "p": "a broken dead tree stump with a jagged splintered top, thick roots spreading, dark rotten wood with shelf fungus",
+  "h": 1.5,
+  "faces": 4000
+ },
+ "d_wall_a": {
+  "p": "a ruined medieval dry stone wall segment, long and low, crumbling uneven top, mossy stacked stones, straight front view slightly from the side",
+  "w": 1.7,
+  "faces": 4500
+ },
+ "d_tomb_a": {
+  "p": "an old weathered gothic gravestone, cracked arched slab with a worn skull relief, moss at the base",
+  "h": 0.95,
+  "faces": 2200
+ },
+ "d_tomb_b": {
+  "p": "a leaning celtic stone cross grave marker on a stepped base, eroded, lichen",
+  "h": 1.15,
+  "faces": 2600
+ },
+ "d_bones": {
+  "p": "a small pile of human skulls and scattered long bones, old yellowed bone, dirt",
+  "w": 0.75,
+  "faces": 3500
+ },
+ "d_cart": {
+  "p": "a wrecked medieval wooden cart, one broken wheel, splintered planks, torn canvas",
+  "w": 1.3,
+  "faces": 6000
+ },
+ "d_barrel": {
+  "p": "two old wooden barrels and a small iron bound crate stacked together, weathered planks, rusty hoops",
+  "w": 1.05,
+  "faces": 5000
+ },
+ "d_fence": {
+  "p": "a broken crooked wooden fence section, three rough posts with two split rails, old grey wood",
+  "w": 1.5,
+  "faces": 3000
+ },
+ "d_brazier": {
+  "p": "a wrought iron brazier standing on three legs, filled with glowing orange burning coals",
+  "h": 1.15,
+  "faces": 4000
+ },
+ "d_chest": {
+  "p": "a closed heavy treasure chest, dark oak planks with ornate tarnished gold and black iron bands, skull shaped lock",
+  "w": 0.95,
+  "faces": 6000
+ },
+ "d_stalag_a": {
+  "p": "a cluster of tall wet limestone stalagmites rising from a rough rock base, dark grey brown cave rock",
+  "h": 1.9,
+  "faces": 2500
+ },
+ "d_crystal": {
+  "p": "a cluster of large jagged glowing blue crystals growing out of a dark rock base",
+  "h": 1.2,
+  "faces": 1800
+ },
+ "d_shroom": {
+  "p": "a cluster of tall bioluminescent teal glowing mushrooms on a mossy rock",
+  "h": 0.8,
+  "faces": 1800
+ },
+ "d_minecart": {
+  "p": "an old rusty iron mine cart filled with rocks and ore, wooden wheels",
+  "w": 1.05,
+  "faces": 3500
+ },
+ "d_support": {
+  "p": "a mine tunnel support made of thick old wooden beams, two posts and one crossbeam with iron brackets",
+  "h": 2.2,
+  "faces": 1800
+ },
+ "d_pillar_a": {
+  "p": "a massive gothic cathedral stone column with a carved base and capital, clustered shafts, cracked and weathered",
+  "h": 3.0,
+  "faces": 3000
+ },
+ "d_pillar_b": {
+  "p": "a broken ruined stone column stump with carved base, chunks missing from the top, moss",
+  "h": 1.5,
+  "faces": 2200
+ },
+ "d_statue": {
+  "p": "a weathered gothic stone statue of a hooded praying angel with folded wings on a square pedestal",
+  "h": 2.5,
+  "faces": 4500
+ },
+ "d_pew": {
+  "p": "an old dark carved wooden church pew bench, worn and dusty",
+  "w": 1.1,
+  "faces": 1800
+ },
+ "d_candles": {
+  "p": "a wrought iron floor candelabra with many lit melting wax candles, dripping wax",
+  "h": 1.5,
+  "faces": 3000
+ },
+ "d_altar": {
+  "p": "a carved gothic stone altar table draped with a torn dark red cloth, candles and an open old book on top",
+  "w": 1.1,
+  "faces": 3500
+ },
+ "d_sarco": {
+  "p": "a carved stone sarcophagus with a knight effigy on the lid, cracked and dusty",
+  "w": 1.15,
+  "faces": 3500
+ },
+ "d_urn": {
+  "p": "three old clay burial urns of different sizes, cracked, dusty, with faded carvings",
+  "w": 0.8,
+  "faces": 2200
+ },
+ "d_rack": {
+  "p": "a grim wooden rack with rusty chains, iron hooks and butcher tools hanging from it",
+  "h": 1.8,
+  "faces": 3500
+ },
+ "d_cage": {
+  "p": "a rusty iron hanging cage standing on the floor, thick bars, chain on top",
+  "h": 1.6,
+  "faces": 3500
+ },
+ "d_block": {
+  "p": "a heavy old butcher chopping block table made of stained dark wood with a big rusty cleaver stuck in it",
+  "w": 0.95,
+  "faces": 2500
+ },
+ "d_sacks": {
+  "p": "a pile of old dirty burlap grain sacks tied with rope next to a small wooden crate",
+  "w": 1.0,
+  "faces": 2500
+ },
+ "d_tree_c": {
+  "p": "a huge ancient gnarled forest tree trunk with thick twisted roots, dark mossy bark, a few heavy bare branches",
+  "h": 3.6,
+  "faces": 4500
+ },
+ "d_pine": {
+  "p": "a tall dark spruce tree with dense layered needle branches down to the ground, night forest",
+  "h": 3.8,
+  "faces": 6000
+ },
+ "d_log": {
+  "p": "a fallen mossy rotten hollow tree log with small mushrooms and ferns",
+  "w": 1.2,
+  "faces": 2500
+ },
+ "d_root": {
+  "p": "a tangle of thick twisted black tree roots bursting out of dark soil forming an arch",
+  "w": 1.4,
+  "faces": 3500
+ },
+ "d_mangrove": {
+  "p": "a twisted swamp mangrove tree with tall exposed stilt roots and hanging moss vines, dark",
+  "h": 3.2,
+  "faces": 5000
+ },
+ "d_reeds": {
+  "p": "a dense clump of tall swamp reeds and cattails, dry brown and dark green",
+  "h": 1.3,
+  "faces": 3000
+ },
+ "d_egg": {
+  "p": "a cluster of large leathery alien insect eggs with glowing amber membranes in sticky dark resin",
+  "w": 1.1,
+  "faces": 2800
+ },
+ "d_hive": {
+  "p": "a tall organic insect hive wall chunk made of dark amber resin with hexagonal honeycomb holes, glossy",
+  "h": 2.0,
+  "faces": 3500
+ },
+ "d_web": {
+  "p": "a cocooned skeleton wrapped in thick white spider silk leaning on a rock",
+  "h": 1.2,
+  "faces": 2800
+ },
+ "d_pipe": {
+  "p": "a big rusty cast iron sewer pipe valve assembly with a round wheel handle and bolts, dripping slime",
+  "h": 1.4,
+  "faces": 3500
+ },
+ "d_grate": {
+  "p": "a large broken concrete and brick rubble pile with a bent rusty iron grate",
+  "w": 1.1,
+  "faces": 2500
+ },
+ "d_fountain": {
+  "p": "an old round stone water basin with carved lion head spout, wet, algae",
+  "w": 1.2,
+  "faces": 3000
+ },
+ "d_arch": {
+  "p": "a ruined ancient sandstone archway, two columns with a broken arch on top, carved runes",
+  "h": 3.0,
+  "faces": 3500
+ },
+ "d_obelisk": {
+  "p": "a tall black stone obelisk covered with glowing red engraved runes, cracked base",
+  "h": 2.6,
+  "faces": 1800
+ },
+ "d_shelf": {
+  "p": "a tall old gothic wooden bookshelf packed with ancient leather books, scrolls and skulls, dusty",
+  "h": 2.2,
+  "faces": 3500
+ },
+ "d_desk": {
+  "p": "an old wooden scholar writing desk covered with stacked ancient books, parchment scrolls, candle and ink",
+  "w": 1.1,
+  "faces": 3500
+ },
+ "d_bed": {
+  "p": "an old rusty iron hospital bed with a torn stained mattress",
+  "w": 1.3,
+  "faces": 3000
+ },
+ "d_cabinet": {
+  "p": "a tall old medical glass cabinet with broken doors, dusty bottles and jars on shelves",
+  "h": 1.9,
+  "faces": 3000
+ },
+ "d_lava": {
+  "p": "a jagged black volcanic basalt rock with glowing orange lava cracks",
+  "h": 1.7,
+  "faces": 2500
+ },
+ "d_spike": {
+  "p": "a cluster of huge curved black demonic bone spikes rising from scorched rock",
+  "h": 2.4,
+  "faces": 2800
+ },
+ "d_demonp": {
+  "p": "a tall demonic stone pillar carved with screaming skull faces and horns, chains wrapped around, faint red glow in the eye sockets",
+  "h": 3.0,
+  "faces": 4500
+ },
+ "d_burnt": {
+  "p": "a charred burnt dead tree trunk with glowing ember cracks in the bark, bare broken branches",
+  "h": 3.0,
+  "faces": 3500
+ },
+ "d_throne": {
+  "p": "a huge menacing demon king throne made of black iron, horns and skulls, dark red velvet seat",
+  "h": 3.2,
+  "faces": 6000
+ },
+ "d_tent": {
+  "p": "a worn medieval canvas camp tent with wooden poles, patched dirty fabric, open front flap",
+  "w": 2.6,
+  "faces": 3500
+ },
+ "d_palis": {
+  "p": "a section of a wooden palisade wall made of thick sharpened logs tied with rope",
+  "w": 1.15,
+  "faces": 2500
+ },
+ "d_well": {
+  "p": "an old round stone water well with a small wooden roof, rope and bucket",
+  "h": 2.0,
+  "faces": 3500
+ },
+ "d_stall": {
+  "p": "a medieval market stall with wooden counter, striped cloth awning, crates of goods and hanging lantern",
+  "w": 2.0,
+  "faces": 5000
+ },
+ "d_lamp": {
+  "p": "a wrought iron medieval street lantern post with a glowing warm glass lamp",
+  "h": 2.3,
+  "faces": 2500
+ },
+ "d_portal": {
+  "p": "an ancient circular standing stone portal ring covered with glowing blue runes on a stone step base",
+  "h": 2.6,
+  "faces": 4500
+ },
+ "d_shrine": {
+  "p": "a small ancient stone shrine with a floating glowing purple crystal above an ornate carved bowl",
+  "h": 1.5,
+  "faces": 3500
+ },
+ "b_hedge": {
+  "p": "a neat rounded green topiary hedge block with small pink flowers, soft leaves",
+  "w": 1.15,
+  "faces": 2500
+ },
+ "b_tree_a": {
+  "p": "a cute round fluffy cherry blossom tree with thick smooth trunk and big soft pink puffy crown",
+  "h": 2.8,
+  "faces": 3500
+ },
+ "b_tree_b": {
+  "p": "a cute round fluffy green tree with thick smooth trunk and big soft leafy crown shaped like clouds",
+  "h": 2.9,
+  "faces": 3500
+ },
+ "b_block_a": {
+  "p": "a chunky stack of three big colorful toy building blocks, red, blue and yellow, with rounded edges and letters shapes embossed",
+  "h": 1.7,
+  "faces": 1800
+ },
+ "b_block_b": {
+  "p": "a big soft foam play block tower, mint cube at the bottom and pink cylinder on top, rounded edges",
+  "h": 1.6,
+  "faces": 1500
+ },
+ "b_ball": {
+  "p": "a big glossy striped beach ball, red, white, yellow and blue",
+  "w": 0.95,
+  "faces": 1200
+ },
+ "b_cone": {
+  "p": "three orange and white toy traffic cones with a striped barrier bar",
+  "w": 1.05,
+  "faces": 1800
+ },
+ "b_slide": {
+  "p": "a small cute colorful playground slide with ladder, yellow slide and blue frame",
+  "h": 1.8,
+  "faces": 3500
+ },
+ "b_horse": {
+  "p": "a cute spring rocking horse playground ride, pastel blue and yellow, on a thick metal spring",
+  "h": 1.1,
+  "faces": 3000
+ },
+ "b_fence": {
+  "p": "a section of cute rounded white picket fence with small flowers at its base",
+  "w": 1.1,
+  "faces": 2200
+ },
+ "b_flower": {
+  "p": "a dense clump of big cute stylized tulips and daisies, pink, yellow and white, with green leaves",
+  "h": 0.5,
+  "faces": 2200
+ },
+ "b_sand_a": {
+  "p": "a chunky toy sand castle tower with a small flag, bucket shaped, warm sand color",
+  "h": 1.6,
+  "faces": 2500
+ },
+ "b_bucket": {
+  "p": "a colorful toy sand bucket with a shovel and star shaped sand mold",
+  "w": 0.9,
+  "faces": 2200
+ },
+ "b_gym": {
+  "p": "a tall wooden vaulting box gym equipment with white padded top and numbers strips",
+  "h": 1.3,
+  "faces": 1500
+ },
+ "b_mat": {
+  "p": "a stack of thick blue and green gymnastics mats, one rolled mat on top",
+  "w": 1.1,
+  "faces": 1500
+ },
+ "b_hoop": {
+  "p": "a toy basketball hoop stand with orange backboard and white net",
+  "h": 2.5,
+  "faces": 2800
+ },
+ "b_rackb": {
+  "p": "a metal ball storage cart full of colorful sports balls",
+  "w": 1.1,
+  "faces": 3500
+ },
+ "b_gift": {
+  "p": "a big wrapped gift box with rounded corners and a large ribbon bow, pink and white",
+  "w": 0.9,
+  "faces": 1800
+ },
+ "b_candy_a": {
+  "p": "a tree made of a giant swirl lollipop on a white striped stick with small candies at the base",
+  "h": 2.6,
+  "faces": 2500
+ },
+ "b_candy_b": {
+  "p": "a fluffy pink and blue cotton candy tree on a wafer cone trunk",
+  "h": 2.7,
+  "faces": 3000
+ },
+ "b_donut": {
+  "p": "a big glazed pink donut with sprinkles leaning on a chocolate cookie stack",
+  "w": 1.0,
+  "faces": 2500
+ },
+ "b_jelly": {
+  "p": "a big translucent glossy green gummy bear shaped jelly block on a round jelly puddle",
+  "h": 1.4,
+  "faces": 2200
+ },
+ "b_dino": {
+  "p": "a cute big smooth toy dinosaur statue, green brachiosaurus with orange spots",
+  "h": 2.2,
+  "faces": 3500
+ },
+ "b_shroomb": {
+  "p": "a cluster of giant cute mushrooms with red and white dotted caps and cream stems made of cookie",
+  "h": 1.7,
+  "faces": 2500
+ },
+ "b_honey": {
+  "p": "a cute golden honeycomb wall chunk with glossy honey dripping and rounded hexagon cells",
+  "h": 1.8,
+  "faces": 2800
+ },
+ "b_honeyp": {
+  "p": "a big round honey pot jar with dripping honey and a wooden dipper",
+  "w": 0.95,
+  "faces": 2200
+ },
+ "b_pipe": {
+  "p": "a chunky colorful water slide tube segment curve, glossy turquoise and yellow plastic",
+  "h": 1.8,
+  "faces": 2200
+ },
+ "b_float": {
+  "p": "a cute inflatable duck swim ring, yellow duck, glossy vinyl",
+  "w": 1.0,
+  "faces": 2200
+ },
+ "b_marble": {
+  "p": "a pile of giant glossy glass marbles with colorful swirls inside",
+  "w": 1.0,
+  "faces": 2000
+ },
+ "b_pencil": {
+  "p": "a wall chunk made of giant colorful upright pencils tied together with a ribbon",
+  "h": 1.9,
+  "faces": 2200
+ },
+ "b_books": {
+  "p": "a stack of giant colorful picture books with a red apple on top",
+  "h": 1.3,
+  "faces": 1800
+ },
+ "b_firework": {
+  "p": "a cluster of giant toy firework rockets with star tips, striped pastel paper, in a wooden stand",
+  "h": 2.1,
+  "faces": 2800
+ },
+ "b_star": {
+  "p": "a big glossy golden star trophy sculpture on a rounded pastel pedestal",
+  "h": 2.0,
+  "faces": 1800
+ },
+ "b_balloon": {
+  "p": "a bunch of big glossy balloons tied to a small weight, pastel colors",
+  "h": 2.4,
+  "faces": 2500
+ },
+ "b_arcade": {
+  "p": "a cute rounded pastel arcade game machine with glowing screen and buttons",
+  "h": 1.8,
+  "faces": 3000
+ },
+ "b_mirror": {
+  "p": "a cute funhouse mirror standing in a rounded pastel purple frame with light bulbs",
+  "h": 2.0,
+  "faces": 2500
+ },
+ "b_ferris": {
+  "p": "a cute small toy ferris wheel with pastel cabins",
+  "h": 2.9,
+  "faces": 6000
+ },
+ "b_tentb": {
+  "p": "a cute round circus tent with pink and white stripes, a flag on top, open curtain entrance",
+  "w": 2.6,
+  "faces": 3500
+ },
+ "b_lampb": {
+  "p": "a cute rounded street lamp with a star shaped glowing warm lamp and pastel mint post",
+  "h": 2.2,
+  "faces": 1800
+ },
+ "b_stallb": {
+  "p": "a cute ice cream and snack cart stand with striped awning, pastel pink, big wheels",
+  "w": 2.0,
+  "faces": 5000
+ },
+ "b_portalb": {
+  "p": "a cute circular rainbow gate arch portal with glowing swirl clouds at the base and star decorations",
+  "h": 2.6,
+  "faces": 3500
+ },
+ "b_throneb": {
+  "p": "a giant cute golden throne chair with plush pink heart cushion and crown on top, toy style",
+  "h": 3.0,
+  "faces": 4500
+ },
+ "b_chestb": {
+  "p": "a cute chunky toy treasure chest, golden trim, pastel purple, slightly open with sparkling light inside",
+  "w": 0.95,
+  "faces": 2500
+ },
+ "d_house_a": {
+  "p": "a small old medieval half-timbered cottage with a mossy shingle roof, stone foundation, wooden door and small windows with warm orange light, weathered",
+  "w": 3.2,
+  "faces": 5000
+ },
+ "d_house_b": {
+  "p": "a small ruined medieval stone hut with a sagging thatched roof, wooden door, warm orange light in the window, barrels beside",
+  "w": 3.2,
+  "faces": 5000
+ },
+ "b_house_a": {
+  "p": "a cute round mushroom house with a red dotted cap roof, round wooden door and glowing round windows",
+  "w": 3.0,
+  "faces": 4500
+ },
+ "b_house_b": {
+  "p": "a cute gingerbread cookie house with white icing trim, candy decorations and a chimney",
+  "w": 3.0,
+  "faces": 4500
+ },
+ "d_wp": {
+  "p": "a low flat round ancient stone dais platform with two shallow steps, flat top carved with concentric runic circle grooves glowing bright blue",
+  "w": 2.6,
+  "faces": 2500
+ },
+ "b_wp": {
+  "p": "a low flat round pastel toy platform with two shallow rounded steps, flat top with a big glowing sky blue star inlay and ring",
+  "w": 2.6,
+  "faces": 2500
+ },
+ "d_cursed": {
+  "p": "a closed sinister black iron treasure chest wrapped in thick heavy chains with a horned skull padlock, glowing purple runes",
+  "w": 1.3,
+  "faces": 3500
+ },
+ "b_cursed": {
+  "p": "a closed chunky dark purple toy treasure chest with a cute grumpy ghost face on the front, wrapped with chunky toy chains",
+  "w": 1.3,
+  "faces": 3000
+ },
+ "d_goldc": {
+  "p": "a closed ornate royal golden treasure chest with engraved filigree and red gems, lid shut",
+  "w": 1.15,
+  "faces": 3500
+ },
+ "b_goldc": {
+  "p": "a closed chunky golden toy treasure chest with a big star shaped lock, lid shut",
+  "w": 1.15,
+  "faces": 2500
+ },
+ "b_chest": {
+  "p": "a closed chunky wooden toy treasure chest with mint and pink pastel trim and heart lock, lid shut",
+  "w": 1.1,
+  "faces": 2500
+ },
+ "d_hoard": {
+  "p": "a small heap of gold coins with a goblet, a crown and a few gems",
+  "w": 0.8,
+  "faces": 2500
+ },
+ "b_hoard": {
+  "p": "a small heap of big shiny gold chocolate coins with colorful candy gems",
+  "w": 0.8,
+  "faces": 2000
+ },
+ "d_urn1": {
+  "p": "a single tall old clay funerary urn with painted band and a chipped rim",
+  "w": 0.42,
+  "faces": 1000
+ },
+ "b_urn1": {
+  "p": "a single round glass cookie jar full of colorful candies with a pink lid",
+  "w": 0.45,
+  "faces": 1000
+ },
+ "b_shrine": {
+  "p": "a cute pastel stone pedestal shrine with a big glowing crystal star on top and small flowers",
+  "h": 1.55,
+  "faces": 3000
+ },
+ "d_fire": {
+  "p": "a campfire, ring of rough stones with a stack of charred logs and glowing red embers, no flames",
+  "w": 1.7,
+  "faces": 3500
+ },
+ "b_fire": {
+  "p": "a cute campfire, ring of round pastel stones with neatly stacked chunky logs, no flames",
+  "w": 1.7,
+  "faces": 2500
+ },
+ "d_stash": {
+  "p": "a large heavy closed iron bound oak storage strongbox chest with big lock, sturdy",
+  "w": 1.2,
+  "faces": 3000
+ },
+ "b_stash": {
+  "p": "a large closed chunky mint and yellow toy storage box chest with a big round lock",
+  "w": 1.2,
+  "faces": 2500
+ },
+ "d_trial": {
+  "p": "a tall ancient stone gate arch with two carved pillars and a skull keystone, violet glowing runes, empty open doorway",
+  "h": 2.7,
+  "faces": 4500
+ },
+ "b_trial": {
+  "p": "a tall cute candy gate arch made of pink and white striped candy cane pillars with a big star on top, empty open doorway",
+  "h": 2.7,
+  "faces": 3500
+ },
+ "d_forge": {
+  "p": "a blacksmith anvil on a tree stump with a hammer resting on top",
+  "w": 0.8,
+  "faces": 2500
+ },
+ "d_crucible": {
+  "p": "a small stone foundry crucible furnace full of glowing orange molten metal",
+  "w": 0.75,
+  "faces": 2500
+ },
+ "d_ped_a": {
+  "p": "a low wide round carved gothic stone plinth pedestal, completely flat empty top, weathered dark granite with moss at the base, very short",
+  "w": 1.15,
+  "faces": 2000
+ },
+ "d_ped_b": {
+  "p": "a tall round carved gothic stone column pedestal, completely flat empty top, weathered dark granite, carved arches around the shaft, moss at the base",
+  "h": 1.3,
+  "faces": 3000
+ },
+ "b_ped_a": {
+  "p": "a low wide round pastel stage podium, completely flat empty top, mint and white with a row of small round light bulbs around the edge, very short",
+  "w": 1.15,
+  "faces": 2000
+ },
+ "b_ped_b": {
+  "p": "a tall round pastel stage podium column, completely flat empty top, pink and white stripes with a gold star on the front and small round light bulbs around the rim",
+  "h": 1.3,
+  "faces": 3000
+ },
+  "w_rifle": {"p": "a battle rifle with dark blued steel receiver, warm polished walnut wood stock and handguard, curved magazine, iron sights", "w": 1, "faces": 5000, "yaw": -90},
+  "w_crossbow": {"p": "Top-down view from directly above of a heavy medieval crossbow lying flat, pointing to the right: a long carved dark walnut stock along the horizontal axis, wide black steel bow limbs spread vertically up and down near the right end, taut bowstring pulled back to the middle, a loaded bolt with red feathers, brass fittings. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
+  "w_smg": {"p": "Side view of a very compact short submachine gun pointing to the right, small boxy receiver, very short barrel with a fat perforated shroud, long thin straight vertical magazine, folded wire stock, matte black and gunmetal. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
+  "w_flamer": {"p": "Side view of a flamethrower weapon pointing to the right, wide flared scorched steel nozzle, a big glossy red fuel tank under the body, brass valves, a pressure gauge on top, black hoses, pistol grip. No fire, no flame, no smoke. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 6000, "yaw": -90, "raw": 1},
+  "w_shotgun": {"p": "a pump action shotgun with thick dark steel barrel, polished walnut wood stock and ribbed pump, a row of red shells on the side saddle", "w": 1, "faces": 5000, "yaw": -90},
+  "w_doublebarrel": {"p": "Side view from slightly above of an antique double barrel shotgun pointing to the right, two long thick steel barrels side by side both clearly visible, ornate engraved brass receiver, two hammers, rich carved walnut stock. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
+  "w_sniper": {"p": "a long precision sniper rifle with a large scope with blue glass lens, long fluted barrel with muzzle brake, dark olive stock with cheek rest, bolt handle, folded bipod", "w": 1, "faces": 5000, "yaw": -90},
+  "w_railgun": {"p": "a futuristic railgun with two long parallel rails, glowing cyan energy core and coil rings, dark gunmetal armored housing, glowing cyan side panels", "w": 1, "faces": 5000, "yaw": -90},
+  "w_mg": {"p": "Side view of a huge belt-fed heavy machine gun pointing to the right, long thick perforated barrel jacket, big rectangular ammunition box hanging under the middle with a brass cartridge belt feeding in, top carry handle, folded bipod under the front, solid stock, dark steel. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
+  "w_launcher": {"p": "Side view of a six-shot revolver grenade launcher pointing to the right, with a huge fat round revolving cylinder drum in the middle that is much thicker than the gun, a short very wide barrel, front grip, pistol grip, short stock, olive drab and dark steel with brass details. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
+  "w_pan": {"p": "a heavy cast iron frying pan with a riveted dark wood handle, brass hanging ring, seen from directly above, handle on the left, round pan on the right", "w": 1, "faces": 3500, "yaw": -90},
+  "w_wok": {"p": "a big hammered steel wok with a long wooden handle, slightly scorched rim, seen from directly above, handle on the left, round wok on the right", "w": 1, "faces": 3500, "yaw": -90},
+  "w_violin": {"p": "a violin sculpted out of frozen marbled raw beef meat, bone neck and pegs, white fat streaks, frost crystals, strings, seen from the front lying horizontally, neck on the left, body on the right", "w": 1, "faces": 5000, "yaw": -90},
+  "w_violin_c": {"p": "a violin sculpted out of golden crispy fried chicken with crunchy batter, a chicken drumstick bone as the neck, strings, seen from the front lying horizontally, bone neck on the left, body on the right", "w": 1, "faces": 5000, "yaw": -90},
+  "w_violin_d": {"p": "a violin sculpted out of glossy dark roasted peking duck with orange glaze stripes, a bone neck and pegs, strings, seen from the front lying horizontally, neck on the left, body on the right", "w": 1, "faces": 5000, "yaw": -90},
+  "w_rapier": {"p": "an elegant long thin steel sword with an ornate golden swept hilt guard, dark blue leather grip, blade pointing to the right", "w": 1, "faces": 5000, "yaw": -90},
+  "w_katana": {"p": "a long curved japanese katana with a gleaming tempered blade, round engraved golden guard, dark red wrapped handle, blade pointing to the right", "w": 1, "faces": 5000, "yaw": -90},
+  "w_bow": {"p": "a dark twisted bone and black wood war bow with iron tips and taut bowstring, bow standing vertically upright", "h": 1, "faces": 3500},
+  "w_shield": {"p": "Exact straight front view of a battered iron heater shield, flat top and pointed bottom, perfectly symmetrical, riveted rusty rim, dark crimson painted skull emblem in the middle, scratches and dents. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "h": 1, "faces": 3500, "raw": 1},
+  "w_watergun": {"p": "a chunky toy water blaster gun with a transparent sky blue water tank on top, glossy white and pink plastic body, yellow nozzle, cute smiley sticker", "w": 1, "faces": 5000, "yaw": -90},
+  "w_waterspray": {"p": "a chunky toy water sprayer gun with a wide flower-shaped yellow shower nozzle, glossy pink and white plastic body, transparent water tank", "w": 1, "faces": 5000, "yaw": -90},
+  "w_watersmg": {"p": "a chunky compact toy water blaster gun with a round transparent yellow water drum, glossy orange and white plastic body, blue nozzle", "w": 1, "faces": 5000, "yaw": -90},
+  "w_watersniper": {"p": "a very long toy water blaster gun with a big toy scope, glossy purple and white plastic body, transparent lilac water tank, yellow nozzle", "w": 1, "faces": 5000, "yaw": -90},
+  "d_it_helm": {"p": "an ornate steel knight helmet with golden trim and a small red plume, floating item", "w": 0.32, "faces": 2500, "tex": 512},
+  "d_it_armor": {"p": "an ornate steel breastplate cuirass with golden engraved trim and leather straps, floating item, no stand", "w": 0.32, "faces": 2500, "tex": 512},
+  "d_it_ring": {"p": "a thick golden ring with a big faceted white crystal gem, engraved band", "w": 0.32, "faces": 2500, "tex": 512},
+  "d_it_neck": {"p": "A golden amulet pendant with a big faceted white crystal gem, hanging on a small closed oval loop of thick golden chain, the entire chain loop is visible, compact. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 0.32, "faces": 2500, "tex": 512, "raw": 1}
+}

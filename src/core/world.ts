@@ -786,6 +786,8 @@ export interface AreaLayout {
 }
 
 const layouts = new WeakMap<GameMap, AreaLayout>()
+/** 이미 정해 둔 자리만 (그림 전용 — 없으면 undefined, 새로 정하지 않는다) */
+export const knownLayout = (map: GameMap): AreaLayout | undefined => layouts.get(map)
 
 const center = (t: number, w: number): Spot => ({ x: (t % w) * TILE + TILE / 2, y: Math.floor(t / w) * TILE + TILE / 2 })
 

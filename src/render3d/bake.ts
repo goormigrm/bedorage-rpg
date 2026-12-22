@@ -104,24 +104,3 @@ export function hoop(rr: number, tube: number, y: number, phi0 = 0, phiLen = Mat
   g.translate(0, y, 0)
   return g
 }
-
-/**
- * 옆모습을 그려 두께만큼 밀어낸 판 (총의 개머리판 · 몸통 · 탄창 · 손잡이 — 상자로는 못 내는 기울기와 곡선).
- * pts = [z0, y0, z1, y1, …] (앞 = +z · 위 = +y) · w = 두께(x) · bevel = 모서리 깎기
- */
-export function slab(pts: number[], w: number, bevel = 0.004, x = 0): THREE.BufferGeometry {
-  const sh = new THREE.Shape()
-  for (let i = 0; i < pts.length; i += 2) {
-    if (i === 0) sh.moveTo(pts[i], pts[i + 1])
-    else sh.lineTo(pts[i], pts[i + 1])
-  }
-  sh.closePath()
-  const b = Math.min(bevel, w * 0.3)
-  const depth = Math.max(0.0005, w - b * 2)
-  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1, steps: 1, curveSegments: 4 })
-  g.translate(0, 0, -depth / 2)
-  // 그린 면(xy)의 x 를 앞(+z)으로 · 민 방향(z)을 옆(x)으로
-  g.rotateY(-Math.PI / 2)
-  if (x) g.translate(x, 0, 0)
-  return g
-}

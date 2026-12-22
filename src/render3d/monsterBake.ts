@@ -4,10 +4,7 @@
 import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { FILE_ANCHORS, type AnchorName, type BakedModel, type ModelSpec, type SegName } from './monsterModels'
-import { addBodyShade, toonMat } from './toon'
-
-/** ☀ 막 보스 넷의 모델 (보스 방에서 4배로 커진다 — 몸 무늬를 넣는다) */
-const CUTE_BOSS = new Set(['cute_mushking', 'cute_queenbee', 'cute_yeti', 'cute_dragon'])
+import { bodyMat, monsterSkin } from './toon'
 
 const SEG_ORDER: SegName[] = ['idle', 'walk', 'attack', 'hit', 'death']
 
@@ -22,7 +19,7 @@ function loadFile(file: string): Promise<GLTF> {
       const l = new GLTFLoader()
       return { load: (url: string) => l.loadAsync(url) }
     })
-    const url = `${import.meta.env.BASE_URL}assets3d/monsters/${file}.glb`
+    const url = `${import.meta.env.BASE_URL}hd/mon/${file}.glb`
     p = loaderP.then((l) => l.load(url))
     files.set(file, p)
   }
@@ -51,7 +48,7 @@ async function bake(gltf: GLTF, spec: ModelSpec): Promise<BakedModel> {
   const meshes: THREE.Mesh[] = []
   root.traverse((o) => {
     const mesh = o as THREE.Mesh
-    if (mesh.isMesh && !spec.hide?.includes((mesh.material as THREE.Material).name)) meshes.push(mesh)
+    if (mesh.isMesh) meshes.push(mesh)
   })
   const segs = SEG_ORDER.filter((s) => spec.clips[s])
   const seg: BakedModel['seg'] = {}
@@ -65,7 +62,7 @@ async function bake(gltf: GLTF, spec: ModelSpec): Promise<BakedModel> {
   const nrm: Float32Array[][] = meshes.map(() => [])
   // 뼈 자리: 프레임마다 그 뼈의 월드 행렬
   const anchorBones: [AnchorName, THREE.Object3D][] = []
-  for (const [a, name] of Object.entries(FILE_ANCHORS[spec.file] ?? {}) as [AnchorName, string][]) {
+  for (const [a, name] of Object.entries(FILE_ANCHORS[spec.rig ?? spec.file] ?? {}) as [AnchorName, string][]) {
     const b = root.getObjectByName(name)
     if (b) anchorBones.push([a, b])
   }
@@ -91,7 +88,7 @@ async function bake(gltf: GLTF, spec: ModelSpec): Promise<BakedModel> {
       mixer.update(0)
       root.updateMatrixWorld(true)
       meshes.forEach((m, i) => {
-        const [p, n] = skinFrame(m, spec.fat ?? 0)
+        const [p, n] = skinFrame(m)
         pos[i].push(p)
         nrm[i].push(n)
       })
@@ -165,23 +162,7 @@ async function bake(gltf: GLTF, spec: ModelSpec): Promise<BakedModel> {
     else groups.set(key, [i])
   })
   const parts: BakedModel['parts'] = []
-  // 빛나는 눈의 가운데 (프레임마다 — 눈 재질 정점의 평균)
-  let eye: Float32Array | undefined
-  let eyeVerts = 0
   for (const [srcMat, idx] of groups) {
-    if (spec.glow?.[srcMat.name] !== undefined) {
-      eye ??= new Float32Array(frames * 3)
-      for (const i of idx) {
-        eyeVerts += pos[i][0].length / 3
-        pos[i].forEach((f, fi) => {
-          for (let j = 0; j < f.length; j += 3) {
-            eye![fi * 3] += f[j]
-            eye![fi * 3 + 1] += f[j + 1]
-            eye![fi * 3 + 2] += f[j + 2]
-          }
-        })
-      }
-    }
     const geos = idx.map((i) => meshes[i].geometry)
     const counts = geos.map((g) => g.attributes.position.count)
     const total = counts.reduce((a, b) => a + b, 0)
@@ -222,22 +203,19 @@ async function bake(gltf: GLTF, spec: ModelSpec): Promise<BakedModel> {
     geo.morphAttributes.normal = nrm[idx[0]].map((_, f) => new THREE.BufferAttribute(cat(idx.map((i) => nrm[i][f])), 3))
     geo.morphTargetsRelative = false
     geo.computeBoundingSphere()
-    parts.push({ geo, mat: toLambert(srcMat as THREE.MeshStandardMaterial, spec) })
+    parts.push({ geo, mat: toBody(srcMat as THREE.MeshStandardMaterial, spec) })
   }
-  if (eye && eyeVerts > 0) for (let i = 0; i < eye.length; i++) eye[i] /= eyeVerts
-  return { parts, frames, seg, windup: spec.windup ?? 0.5, anchors, anchorRest, eye, height: sz.y * scale }
+  return { parts, frames, seg, windup: spec.windup ?? 0.5, anchors, anchorRest, height: sz.y * scale }
 }
 
 /** 한 프레임의 정점 위치 · 노멀 (장면 좌표) */
-function skinFrame(mesh: THREE.Mesh, fat: number): [Float32Array, Float32Array] {
+function skinFrame(mesh: THREE.Mesh): [Float32Array, Float32Array] {
   const g = mesh.geometry
   const P = g.attributes.position
   const N = g.attributes.normal
   const n = P.count
   const outP = new Float32Array(n * 3)
   const outN = new Float32Array(n * 3)
-  const morphs = fat > 0 ? g.morphAttributes.position : undefined
-  const rel = g.morphTargetsRelative
   const skinned = (mesh as THREE.SkinnedMesh).isSkinnedMesh
   let K: Float32Array | null = null
   const SI = g.attributes.skinIndex
@@ -256,25 +234,9 @@ function skinFrame(mesh: THREE.Mesh, fat: number): [Float32Array, Float32Array] 
   const W = mesh.matrixWorld.elements
   const e = new Float32Array(16)
   for (let i = 0; i < n; i++) {
-    let px = P.getX(i)
-    let py = P.getY(i)
-    let pz = P.getZ(i)
-    if (morphs) {
-      for (const t of morphs) {
-        const dx = t.getX(i)
-        const dy = t.getY(i)
-        const dz = t.getZ(i)
-        if (rel) {
-          px += dx * fat
-          py += dy * fat
-          pz += dz * fat
-        } else {
-          px += (dx - P.getX(i)) * fat
-          py += (dy - P.getY(i)) * fat
-          pz += (dz - P.getZ(i)) * fat
-        }
-      }
-    }
+    const px = P.getX(i)
+    const py = P.getY(i)
+    const pz = P.getZ(i)
     let M: ArrayLike<number> = W
     if (K) {
       e.fill(0)
@@ -304,33 +266,13 @@ function skinFrame(mesh: THREE.Mesh, fat: number): [Float32Array, Float32Array] 
   return [outP, outN]
 }
 
-/**
- * glTF 의 PBR 재질을 이 게임의 툰 재질로 (2026-10-08 G8 — 사용자 결정 "둘 다 툰으로": 사실적인 괴물이 계란 · 도형 괴물과 따로 놀았다).
- * 명암 3단 + 먹선 (toon.ts). 가볍기는 Lambert 와 같다
- */
-function toLambert(src: THREE.MeshStandardMaterial, spec: ModelSpec): THREE.Material {
-  // ☀ 귀여운 모델만 (2026-11-12): 림 빛(위에서 받는 밝은 테) + 배 밝게 · 막 보스 넷은 등에 물방울 무늬 — 🌙 실사 괴물은 그대로
-  const cute = spec.file.startsWith('cute_')
-  const mat = toonMat({
-    map: src.map ?? null,
-    normalMap: src.normalMap ?? null,
-    color: src.color ? src.color.clone() : new THREE.Color(1, 1, 1),
-    side: src.side,
-  }, 0.7, cute ? { rim: 0.75 } : { moon: 0.55 })
-  if (cute) addBodyShade(mat, CUTE_BOSS.has(spec.file))
-  if (spec.tint) mat.color.multiply(new THREE.Color(...spec.tint))
-  // 받은 모델의 빛 텍스처 (고블린 · 방패병 · 주술사의 눈 등 — 2026-09-24). 조명과 상관없이 빛난다
-  if (src.emissiveMap && (spec.emissive ?? 1) > 0) {
-    mat.emissiveMap = src.emissiveMap
-    mat.emissive = src.emissive ? src.emissive.clone() : new THREE.Color(1, 1, 1)
-    mat.emissiveIntensity = spec.emissive ?? 1
-  }
-  const glow = spec.glow?.[src.name]
-  if (glow !== undefined) {
-    // 눈: 조명과 상관없이 빛난다
-    mat.emissive = new THREE.Color(glow)
-    mat.emissiveIntensity = 1.4
-  }
+/** glTF 재질 → 이 게임의 몸 재질 (toon.ts: 테두리 빛 · 등불 상한). 밝고 진한 색은 스스로 빛나게 · 진행요원은 흰 옷에 색 */
+function toBody(src: THREE.MeshStandardMaterial, spec: ModelSpec): THREE.Material {
+  const mat = bodyMat({
+    map: src.map, normalMap: src.normalMap, aoMap: src.aoMap,
+    metalnessMap: src.metalnessMap, roughnessMap: src.roughnessMap, metalness: src.metalness, roughness: src.roughness,
+  }, { rim: spec.glow ? 0.9 : 0.6 })
+  monsterSkin(mat, spec.glow ?? 0, spec.suit)
   return mat
 }
 

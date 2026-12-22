@@ -1,5 +1,5 @@
-// 효과음·배경음. 파일 없이 Web Audio 로 절차 생성한다 (오실레이터 + 노이즈 + 필터).
-// sim 을 바꾸지 않는다: SimEvent 를 받아 소리만 낸다. 나중에 public/sfx/ 에 파일이 생기면 여기서 교체하면 된다.
+// 효과음 · 배경음. sim 을 바꾸지 않는다: SimEvent 를 받아 소리만 낸다.
+// 소리는 public/sfx(효과음 — Kenney CC0 + tools/art/audio.py 로 만든 것) · public/music(곡). 아직 못 받았으면 즉석 합성 소리가 대신 난다.
 // 브라우저 자동재생 정책: 첫 클릭/키 입력 전에는 소리가 나지 않는다 (그 전 이벤트는 버린다).
 
 import { isBright } from '../game/skin'
@@ -9,6 +9,7 @@ import { WEAPONS, WeaponId } from '../core/weapons'
 import { MONSTER_LIST, BOSS_HELLO, BOSS_PATS } from '../core/monsters'
 import { FX_FREEAMMO } from '../core/skills'
 import { worldDirToScreen } from '../render3d/camera'
+import { Music } from './music'
 import { onVolume, volumes } from './volume'
 
 // ---- 캐논 변주곡 (파헬벨 캐논 D 장조 — 2026-10-08 고기 바이올린 · canon) ----
@@ -38,7 +39,10 @@ const CANON_MELODY = [
 
 const STORAGE_KEY = 'brpg.muted'
 const MASTER = 0.8
-const BGM_LEVEL = 0.15
+const BGM_LEVEL = 0.5
+
+/** 녹음 총소리의 크기 (파일은 모두 같은 크기로 맞춰 두었다) */
+const GUN_VOL: Partial<Record<WeaponId, number>> = { smg: 0.75, rifle: 0.9, mg: 0.85, shotgun: 1.15, doublebarrel: 1.3, sniper: 1.3, railgun: 1.1, revolver: 1.05, launcher: 0.9, crossbow: 0.6, flamer: 0.35 }
 
 interface Spatial {
   gain: number
@@ -145,8 +149,6 @@ export class Sfx {
   private lastCountdownSec = -1
   private unlockOff: (() => void) | null = null
   private bgmTimer = 0
-  private bgmNextBeat = 0
-  private bgmBeatIndex = 0
   private bgmOn = false
   /** 보스전 (0 = 아님 · 1 = 싸우는 중 · 2 = 성남 — 체력 30% 아래). 던전 배경음이 보스 곡으로 바뀐다 (2026-09-19 M7) */
   private boss = 0
@@ -293,7 +295,7 @@ export class Sfx {
       console.info(`[소리] AudioContext ${ctx.state} — 다시 켭니다`)
       void ctx.resume().catch(() => {})
     }
-    if (this.bgmOn) this.startBgmScheduler()
+    if (this.bgmOn) this.startBgm()
     return true
   }
 
@@ -492,6 +494,7 @@ export class Sfx {
               const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.18)
               const k = 0.9 + Math.random() * 0.25
               const at = b.t0 + 0.28 + Math.random() * 0.08
+              if (this.sample('casing', b.node, at, 1.6)) break
               this.tone(b.node, at, 0.05, 'triangle', (w.pellets > 1 ? 2400 : 4200) * k, (w.pellets > 1 ? 2000 : 3600) * k, 0.35, 0.001)
               this.tone(b.node, at + 0.07, 0.04, 'triangle', (w.pellets > 1 ? 2200 : 3900) * k, (w.pellets > 1 ? 1900 : 3400) * k, 0.18, 0.001)
             }
@@ -516,6 +519,7 @@ export class Sfx {
           // 전설이 떨어지면 따로 공들인 소리 (PLAN 6장)
           if (e.rarity < 3 || (e.owner !== localPlayer && e.owner !== -1)) break
           const b = this.bus(sp(e.x, e.y), 1)
+          if (this.sample('legend', b.node, b.t0, 1.2, 1, 0)) break
           for (const [i, f] of [392, 523, 659, 784, 1047].entries()) this.tone(b.node, b.t0 + i * 0.07, 0.6, 'sine', f, f, 0.25, 0.01)
           break
         }
@@ -524,7 +528,7 @@ export class Sfx {
           if (e.p !== localPlayer) break
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.85)
           // 모루 소리 (둘 다 같다 — 벼리는 동작은 똑같으니)
-          this.tone(b.node, b.t0, 0.09, 'triangle', 1400, 900, 0.22, 0.002)
+          if (!this.sample('anvil', b.node, b.t0, 0.9)) this.tone(b.node, b.t0, 0.09, 'triangle', 1400, 900, 0.22, 0.002)
           if (e.up) {
             const up = e.rarity >= 4 ? [784, 1047, 1319, 1568] : [659, 880, 1109]
             for (const [i, f] of up.entries()) this.tone(b.node, b.t0 + 0.12 + i * 0.1, 0.55, 'triangle', f, f, 0.26, 0.01)
@@ -536,6 +540,7 @@ export class Sfx {
         case 'levelup': {
           if (e.p !== localPlayer) break
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.9)
+          if (this.sample('levelup', b.node, b.t0, 1, 1, 0)) break
           for (const [i, f] of [523, 659, 784, 1047, 1319].entries()) this.tone(b.node, b.t0 + i * 0.09, 0.5, 'triangle', f, f, 0.3, 0.01)
           break
         }
@@ -580,6 +585,7 @@ export class Sfx {
         case 'questDone': {
           // 퀘스트 이룸: 짧은 팡파르 (솔 · 도 · 미 → 도 화음)
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.85)
+          if (this.sample('quest', b.node, b.t0, 1, 1, 0)) break
           for (const [i, f] of [392, 523, 659].entries()) this.tone(b.node, b.t0 + i * 0.1, 0.22, 'triangle', f, f, 0.3, 0.006)
           for (const f of [523, 659, 784, 1047]) this.tone(b.node, b.t0 + 0.32, 0.9, 'triangle', f, f, 0.2, 0.012)
           this.tone(b.node, b.t0 + 0.32, 0.9, 'square', 262, 262, 0.05, 0.02)
@@ -592,6 +598,7 @@ export class Sfx {
         case 'trap': {
           // 함정 상자: 저주받은 상자 마지막 물결과 같은 북
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.85)
+          if (this.sample('drum', b.node, b.t0, 1.2)) break
           for (let i = 0; i < 2; i++) this.tone(b.node, b.t0 + i * 0.22, 0.35, 'sine', 70, 40, 0.6, 0.004)
           this.tone(b.node, b.t0, 1.0, 'sawtooth', 86, 66, 0.12, 0.05)
           break
@@ -599,6 +606,7 @@ export class Sfx {
         case 'curse': {
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.85)
           if (e.wave <= 3) {
+            if (this.sample('drum', b.node, b.t0, 1.2)) break
             for (let i = 0; i < 2; i++) this.tone(b.node, b.t0 + i * 0.22, 0.35, 'sine', 70, 40, 0.6, 0.004)
             this.tone(b.node, b.t0, 1.0, 'sawtooth', 110 - e.wave * 8, 90 - e.wave * 8, 0.12, 0.05)
           } else {
@@ -644,6 +652,7 @@ export class Sfx {
         }
         case 'portalOpen': {
           const b = this.bus(sp(e.x, e.y), 0.7)
+          if (this.sample('portal', b.node, b.t0, 1)) break
           this.noiseBurst(b.node, b.t0, 0.45, 'bandpass', 400, 2400, 0.3, 1.5)
           this.shimmer(0.6, 0.8)
           break
@@ -652,6 +661,7 @@ export class Sfx {
           // 웨이포인트 · 포털로 건너왔다: 빨려 들어가는 소리 (화면은 푸른 빛에서 밝아진다)
           if (e.p === localPlayer && (e.how === 'wp' || e.how === 'portal')) {
             const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.6)
+            if (this.sample('warp', b.node, b.t0, 1)) break
             this.noiseBurst(b.node, b.t0, 0.4, 'bandpass', 2600, 300, 0.3, 1.2)
             this.tone(b.node, b.t0 + 0.05, 0.35, 'sine', 880, 330, 0.12, 0.02)
           }
@@ -659,6 +669,7 @@ export class Sfx {
         case 'shrine': {
           // 제단: 종 세 개가 겹쳐 울린다
           const b = this.bus(sp(e.x, e.y), 0.8)
+          if (this.sample('shrine', b.node, b.t0, 1, 1, 0)) break
           for (const [i, f] of [523, 784, 1047].entries()) this.tone(b.node, b.t0 + i * 0.05, 1.4, 'sine', f, f, 0.22, 0.004)
           this.shimmer(0.5, 1.2)
           break
@@ -685,6 +696,7 @@ export class Sfx {
         case 'skill': {
           // 스킬: 휙 + 높은 음. 궁극기는 세 음 화음을 더한다
           const b = this.bus(e.p === localPlayer ? { gain: 1, pan: 0, far: 0 } : sp(e.x, e.y), e.slot === 2 ? 1 : 0.7)
+          if (this.sample(e.slot === 2 ? 'ult' : 'cast', b.node, b.t0, 0.9)) break
           this.noiseBurst(b.node, b.t0, 0.22, 'bandpass', 600, 3200, 0.45, 1.5)
           this.tone(b.node, b.t0, 0.18, 'triangle', 520, 880, 0.25, 0.004)
           if (e.slot === 2) for (const [i, f] of [330, 415, 494, 660].entries()) this.tone(b.node, b.t0 + 0.05 + i * 0.05, 0.5, 'sawtooth', f, f, 0.12, 0.01)
@@ -692,6 +704,8 @@ export class Sfx {
         }
         case 'aoe': {
           const b = this.bus(sp(e.x, e.y), e.id === 'grenade' || e.id === 'roar' ? 1.1 : 0.7)
+          const big = e.id === 'grenade' || e.id === 'roar' || e.id === 'supernova' || e.id === 'trap'
+          if (e.id !== 'oil' && this.sample(e.id === 'flame' ? 'fire' : big ? 'boom' : 'boomS', b.node, b.t0, big ? 1 : 0.8)) break
           if (e.id === 'flame') this.noiseBurst(b.node, b.t0, 0.45, 'bandpass', 900, 400, 0.6, 0.8)
           else if (e.id === 'oil') this.noiseBurst(b.node, b.t0, 0.3, 'highpass', 2600, 1800, 0.5)
           else {
@@ -750,6 +764,7 @@ export class Sfx {
           if (tnow - this.lastSwipe < 70) break
           this.lastSwipe = tnow
           const b = this.bus(sp(e.x, e.y), 0.55)
+          if (this.sample('swipe', b.node, b.t0, 0.8)) break
           this.noiseBurst(b.node, b.t0, 0.12, 'bandpass', 900, 2600, 0.5, 1.2)
           break
         }
@@ -786,6 +801,8 @@ export class Sfx {
           if (!this.bossLine(e.kind)) this.speak(BOSS_PATS[e.pat]?.line, e.kind)
           // 막 보스 즉사기 경보: 낮은 뿔피리 둘(어긋난 음) + 떨어지는 종 — 화면 경고와 같이 (2026-09-24)
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 1.0)
+          this.intensity = 1
+          if (this.sample('alarm', b.node, b.t0, 1.1, 1, 0)) break
           this.tone(b.node, b.t0, 1.4, 'sawtooth', 98, 92, 0.32, 0.05)
           this.tone(b.node, b.t0, 1.4, 'sawtooth', 104, 97, 0.26, 0.05)
           this.tone(b.node, b.t0 + 0.05, 1.8, 'sine', 660, 330, 0.35, 0.004)
@@ -802,6 +819,8 @@ export class Sfx {
           }
           this.lastBoom = tnow
           const b = this.bus(sp(e.x, e.y), 1.1)
+          this.intensity = 1
+          if (this.sample('boom', b.node, b.t0, 1)) break
           this.noiseBurst(b.node, b.t0, 0.7, 'lowpass', 1400, 90, 1.0)
           this.tone(b.node, b.t0, 0.5, 'sine', 90, 32, 0.8, 0.004)
           this.intensity = 1
@@ -810,6 +829,7 @@ export class Sfx {
         case 'hurt': {
           if (e.p === localPlayer) {
             const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.7)
+            if (this.sample('hurt', b.node, b.t0, 1)) break
             this.tone(b.node, b.t0, 0.12, 'square', 220, 140, 0.18, 0.002)
             this.noiseBurst(b.node, b.t0, 0.08, 'lowpass', 900, 300, 0.4)
           }
@@ -818,12 +838,15 @@ export class Sfx {
         case 'down': {
           // 내려가는 세 음 — 누가 쓰러졌다
           const b = this.bus(e.p === localPlayer ? { gain: 1, pan: 0, far: 0 } : sp(e.x, e.y), 0.9)
+          this.intensity = 1
+          if (this.sample('down', b.node, b.t0, 1, 1, 0)) break
           ;[520, 390, 260].forEach((f, i) => this.tone(b.node, b.t0 + i * 0.12, 0.2, 'triangle', f, f * 0.97, 0.36, 0.004))
           this.intensity = 1
           break
         }
         case 'revive': {
           const b = this.bus(sp(e.x, e.y), 0.9)
+          if (this.sample('revive', b.node, b.t0, 1, 1, 0)) break
           ;[440, 554, 660, 880].forEach((f, i) => this.tone(b.node, b.t0 + i * 0.07, 0.2, 'sine', f, f * 1.01, 0.3, 0.004))
           break
         }
@@ -857,6 +880,7 @@ export class Sfx {
         case 'heal': {
           const b = this.bus(e.p === localPlayer ? { gain: 1, pan: 0, far: 0 } : sp(e.x, e.y), 0.8)
           // 올라가는 두 음 — 좋은 일이 생겼다는 신호
+          if (this.sample('heal', b.node, b.t0, 0.8)) break
           this.tone(b.node, b.t0, 0.12, 'sine', 660, 680, 0.34, 0.004)
           this.tone(b.node, b.t0 + 0.09, 0.16, 'sine', 990, 1010, 0.3, 0.004)
           break
@@ -995,7 +1019,12 @@ export class Sfx {
     // 소음기(권총): 아주 작게 — 남에게는 거의 안 들린다. 내 것도 작게 내되 쐈다는 건 알게
     const quiet = WEAPONS[w].suppressed === true
     const { node, t0 } = this.bus(s, (mine ? 1 : 0.85) * (quiet ? (mine ? 0.3 : 0.12) : 1))
-    // 총소리는 네 겹 (2026-10-08 손맛 — gunShot): 딱(파열) · 몸통 · 쿵(저음) · 꼬리(울림). 소음기 권총은 딱 · 꼬리 없이
+    // 녹음 총소리 한 겹 + 내 총은 몸으로 오는 낮은 쿵 (2026-12-23)
+    if (this.sample(`g_${w}`, node, t0, GUN_VOL[w] ?? 1, 1, 0.04)) {
+      if (mine && !quiet && w !== 'flamer' && w !== 'crossbow') this.tone(node, t0, 0.13, 'sine', 150, 42, 0.45, 0.002)
+      return
+    }
+    // 아직 못 받았으면 합성: 네 겹 (2026-10-08 손맛 — gunShot): 딱(파열) · 몸통 · 쿵(저음) · 꼬리(울림). 소음기 권총은 딱 · 꼬리 없이
     switch (w) {
       case 'pistol':
         // 소음기: 둔탁한 '툭'. 고음 파열음 없이 저음만
@@ -1377,10 +1406,13 @@ export class Sfx {
     const r = (a: number, b: number) => a + Math.random() * (b - a)
     const big = act === 'wake' || act === 'ult'
     // 밝은 분위기: 신음 · 포효 대신 장난감 소리 (뿅 · 삑 · 꽥 · 미끄럼 피리)
+    const part = act === 'death' ? 'die' : big ? 'wake' : 'atk'
     if (isBright()) {
+      if (this.sample(def.boss ? 'toy_boss' : `toy_${part}`, node, t0, act === 'idle' ? 0.5 : 0.8, def.boss ? 1 : Math.max(0.7, Math.min(1.4, 13 / def.r)))) return
       this.toyVoice(node, t0, def, act)
       return
     }
+    if (this.sample(`m_${Sfx.VOICE_OF[def.id] ?? def.id}_${part}`, node, t0, act === 'idle' ? 0.6 : 0.9, act === 'ult' ? 0.85 : 1, 0.1)) return
     switch (def.id) {
       case 'ghoul': {
         // 좀비: 목이 떨리는 그르릉 (growl — 예전 낮은 톱니 하나는 "방귀 새는 소리 같다"는 말을 들었다, 2026-09-24)
@@ -1701,7 +1733,15 @@ export class Sfx {
   private static readonly SAMPLE_GROUPS: Record<string, number> = {
     punch: 4, blade: 3, pan: 3, flesh: 3, stepStone: 5, stepGrass: 5, coins: 2, pouch: 2, equip: 2, drop: 1,
     creak: 2, pot: 3, bookOpen: 1, bookClose: 1, click: 2, error: 1, clang: 2, bell: 1, wood: 2,
+    // 2026-12-23: 총 · 폭발 · 마법 · 알림 (tools/art/audio.json)
+    g_pistol: 3, g_revolver: 3, g_smg: 4, g_rifle: 4, g_shotgun: 3, g_doublebarrel: 3, g_mg: 4, g_sniper: 2, g_railgun: 3, g_launcher: 3, g_crossbow: 3, g_flamer: 3,
+    boom: 4, boomS: 3, fire: 2, cast: 3, ult: 2, dash: 3, swipe: 3, reload: 2, casing: 3, impact: 3, hurt: 3,
+    levelup: 1, legend: 1, quest: 1, victory: 1, portal: 1, warp: 1, shrine: 1, heal: 2, revive: 1, down: 1, alarm: 1, drum: 1, anvil: 2,
   }
+  /** 괴물 목소리 (🌙) — 같은 몸 · 다른 이름은 목소리를 같이 쓴다 */
+  private static readonly VOICES = ['ghoul', 'archer', 'bloater', 'goblin', 'wolf', 'spider', 'shaman', 'queen', 'shield', 'necro', 'spitter', 'warden', 'shade', 'demon', 'butcher', 'lord']
+  private static readonly VOICE_OF: Record<string, string> = { gunner: 'archer', hunter: 'ghoul', trooper: 'shield', sniper: 'necro' }
+  private static readonly TOYS: Record<string, number> = { toy_wake: 4, toy_atk: 4, toy_die: 4, toy_boss: 3 }
   /**
    * 변형끼리 크기를 맞추는 배율 (파일 번호 차례 — 2026-10-17 `tools/sfxlevels.js files()` 로 잰 K 가중 크기를 묶음 평균에).
    * 금화는 두 파일이 11dB 달라 짤랑마다 크기가 들쭉날쭉했다. ±1dB 안인 묶음은 1
@@ -1714,20 +1754,21 @@ export class Sfx {
   private stepGrass = false
   private lastClang = 0
 
+  /** 이 분위기에서 쓰는 소리를 받는다 (이미 받은 묶음은 건너뛴다 — 분위기를 바꾸면 다시 부른다) */
   private loadSamples(ctx: AudioContext): void {
-    if (this.samplesFor === ctx) return
+    if (this.samplesFor !== ctx) this.samples.clear()
     this.samplesFor = ctx
-    this.samples.clear()
-    for (const [g, n] of Object.entries(Sfx.SAMPLE_GROUPS)) {
+    const voices = isBright() ? Sfx.TOYS : Object.fromEntries(Sfx.VOICES.flatMap((v) => ['wake', 'atk', 'die'].map((a) => [`m_${v}_${a}`, 2])))
+    for (const [g, n] of Object.entries({ ...Sfx.SAMPLE_GROUPS, ...voices })) {
+      if (this.samples.has(g)) continue
+      this.samples.set(g, [])
       for (let i = 0; i < n; i++) {
         void fetch(`${import.meta.env.BASE_URL}sfx/${g}_${i}.ogg`)
           .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
           .then((a) => ctx.decodeAudioData(a))
           .then((b) => {
-            const l = this.samples.get(g) ?? []
             this.sampleTrim.set(b, Sfx.SAMPLE_TRIM[g]?.[i] ?? 1)
-            l.push(b)
-            this.samples.set(g, l)
+            this.samples.get(g)?.push(b)
           })
           .catch(() => {})
       }
@@ -1978,12 +2019,13 @@ export class Sfx {
 
   private dash(s: Spatial): void {
     const { node, t0 } = this.bus(s, 0.7)
-    this.noiseBurst(node, t0, 0.2, 'bandpass', 500, 2400, 0.5, 0.6)
+    if (!this.sample('dash', node, t0, 1)) this.noiseBurst(node, t0, 0.2, 'bandpass', 500, 2400, 0.5, 0.6)
   }
 
   /** 재장전: 탄창 빼기 → 끼우기(딸깍) → 노리쇠. 세 박자가 있어야 재장전으로 들린다 */
   private reload(s: Spatial): void {
     const { node, t0 } = this.bus(s, 0.85)
+    if (this.sample('reload', node, t0, 0.7)) return
     // 탄창 빼기 (금속 스침)
     this.noiseBurst(node, t0, 0.07, 'bandpass', 2600, 1500, 0.3, 2)
     this.tone(node, t0, 0.05, 'square', 900, 520, 0.18)
@@ -1997,7 +2039,7 @@ export class Sfx {
 
   private wall(s: Spatial): void {
     const { node, t0 } = this.bus(s, 0.5)
-    this.noiseBurst(node, t0, 0.03, 'highpass', 3000, 2000, 0.35)
+    if (!this.sample('impact', node, t0, 0.7)) this.noiseBurst(node, t0, 0.03, 'highpass', 3000, 2000, 0.35)
   }
 
   /** 팀 신호: 짧고 맑은 두 음 (총소리와 헷갈리지 않게) */
@@ -2094,551 +2136,10 @@ export class Sfx {
     this.tone(node, t0, 0.8, 'sine', 98, 98, 0.35, 0.02)
   }
 
-  // ---------- 배경음 (절차 생성, 저작권 없음) ----------
-  // 132 BPM 단조 추격 루프: 16분 베이스 + 킥/스네어/하이햇 + 아르페지오 + 리드 모티프.
-  // 교전이 있으면 intensity 가 올라 레이어가 두꺼워진다.
-
-  /** 4마디 진행 (Am - F - G - Em): [근음, 3화음] */
-  private static readonly PROG = [
-    { root: 55.0, notes: [220.0, 261.6, 329.6] }, // Am
-    { root: 43.65, notes: [174.6, 220.0, 261.6] }, // F
-    { root: 49.0, notes: [196.0, 246.9, 293.7] }, // G
-    { root: 41.2, notes: [164.8, 196.0, 246.9] }, // Em
-  ]
-  /** 리드 모티프 (16분 위치 → 음). 0 은 쉼표 */
-  private static readonly LEAD = [
-    880, 0, 0, 987.8, 0, 830.6, 0, 0, 659.3, 0, 739.99, 0, 880, 0, 0, 0,
-  ]
-
-  /** 배경음 결: 'chase' = 덕의 132BPM 추격(투기장) · 'dark' = 느리고 어두운 던전 · 'bright' = 밝은 분위기의 놀이곡(2026-10-06) */
-  private bgmStyle: 'chase' | 'dark' | 'bright' = 'chase'
-  /** 지금 지역의 막(0 ~ 3) · 마을인가 — 막마다 다른 곡 · 마을은 모닥불 곡 · 환경음 (2026-10-08 퀄리티 2차 4단계 S2 · S3) */
-  private musicAct = 0
-  private musicTown = true
-
-  /** 세션이 지역이 바뀔 때 알린다: 배경음을 잠깐 낮췄다 올리며 그 지역의 곡 · 환경음으로 */
-  setArea(act: number, town: boolean): void {
-    if (act === this.musicAct && town === this.musicTown) return
-    this.musicAct = act
-    this.musicTown = town
-    const ctx = this.ctx
-    const g = this.bgmGain
-    if (!ctx || !g) return
-    const base = BGM_LEVEL * volumes().bgm
-    const t = ctx.currentTime
-    g.gain.cancelScheduledValues(t)
-    g.gain.setTargetAtTime(base * 0.2, t, 0.15)
-    g.gain.setTargetAtTime(base, t + 0.7, 0.5)
-  }
-
-  /** 엔딩 곡 (2026-10-08 퀄리티 2차 7단계 U6): 엔딩 창이 열려 있는 동안 — 닫히면 지역 곡으로 돌아간다 */
-  private ending = false
-  setEnding(on: boolean): void {
-    if (on === this.ending) return
-    this.ending = on
-    const ctx = this.ctx
-    const g = this.bgmGain
-    if (!ctx || !g) return
-    const base = BGM_LEVEL * volumes().bgm
-    const t = ctx.currentTime
-    g.gain.cancelScheduledValues(t)
-    g.gain.setTargetAtTime(base * 0.1, t, 0.2)
-    g.gain.setTargetAtTime(base, t + 1.0, 0.6)
-    // 곡 머리부터 (박 위치가 다른 곡에서 이어지지 않게)
-    this.bgmNextBeat = Math.max(this.bgmNextBeat, t + 0.9)
-    this.bgmBeatIndex = 0
-  }
-
-  /**
-   * 엔딩 곡: F 장조 I – V – vi – IV (66 BPM) — 따뜻한 지속음 · 8분 뜯는 아르페지오 · 종소리 선율. 공포 곡의 D 단조와 나란한 조라
-   * 넘어갈 때 튀지 않는다. 철면수심전용은 온음 위로 밝게
-   */
-  private static readonly ENDING = [
-    { root: 87.31, arp: [174.6, 220.0, 261.6, 349.2], mel: [698.5, 0, 784.0, 0, 880.0, 0, 0, 0] },
-    { root: 65.41, arp: [130.8, 196.0, 261.6, 329.6], mel: [784.0, 0, 659.3, 0, 523.3, 0, 0, 0] },
-    { root: 73.42, arp: [146.8, 220.0, 293.7, 349.2], mel: [587.3, 0, 698.5, 0, 880.0, 0, 784.0, 0] },
-    { root: 58.27, arp: [116.5, 174.6, 233.1, 293.7], mel: [698.5, 0, 0, 0, 587.3, 0, 523.3, 0] },
-  ]
-
-  private scheduleEnding(ctx: AudioContext): void {
-    const bar = (60 / 66) * 4
-    const step16 = bar / 16
-    const tr = this.bgmStyle === 'bright' ? 1.1225 : 1
-    while (this.bgmNextBeat < ctx.currentTime + 0.4) {
-      const t = this.bgmNextBeat
-      const step = this.bgmBeatIndex % 64
-      const b = (step / 16) | 0
-      const s16 = step % 16
-      const ch = Sfx.ENDING[b]
-      if (s16 === 0) {
-        this.bgmPad(t, [ch.root * 2 * tr, ch.root * 3 * tr], bar + 1.4, 0.06, 700, { attack: 1.0, release: 1.6 })
-        this.bgmPad(t + 0.15, ch.arp.slice(1, 4).map((f) => f * tr), bar + 1.4, 0.016, 1600, { attack: 1.4, release: 1.8, detune: 4 })
-      }
-      if (s16 % 2 === 0) {
-        const k = (s16 / 2) % 4
-        this.pluck(this.bgmGain!, t, ch.arp[k] * tr * (s16 >= 8 ? 2 : 1), 0.045)
-        // 두 바퀴째부터 종소리 선율 (처음 한 바퀴는 반주만 — 크레딧이 흐르기 시작할 때 선율이 들어온다)
-        const f = ch.mel[s16 / 2]
-        if (f > 0 && this.bgmBeatIndex >= 64) this.bgmBell(t, f * tr, 0.03)
-      }
-      this.bgmNextBeat += step16
-      this.bgmBeatIndex++
-    }
-  }
-
-  setBgmStyle(style: 'chase' | 'dark' | 'bright'): void {
-    this.bgmStyle = style
-  }
-
-  startBgm(): void {
-    this.bgmOn = true
-    if (this.ctx) this.startBgmScheduler()
-  }
-
-  stopBgm(): void {
-    this.bgmOn = false
-    if (this.bgmTimer) {
-      clearInterval(this.bgmTimer)
-      this.bgmTimer = 0
-    }
-  }
-
-  private startBgmScheduler(): void {
-    if (this.bgmTimer || !this.ctx) return
-    this.bgmNextBeat = this.ctx.currentTime + 0.12
-    this.bgmBeatIndex = 0
-    this.bgmTimer = window.setInterval(() => this.scheduleBgm(), 80)
-  }
-
-  // ---------- 던전 배경음 (2026-09-24 사용자: "어둡고 무서운 느낌의 배경음 — 어울리면 게임 안에도") ----------
-  // 박자로 쫓는 음악이 아니라 **스며드는 공포**: 낮게 우는 지속음(두 음이 살짝 어긋나 울렁인다) · 반음으로 부딪는 현악 덩어리가
-  // 천천히 부풀었다 가라앉고 · 먼 합창 · 배음이 어긋난 쇠 종 · 심장 박동 · 숨 같은 바람 · 잔향. 교전이 붙으면 낮은 맥박과 북.
-  // 한 마디 ≈ 4.3초(56 BPM), 네 마디(약 17초)가 한 바퀴. D 단조 — 보스 곡과 같은 조라 넘어갈 때 튀지 않는다.
-  private static readonly HORROR = [
-    { root: 36.71, pad: [146.8, 155.6, 220.0], bell: 587.3 }, // Dm + E♭ (반음 부딪힘)
-    { root: 29.14, pad: [116.5, 146.8, 164.8], bell: 0 }, // B♭ + E (셋온음)
-    { root: 49.0, pad: [196.0, 207.7, 233.1], bell: 554.4 }, // Gm + A♭
-    { root: 55.0, pad: [220.0, 233.1, 277.2], bell: 0 }, // A + B♭ (화성 단조의 C#)
-  ]
-
-  /** 막마다 공포 곡의 높낮이 (1막 그대로 · 2막 숲 온음 아래 · 3막 하수도 온음 위 · 4막 지옥 반음 아래) */
-  private static readonly ACT_TR = [1, 0.8909, 1.1225, 0.9439]
-
-  private scheduleDark(ctx: AudioContext): void {
-    if (this.musicTown) return this.scheduleCamp(ctx)
-    const bar = (60 / (this.musicAct === 3 ? 64 : 56)) * 4
-    const step16 = bar / 16
-    this.intensity = Math.max(0, this.intensity - 0.0012)
-    const tr = Sfx.ACT_TR[this.musicAct] ?? 1
-    while (this.bgmNextBeat < ctx.currentTime + 0.4) {
-      const t = this.bgmNextBeat
-      const step = this.bgmBeatIndex % 64
-      const b = (step / 16) | 0
-      const s16 = step % 16
-      const h = Sfx.HORROR[b]
-      const ch = { root: h.root * tr, pad: h.pad.map((f) => f * tr), bell: h.bell * tr }
-      // 4막(지옥)은 늘 교전처럼 낮은 맥박 · 북이 깔린다
-      const hot = this.intensity > 0.3 || this.musicAct === 3
-      if (s16 === 0) {
-        // 낮게 우는 지속음: 두 음 맥놀이 · 필터가 마디 가운데까지 열렸다 닫힌다 (다음 마디와 겹쳐 끊기지 않게 길게)
-        this.bgmPad(t, [ch.root * 2, ch.root * 2 * 1.007], bar + 1.6, 0.2, 170, { attack: 1.4, release: 1.6, sweep: 2.2 })
-        // 반음으로 부딪는 현악 덩어리 (두 줄씩 조금 어긋나게)
-        this.bgmPad(t + 0.3, ch.pad, bar + 1.8, 0.028, 950, { attack: 2.2, release: 2, detune: 9 })
-        // 먼 합창 "아—" (둘째 · 넷째 마디 — 2막 숲은 마디마다): 입 모양 대역 + 떨림
-        if (b % 2 === 1 || this.musicAct === 1) this.bgmPad(t + 0.6, [ch.pad[0] * 2, ch.pad[2] * 2], bar, 0.035, 900, { type: 'triangle', band: 760, attack: 1.6, release: 1.8, vib: 5 })
-        // 쇠 종 (첫 · 셋째 마디 — 교전 중엔 작게 · 3막 하수도는 마디마다 물방울처럼 높게)
-        if (ch.bell) this.bgmBell(t + step16 * 2, ch.bell, hot ? 0.03 : 0.055)
-        else if (this.musicAct === 2) this.bgmBell(t + step16 * 6, ch.pad[2] * 4, 0.035)
-        // 숨 같은 바람 (넷째 마디)
-        if (b === 3) this.bgmWind(t, bar, 0.05)
-      }
-      // 심장 박동: 쿵-쿵 (교전 중엔 마디에 두 번)
-      if (s16 === 0 || s16 === 1 || (hot && (s16 === 8 || s16 === 9))) this.bgmHeart(t, s16 % 8 === 0 ? 0.55 : 0.34)
-      // 교전: 8분 낮은 맥박 + 먼 북
-      if (hot && s16 % 2 === 0) this.bgmNote(t, ch.root * 4, 'sawtooth', step16 * 1.2, 0.1, 380)
-      if (hot && (s16 === 6 || s16 === 14)) this.bgmTom(t, 0.35)
-      this.bgmNextBeat += step16
-      this.bgmBeatIndex++
-    }
-  }
-
-  // ---------- 마을 모닥불 곡 (2026-10-08 퀄리티 2차 4단계 S2 — 전에는 던전 곡이 마을에도 흘렀다) ----------
-  // 72 BPM · Dm → B♭ → F → C. 따뜻한 지속음 위에 류트처럼 뜯는 8분 아르페지오 · 가끔 먼 종. 안전지대라 심장 · 북은 없다.
-  private static readonly CAMP = [
-    { root: 73.42, arp: [293.7, 349.2, 440.0, 587.3] }, // Dm
-    { root: 58.27, arp: [233.1, 293.7, 349.2, 466.2] }, // B♭
-    { root: 87.31, arp: [261.6, 349.2, 440.0, 523.3] }, // F
-    { root: 65.41, arp: [261.6, 329.6, 392.0, 523.3] }, // C
-  ]
-
-  private scheduleCamp(ctx: AudioContext): void {
-    const bar = (60 / 72) * 4
-    const step16 = bar / 16
-    this.intensity = Math.max(0, this.intensity - 0.002)
-    while (this.bgmNextBeat < ctx.currentTime + 0.4) {
-      const t = this.bgmNextBeat
-      const step = this.bgmBeatIndex % 64
-      const b = (step / 16) | 0
-      const s16 = step % 16
-      const ch = Sfx.CAMP[b]
-      if (s16 === 0) {
-        this.bgmPad(t, [ch.root * 2, ch.root * 3], bar + 1.2, 0.07, 600, { attack: 1.2, release: 1.4 })
-        this.bgmPad(t + 0.2, ch.arp.slice(0, 3), bar + 1.2, 0.018, 1400, { attack: 1.6, release: 1.6, detune: 5 })
-        if (b === 0 || b === 2) this.bgmBell(t + step16 * 4, ch.arp[3] * 2, 0.025)
-      }
-      // 뜯는 아르페지오 (8분 · 마디 끝은 쉰다)
-      if (s16 % 2 === 0 && s16 < 14) {
-        const k = (s16 / 2) % 4
-        const f = ch.arp[k === 3 ? 2 : k]
-        this.pluck(this.bgmGain!, t, f, 0.05)
-      }
-      this.bgmNextBeat += step16
-      this.bgmBeatIndex++
-    }
-  }
-
-  /**
-   * 환경음 (2026-10-08 S3 — 조용한 순간이 비지 않게): 80ms 마다 지역에 맞는 소리를 드물게. 배경음 크기를 따른다.
-   * 마을 모닥불 타닥 · 1막 바람 · 까마귀 · 2막 풀벌레 · 개구리 · 3막 물방울 · 4막 땅울림 · 철면수심전용 새소리
-   */
-  private scheduleAmb(ctx: AudioContext): void {
-    const bus = this.bgmGain!
-    const t = ctx.currentTime + 0.05
-    const r = Math.random()
-    if (this.bgmStyle === 'bright') {
-      if (r < 0.025) {
-        // 새: 두세 번 짧게 올라가는 휘파람
-        const f = 2200 + Math.random() * 1400
-        for (let i = 0; i < 2 + (Math.random() < 0.5 ? 1 : 0); i++) this.tone(bus, t + i * 0.11, 0.07, 'sine', f, f * 1.25, 0.03, 0.005)
-      }
-      return
-    }
-    if (this.musicTown) {
-      // 모닥불 타닥: 아주 짧은 잡음 딸깍 (자주 · 작게)
-      if (r < 0.3) this.noiseBurst(bus, t + Math.random() * 0.06, 0.015 + Math.random() * 0.02, 'bandpass', 1800 + Math.random() * 2500, 1500, 0.05 + Math.random() * 0.05, 3)
-      return
-    }
-    switch (this.musicAct) {
-      case 0:
-        if (r < 0.004) {
-          // 먼 까마귀: 거친 두 번 "까악"
-          for (let i = 0; i < 2; i++) this.tone(bus, t + i * 0.32, 0.22, 'sawtooth', 620, 480, 0.018, 0.01)
-        } else if (r < 0.012) this.bgmWind(t, 3, 0.03)
-        break
-      case 1:
-        if (r < 0.22) {
-          // 풀벌레: 높은 짧은 떨림
-          const f = 4200 + Math.random() * 900
-          for (let i = 0; i < 3; i++) this.tone(bus, t + i * 0.035, 0.02, 'sine', f, f, 0.006, 0.002)
-        } else if (r < 0.235) {
-          // 개구리: 낮은 두 번 "개굴"
-          for (let i = 0; i < 2; i++) this.tone(bus, t + i * 0.13, 0.08, 'square', 180, 150, 0.02, 0.005)
-        }
-        break
-      case 2:
-        if (r < 0.035) {
-          // 물방울: 높은 퐁 + 잔향
-          const f = 1100 + Math.random() * 900
-          this.tone(bus, t, 0.12, 'sine', f * 1.6, f, 0.03, 0.002)
-        }
-        break
-      case 3:
-        if (r < 0.015) this.noiseBurst(bus, t, 1.6, 'lowpass', 140, 70, 0.09, 0.8)
-        else if (r < 0.018) this.tone(bus, t, 0.9, 'sawtooth', 300, 120, 0.012, 0.2)
-        break
-    }
-  }
-
-  // ---------- 밝은 분위기 놀이곡 (2026-10-06 사용자: "밝고 귀엽게") ----------
-  // 112 BPM · C 장조(C → Am → F → G). 통통 튀는 마림바 반주 · 높은 종소리 선율(휘파람 느낌) · 가벼운 셰이커 · 낮은 통통 베이스.
-  // 교전이 붙으면 킥 · 손뼉이 더해져 신이 난다. 코드로 합성 — 저작권 없음.
-  private static readonly PLAY = [
-    { root: 65.41, notes: [261.6, 329.6, 392.0, 523.3] }, // C
-    { root: 55.0, notes: [220.0, 261.6, 329.6, 440.0] }, // Am
-    { root: 43.65, notes: [174.6, 220.0, 261.6, 349.2] }, // F
-    { root: 49.0, notes: [196.0, 246.9, 293.7, 392.0] }, // G
-  ]
-  /** 선율 (16분 위치 → 음 · 0 쉼표) — 네 마디 */
-  private static readonly PLAY_TUNE = [
-    [784, 0, 659.3, 0, 784, 0, 880, 0, 784, 0, 659.3, 0, 523.3, 0, 0, 0],
-    [659.3, 0, 587.3, 0, 523.3, 0, 587.3, 0, 659.3, 0, 0, 0, 440, 0, 0, 0],
-    [698.5, 0, 659.3, 0, 587.3, 0, 523.3, 0, 587.3, 0, 659.3, 0, 698.5, 0, 0, 0],
-    [784, 0, 0, 0, 659.3, 0, 587.3, 0, 523.3, 0, 587.3, 0, 493.9, 0, 0, 0],
-  ]
-
-  /** 철면수심전용 놀이곡: 막마다 높낮이 (1막 그대로 · 2막 온음 위 · 3막 온음 아래 · 4막 반음 위) */
-  private static readonly BRIGHT_TR = [1, 1.1225, 0.8909, 1.0595]
-
-  private scheduleBright(ctx: AudioContext): void {
-    // 마을은 조금 느리게 (대기실 — 숨 돌리는 곳) · 막마다 높낮이를 바꾼다 (2026-10-08 S2)
-    const step16 = 60 / (this.musicTown ? 96 : 112) / 4
-    this.intensity = Math.max(0, this.intensity - 0.0014)
-    while (this.bgmNextBeat < ctx.currentTime + 0.3) {
-      const t = this.bgmNextBeat
-      const step = this.bgmBeatIndex % 64
-      const b = (step / 16) | 0
-      const s16 = step % 16
-      const p0 = Sfx.PLAY[b]
-      const trb = Sfx.BRIGHT_TR[this.musicAct] ?? 1
-      const ch = { root: p0.root * trb, notes: p0.notes.map((f) => f * trb) }
-      const hot = this.intensity > 0.3
-      // 통통 베이스 (한 박에 하나 · 넷째 박은 위로 튄다)
-      if (s16 % 4 === 0) this.bgmMallet(t, ch.root * (s16 === 12 ? 4 : 2), 0.16, 0.32, 0.5)
-      // 마림바 반주 (엇박 펼침화음)
-      if (s16 % 2 === 1) this.bgmMallet(t, ch.notes[((s16 / 2) | 0) % 4], 0.07, 0.28, 3)
-      // 선율: 종소리 + 휘파람 같은 사인 (2 · 4 마디 · 교전 중엔 늘)
-      const f = Sfx.PLAY_TUNE[b][s16] * trb
-      if (f && (b % 2 === 0 || hot)) {
-        this.bgmMallet(t, f, hot ? 0.07 : 0.055, 0.45, 4)
-        this.bgmNote(t, f * 2, 'sine', step16 * 2.4, hot ? 0.035 : 0.025, 6000)
-      }
-      // 셰이커 · 교전이면 킥 · 손뼉
-      if (s16 % 2 === 0) this.bgmHat(t, s16 % 4 === 2 ? 0.035 : 0.018)
-      if (hot && (s16 === 0 || s16 === 8)) this.bgmKick(t)
-      if (hot && (s16 === 4 || s16 === 12)) this.bgmSnare(t, 0.14)
-      this.bgmNextBeat += step16
-      this.bgmBeatIndex++
-    }
-  }
-
-  /** 마림바 · 실로폰 같은 통통 튀는 음 (사인 + 높은 배음이 빨리 사라진다) */
-  private bgmMallet(t0: number, f: number, peak: number, dur: number, bright: number): void {
-    const ctx = this.ctx!
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t0)
-    g.gain.linearRampToValueAtTime(peak, t0 + 0.004)
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-    g.connect(this.bgmGain!)
-    const osc = ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.value = f
-    osc.connect(g)
-    const hi = ctx.createOscillator()
-    hi.type = 'sine'
-    hi.frequency.value = f * bright
-    const hg = ctx.createGain()
-    hg.gain.setValueAtTime(0.35, t0)
-    hg.gain.exponentialRampToValueAtTime(0.001, t0 + Math.min(dur, 0.08))
-    hi.connect(hg)
-    hg.connect(g)
-    this.finish(osc, [g], null, false)
-    this.finish(hi, [hg], null, false)
-    osc.start(t0)
-    osc.stop(t0 + dur + 0.05)
-    hi.start(t0)
-    hi.stop(t0 + dur + 0.05)
-  }
-
-  /** 잔향 (배경음만): 소음을 줄여 가며 만든 응답 · 컨텍스트마다 하나 (영상 녹화는 다른 컨텍스트 — 녹화 도구의 가짜 컨텍스트와도 맞춘다) */
-  private verbFor: unknown = null
-  private verbIn: AudioNode | null = null
-  private verbSend(node: AudioNode, ctx: BaseAudioContext): void {
-    if (this.verbFor !== ctx || !this.verbIn) {
-      const len = Math.round(ctx.sampleRate * 2.6)
-      const ir = ctx.createBuffer(2, len, ctx.sampleRate)
-      for (let c = 0; c < 2; c++) {
-        const d = ir.getChannelData(c)
-        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2)
-      }
-      const conv = ctx.createConvolver()
-      conv.buffer = ir
-      const wet = ctx.createGain()
-      wet.gain.value = 0.45
-      conv.connect(wet)
-      wet.connect(this.bgmGain!)
-      this.verbIn = conv
-      this.verbFor = ctx
-    }
-    node.connect(this.verbIn)
-  }
-
-  /** 길게 부풀었다 가라앉는 화음 (현악 · 지속음 · 합창) */
-  private bgmPad(t0: number, freqs: number[], dur: number, peak: number, cutoff: number, o: { type?: OscillatorType; attack?: number; release?: number; detune?: number; sweep?: number; band?: number; vib?: number } = {}): void {
-    const ctx = this.ctx!
-    const a = o.attack ?? 1.5
-    const r = o.release ?? 1.5
-    const flt = ctx.createBiquadFilter()
-    flt.type = o.band ? 'bandpass' : 'lowpass'
-    flt.frequency.setValueAtTime(o.band ?? cutoff, t0)
-    if (o.band) flt.Q.value = 3.5
-    if (o.sweep) {
-      flt.frequency.linearRampToValueAtTime(cutoff * o.sweep, t0 + dur * 0.5)
-      flt.frequency.linearRampToValueAtTime(cutoff, t0 + dur)
-    }
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t0)
-    g.gain.linearRampToValueAtTime(peak, t0 + a)
-    g.gain.setValueAtTime(peak, t0 + Math.max(a, dur - r))
-    g.gain.linearRampToValueAtTime(0.0001, t0 + dur)
-    flt.connect(g)
-    g.connect(this.bgmGain!)
-    this.verbSend(g, ctx)
-    const oscs: OscillatorNode[] = []
-    const extra: AudioNode[] = []
-    for (const f of freqs) {
-      for (const dt of o.detune ? [-o.detune, o.detune] : [0]) {
-        const osc = ctx.createOscillator()
-        osc.type = o.type ?? 'sawtooth'
-        osc.frequency.value = f
-        osc.detune.value = dt
-        if (o.vib) {
-          const lfo = ctx.createOscillator()
-          lfo.frequency.value = o.vib
-          const lg = ctx.createGain()
-          lg.gain.value = 7
-          lfo.connect(lg)
-          lg.connect(osc.detune)
-          lfo.start(t0)
-          lfo.stop(t0 + dur + 0.05)
-          this.finish(lfo, [lg], null, false)
-        }
-        osc.connect(flt)
-        osc.start(t0)
-        osc.stop(t0 + dur + 0.05)
-        oscs.push(osc)
-      }
-    }
-    void extra
-    oscs.forEach((osc, i) => this.finish(osc, i === oscs.length - 1 ? [flt, g] : [], null, false))
-  }
-
-  /** 쇠 종: 배음이 어긋난 넷 (종답게 금속성) · 길게 울린다 */
-  private bgmBell(t0: number, f: number, peak: number): void {
-    const ctx = this.ctx!
-    for (const [k, m] of [[1, 1], [2.76, 0.5], [5.4, 0.28], [8.93, 0.14]]) {
-      const osc = ctx.createOscillator()
-      osc.type = 'sine'
-      osc.frequency.value = f * k
-      const g = ctx.createGain()
-      const d = 4.5 / Math.sqrt(k)
-      g.gain.setValueAtTime(0.0001, t0)
-      g.gain.linearRampToValueAtTime(peak * m, t0 + 0.006)
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d)
-      osc.connect(g)
-      g.connect(this.bgmGain!)
-      this.verbSend(g, ctx)
-      this.finish(osc, [g], null, false)
-      osc.start(t0)
-      osc.stop(t0 + d + 0.05)
-    }
-  }
-
-  /** 숨 같은 바람: 소음을 좁은 대역으로 훑는다 */
-  private bgmWind(t0: number, dur: number, peak: number): void {
-    const ctx = this.ctx!
-    const src = ctx.createBufferSource()
-    src.buffer = this.noise
-    src.loop = true
-    const flt = ctx.createBiquadFilter()
-    flt.type = 'bandpass'
-    flt.Q.value = 5
-    flt.frequency.setValueAtTime(320, t0)
-    flt.frequency.linearRampToValueAtTime(1150, t0 + dur * 0.45)
-    flt.frequency.linearRampToValueAtTime(420, t0 + dur)
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t0)
-    g.gain.linearRampToValueAtTime(peak, t0 + dur * 0.4)
-    g.gain.linearRampToValueAtTime(0.0001, t0 + dur)
-    src.connect(flt)
-    flt.connect(g)
-    g.connect(this.bgmGain!)
-    this.verbSend(g, ctx)
-    this.finish(src, [flt, g], null, false)
-    src.start(t0)
-    src.stop(t0 + dur + 0.05)
-  }
-
-  /** 심장 박동: 낮고 둔한 쿵 */
-  private bgmHeart(t0: number, peak: number): void {
-    const ctx = this.ctx!
-    const osc = ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(86, t0)
-    osc.frequency.exponentialRampToValueAtTime(38, t0 + 0.16)
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t0)
-    g.gain.linearRampToValueAtTime(peak, t0 + 0.012)
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34)
-    osc.connect(g)
-    g.connect(this.bgmGain!)
-    this.finish(osc, [g], null, false)
-    osc.start(t0)
-    osc.stop(t0 + 0.38)
-  }
-
-  // ---------- 보스 배경음: 84 BPM 단조 (Dm - Dm - B♭ - A) ----------
-  // 전투 북(낮은 톰) · 금관처럼 굵은 화음 찌르기 · 8분 현악 반복 · 합창 두 음.
-  // 성나면(체력 30% 아래) 북이 잦아지고 16분 높은 반복이 더해진다. 던전 곡과 같은 조라 넘어갈 때 튀지 않는다.
-  private static readonly BOSS = [
-    { root: 36.71, chord: [146.8, 174.6, 220.0] }, // Dm
-    { root: 36.71, chord: [146.8, 174.6, 220.0] }, // Dm
-    { root: 29.14, chord: [116.5, 146.8, 174.6] }, // B♭
-    { root: 27.5, chord: [110.0, 138.6, 164.8] }, // A (화성 단조의 C#)
-  ]
-
-  private scheduleBoss(ctx: AudioContext): void {
-    const step16 = 60 / 84 / 4
-    const rage = this.boss === 2
-    while (this.bgmNextBeat < ctx.currentTime + 0.4) {
-      const t = this.bgmNextBeat
-      const step = this.bgmBeatIndex % 64
-      const bar = (step / 16) | 0
-      const s16 = step % 16
-      const ch = Sfx.BOSS[bar]
-      // 합창 두 음 (마디 내내)
-      if (s16 === 0) {
-        this.bgmNote(t, ch.chord[0] * 2, 'sine', step16 * 16, 0.07, 1400)
-        this.bgmNote(t, ch.chord[2] * 2 * 1.004, 'sine', step16 * 16, 0.05, 1400)
-      }
-      // 금관 찌르기: 1박 · 2박 뒤 엇박
-      if (s16 === 0 || s16 === 6) for (const f of ch.chord) this.bgmNote(t, f, 'sawtooth', step16 * (s16 === 0 ? 3 : 2), 0.08, 760)
-      // 8분 현악 반복 (근음 옥타브 · 5도)
-      if (s16 % 2 === 0) this.bgmNote(t, ch.root * (s16 % 4 === 0 ? 2 : 3), 'sawtooth', step16 * 1.6, 0.15, 520)
-      // 전투 북: 쿵 · 쿵 · 쿵, 넷째 마디(성나면 매 마디) 끝에 굴림
-      const roll = s16 >= 13 && (bar === 3 || rage)
-      if (s16 === 0 || s16 === 3 || s16 === 8 || (rage && s16 % 4 === 2) || roll) this.bgmTom(t, roll ? 0.45 : 0.8)
-      if (s16 === 4 || s16 === 12) this.bgmSnare(t, rage ? 0.15 : 0.09)
-      // 성남: 16분 높은 반복
-      if (rage) this.bgmNote(t, ch.chord[(s16 >> 1) % 3] * 4, 'triangle', step16 * 0.9, 0.045, 3000)
-      this.bgmNextBeat += step16
-      this.bgmBeatIndex++
-    }
-  }
-
-  /** 전투 북: 낮게 떨어지는 톰 + 가죽 치는 잡음 */
-  private bgmTom(t0: number, peak: number): void {
-    const ctx = this.ctx!
-    const osc = ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(120, t0)
-    osc.frequency.exponentialRampToValueAtTime(46, t0 + 0.3)
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(peak, t0)
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42)
-    osc.connect(g)
-    g.connect(this.bgmGain!)
-    this.finish(osc, [g], null, false)
-    osc.start(t0)
-    osc.stop(t0 + 0.46)
-    const src = ctx.createBufferSource()
-    src.buffer = this.noise
-    const flt = ctx.createBiquadFilter()
-    flt.type = 'lowpass'
-    flt.frequency.value = 520
-    const gn = ctx.createGain()
-    gn.gain.setValueAtTime(peak * 0.35, t0)
-    gn.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12)
-    src.connect(flt)
-    flt.connect(gn)
-    gn.connect(this.bgmGain!)
-    this.finish(src, [flt, gn], null, false)
-    src.start(t0)
-    src.stop(t0 + 0.14)
-  }
-
   /** 보스를 쓰러뜨렸다: 장조로 올라가는 금관 넷 + 심벌 */
   private bossWin(): void {
     const b = this.bus({ gain: 1, pan: 0, far: 0 }, 1)
+    if (this.sample('victory', b.node, b.t0, 1.2, 1, 0)) return
     ;[293.7, 370.0, 440.0, 587.3].forEach((f, i) => {
       this.tone(b.node, b.t0 + i * 0.13, 0.9 - i * 0.1, 'sawtooth', f, f, 0.16, 0.01)
       this.tone(b.node, b.t0 + i * 0.13, 0.9 - i * 0.1, 'sine', f * 2, f * 2, 0.12, 0.01)
@@ -2646,162 +2147,71 @@ export class Sfx {
     this.noiseBurst(b.node, b.t0 + 0.39, 1.2, 'highpass', 5200, 3800, 0.22)
   }
 
-  private scheduleBgm(): void {
-    const ctx = this.ctx
-    if (!ctx || !this.bgmGain || ctx.state !== 'running') return
-    // 메인 스레드가 예약 여유(0.3 ~ 0.4초)보다 오래 멈췄으면(지역 옮김 컴파일 · 가려진 창의 느린 타이머) 밀린 박을 지난 시각으로 걸어
-    // 한꺼번에 쏟지 않는다 — 그 박부터 지금 잇는다 (2026-11-12)
-    if (this.bgmNextBeat < ctx.currentTime) this.bgmNextBeat = ctx.currentTime + 0.05
-    if (this.ending) {
-      this.scheduleEnding(ctx)
-      return
-    }
-    if (this.bgmStyle !== 'chase' && this.boss <= 0 && !this.lite) this.scheduleAmb(ctx)
-    if (this.bgmStyle === 'dark') {
-      if (this.boss > 0) this.scheduleBoss(ctx)
-      else this.scheduleDark(ctx)
-      return
-    }
-    // 밝은 분위기: 평소엔 놀이곡, 보스전은 아래의 빠른 추격 곡(게임 쇼 같은 긴장)
-    if (this.bgmStyle === 'bright' && this.boss <= 0) {
-      this.scheduleBright(ctx)
-      return
-    }
-    const step16 = 60 / 132 / 4 // 16분음표 길이
-    this.intensity = Math.max(0, this.intensity - 0.0016)
-    while (this.bgmNextBeat < ctx.currentTime + 0.3) {
-      const t = this.bgmNextBeat
-      const i = this.bgmBeatIndex
-      const step = i % 64
-      const bar = (step / 16) | 0
-      const s16 = step % 16
-      const ch = Sfx.PROG[bar]
-      const hot = this.intensity > 0.35
+  // ---------- 배경음 · 환경음 (녹음된 곡 — public/music · tools/art/audio.py. 2026-12-23 까지는 모두 즉석 합성이었다) ----------
+  /** 'chase' = 투기장 · 'dark' · 'bright' */
+  private bgmStyle: 'chase' | 'dark' | 'bright' = 'chase'
+  /** 지금 지역의 막(0 ~ 3) · 마을인가 */
+  private musicAct = 0
+  private musicTown = true
+  private ending = false
+  /** 싸움 곡이 흐르는 중 (교전이 세지면 켜지고, 한참 조용하면 꺼진다) */
+  private fighting = false
+  private music: Music | null = null
+  private amb: Music | null = null
 
-      // 킥 (심장 박동처럼)
-      if (s16 === 0 || s16 === 6 || s16 === 8 || (hot && s16 === 14)) this.bgmKick(t)
-      // 스네어
-      if (s16 === 4 || s16 === 12) this.bgmSnare(t, 0.22)
-      if (hot && s16 === 15) this.bgmSnare(t, 0.12)
-      // 하이햇
-      if (s16 % 2 === 0) this.bgmHat(t, s16 % 4 === 0 ? 0.05 : 0.03)
-      else if (hot) this.bgmHat(t, 0.022)
-      // 16분 베이스 (8번째마다 옥타브 위로 튄다)
-      const bassF = ch.root * (s16 % 8 === 7 ? 2 : 1)
-      this.bgmNote(t, bassF, 'sawtooth', step16 * 0.85, 0.4, 220)
-      // 아르페지오 (엇박)
-      if (s16 % 2 === 1) {
-        const n = ch.notes[((s16 / 2) | 0) % 3]
-        this.bgmNote(t, n, 'triangle', step16 * 1.6, 0.16, 2600)
-      }
-      // 리드 모티프: 2·4마디에, 교전 중이면 항상
-      if (bar % 2 === 1 || hot) {
-        const lf = Sfx.LEAD[s16]
-        if (lf) this.bgmNote(t, lf, 'square', step16 * 2.2, hot ? 0.13 : 0.09, 3200)
-      }
-      // 8마디마다 긴장 상승음
-      if (step === 48 && this.intensity > 0.15) this.bgmRiser(t, step16 * 16)
-
-      this.bgmNextBeat += step16
-      this.bgmBeatIndex++
-    }
+  /** 세션이 지역이 바뀔 때 알린다 */
+  setArea(act: number, town: boolean): void {
+    this.musicAct = act
+    this.musicTown = town
+    if (town) this.intensity = 0
   }
 
-  private bgmNote(t0: number, f: number, type: OscillatorType, dur: number, peak: number, cutoff: number): void {
-    const ctx = this.ctx!
-    const osc = ctx.createOscillator()
-    osc.type = type
-    osc.frequency.value = f
-    const flt = ctx.createBiquadFilter()
-    flt.type = 'lowpass'
-    flt.frequency.value = cutoff
-    flt.Q.value = 1.2
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t0)
-    g.gain.linearRampToValueAtTime(peak, t0 + 0.012)
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-    osc.connect(flt)
-    flt.connect(g)
-    g.connect(this.bgmGain!)
-    this.finish(osc, [flt, g], null, false)
-    osc.start(t0)
-    osc.stop(t0 + dur + 0.05)
+  /** 엔딩 창이 열려 있는 동안 엔딩 곡 */
+  setEnding(on: boolean): void {
+    this.ending = on
   }
 
-  private bgmKick(t0: number): void {
-    const ctx = this.ctx!
-    const osc = ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(150, t0)
-    osc.frequency.exponentialRampToValueAtTime(42, t0 + 0.12)
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(0.9, t0)
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22)
-    osc.connect(g)
-    g.connect(this.bgmGain!)
-    this.finish(osc, [g], null, false)
-    osc.start(t0)
-    osc.stop(t0 + 0.26)
+  setBgmStyle(style: 'chase' | 'dark' | 'bright'): void {
+    this.bgmStyle = style
+    if (this.ctx) this.loadSamples(this.ctx)
   }
 
-  private bgmSnare(t0: number, peak: number): void {
-    const ctx = this.ctx!
-    const src = ctx.createBufferSource()
-    src.buffer = this.noise
-    const flt = ctx.createBiquadFilter()
-    flt.type = 'bandpass'
-    flt.frequency.value = 1900
-    flt.Q.value = 0.8
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(peak, t0)
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16)
-    src.connect(flt)
-    flt.connect(g)
-    g.connect(this.bgmGain!)
-    this.finish(src, [flt, g], null, false)
-    src.start(t0)
-    src.stop(t0 + 0.18)
+  startBgm(): void {
+    this.bgmOn = true
+    if (this.ctx && !this.bgmTimer) this.bgmTimer = window.setInterval(() => this.pickBgm(), 250)
   }
 
-  private bgmHat(t0: number, peak: number): void {
-    const ctx = this.ctx!
-    const src = ctx.createBufferSource()
-    src.buffer = this.noise
-    const flt = ctx.createBiquadFilter()
-    flt.type = 'highpass'
-    flt.frequency.value = 7000
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(peak, t0)
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.045)
-    src.connect(flt)
-    flt.connect(g)
-    g.connect(this.bgmGain!)
-    this.finish(src, [flt, g], null, false)
-    src.start(t0)
-    src.stop(t0 + 0.06)
+  stopBgm(): void {
+    this.bgmOn = false
+    clearInterval(this.bgmTimer)
+    this.bgmTimer = 0
+    this.music?.play(null)
+    this.amb?.play(null)
   }
 
-  /** 서서히 차오르는 긴장음 */
-  private bgmRiser(t0: number, dur: number): void {
-    const ctx = this.ctx!
-    const src = ctx.createBufferSource()
-    src.buffer = this.noise
-    src.loop = true
-    const flt = ctx.createBiquadFilter()
-    flt.type = 'bandpass'
-    flt.Q.value = 6
-    flt.frequency.setValueAtTime(400, t0)
-    flt.frequency.exponentialRampToValueAtTime(5200, t0 + dur)
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t0)
-    g.gain.linearRampToValueAtTime(0.16, t0 + dur * 0.85)
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-    src.connect(flt)
-    flt.connect(g)
-    g.connect(this.bgmGain!)
-    this.finish(src, [flt, g], null, false)
-    src.start(t0)
-    src.stop(t0 + dur + 0.1)
+  /** 지금 흘러야 할 곡 · 환경음 (영상 도구도 쓴다) */
+  bgmNow(): { music: string; amb: string | null } {
+    if (this.intensity > 0.75) this.fighting = true
+    else if (this.intensity < 0.12) this.fighting = false
+    if (this.bgmStyle === 'chase') return { music: 'arena', amb: null }
+    const dark = this.bgmStyle === 'dark'
+    const p = dark ? 'd' : 'b'
+    const amb = !dark ? 'amb_bright' : this.musicTown ? 'amb_town' : ['amb_field', 'amb_forest', 'amb_sewer', 'amb_hell'][this.musicAct]
+    if (this.ending) return { music: `${p}_end`, amb: null }
+    if (this.boss > 0) return { music: dark && this.musicAct === 3 ? 'd_lord' : `${p}_boss`, amb }
+    if (this.musicTown) return { music: `${p}_town`, amb }
+    if (this.fighting) return { music: dark ? `d_fight${1 + (this.musicAct % 2)}` : 'b_fight', amb }
+    return { music: `${p}_act${this.musicAct + 1}`, amb }
+  }
+
+  private pickBgm(): void {
+    if (!this.ctx || !this.bgmGain || this.ctx.state !== 'running') return
+    this.intensity = Math.max(0, this.intensity - 0.0095)
+    this.music ??= new Music(this.ctx, this.bgmGain, (n) => `${import.meta.env.BASE_URL}music/${n}.ogg`)
+    this.amb ??= new Music(this.ctx, this.bgmGain, (n) => `${import.meta.env.BASE_URL}sfx/${n}_0.ogg`)
+    const { music, amb } = this.bgmNow()
+    this.music.play(music, this.boss > 0 || this.fighting ? 1.2 : 3)
+    this.amb.play(this.lite ? null : amb)
   }
 
   dispose(): void {

@@ -9,7 +9,7 @@
 // 모양은 어두운 쇠 바탕 + 바랜 금테 + 명조체 제목. 수치는 읽기 쉬운 고딕.
 
 import { bt, isBright } from '../game/skin'
-import { CHARACTERS, CharacterDef, ROLE_INFO } from '../core/characters'
+import { CHARACTERS, ROLE_INFO } from '../core/characters'
 import { focusCost, nodeCd, variantKind, nodeSkill, slotNode } from '../core/skills'
 import { FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_PARTYDR, FX_SNIPE, FX_SWIFT, FX_WHIRL, SKILLS, SkillId } from '../core/skills'
 import { keyLabel, skillKeyLabel } from '../game/keymap'
@@ -19,8 +19,7 @@ import { AREAS, QUESTS, RIFT_TICKS, areaDef, areaLevel, isTown } from '../core/w
 import { WEAPONS } from '../core/weapons'
 import { LEVEL_CAP, MASTERY_XP, masteryFree, myGoldText, xpNeed, ST_CDR } from '../core/items'
 import { DON_SEAL } from '../core/donate'
-import { drawPortrait } from './character'
-import { drawDashIcon, drawSkillIcon } from './skillIcons'
+import { drawArt, drawFrame } from './art'
 import type { RenderOptions } from './hud'
 import { koLines } from '../ui/koBreak'
 import { drawFlashBar, drawGhostBar, hpGhost } from './hpGhost'
@@ -34,11 +33,11 @@ const GOLD_HI = '#f1d58a'
  * HUD 뼈대 색 (2026-10-08 퀄리티 4단계): 공포스러움 = 쇠 · 금 / 철면수심전용 = "캔디 나이트" — 짙은 자주 바탕 · 분홍 테 · 민트 점.
  * 글자는 둘 다 밝은 색이라 바탕은 어둡게 둔다(대비 그대로). 패널 · 오브 고리 · 스킬 칸 틀만 바꾼다.
  */
-const IRON = { top: 'rgba(28,24,21,0.94)', bottom: 'rgba(10,9,8,0.94)', edge: 'rgba(201,162,74,0.55)', inner: 'rgba(201,162,74,0.18)', gem: GOLD,
-  ring: ['#1a1614', '#4a3f33', '#0c0a09'], ringEdge: 'rgba(201,162,74,0.8)', ringInner: 'rgba(241,213,138,0.35)', glass: '#070606',
+const IRON = { top: 'rgba(28,24,21,0.94)', bottom: 'rgba(10,9,8,0.94)', edge: 'rgba(201,162,74,0.55)', inner: 'rgba(201,162,74,0.18)', art: 'd',
+  glass: '#070606',
   slot: ['#191512', '#0d0b09', '#141110'], slotEdge: 'rgba(201,162,74,0.8)', slotIdle: 'rgba(120,100,70,0.5)' }
-const CANDY = { top: 'rgba(58,34,72,0.95)', bottom: 'rgba(30,18,40,0.95)', edge: 'rgba(255,158,196,0.75)', inner: 'rgba(127,220,192,0.28)', gem: '#7fdcc0',
-  ring: ['#2a1834', '#7a4a8a', '#1a0e22'], ringEdge: 'rgba(255,158,196,0.9)', ringInner: 'rgba(127,220,192,0.45)', glass: '#120a18',
+const CANDY = { top: 'rgba(58,34,72,0.95)', bottom: 'rgba(30,18,40,0.95)', edge: 'rgba(255,158,196,0.75)', inner: 'rgba(127,220,192,0.28)', art: 'b',
+  glass: '#120a18',
   slot: ['#3a2448', '#22142c', '#2c1a38'], slotEdge: 'rgba(255,158,196,0.85)', slotIdle: 'rgba(170,120,180,0.5)' }
 const hudSkin = () => (isBright() ? CANDY : IRON)
 
@@ -101,7 +100,6 @@ function thinBar(c: CanvasRenderingContext2D, x: number, y: number, w: number, h
   c.restore()
 }
 
-/** 쇠 패널: 어두운 바탕 + 금테 두 줄 + 모서리 마름모 장식 */
 /**
  * 바닥 아이템 이름표 바탕 (2026-10-17 사용자: "바닥에 떨어진 아이템 이름 칸이 퀄리티가 유독 낮아 보인다 — 글씨 배경이 검은색에 흐릿하고
  * 작아 따로 있는 느낌"): 예전에는 거의 불투명한 검은 네모에 얇은 테두리였다. 이제 HUD 칸과 같은 결(🌙 쇠빛 · ☀ 캔디 나이트 그라데이션 ·
@@ -125,6 +123,7 @@ export function dropLabelPanel(c: CanvasRenderingContext2D, x: number, y: number
   c.restore()
 }
 
+/** 쇠 패널: 어두운 바탕 + 금테 두 줄, ornate = 그려 둔 테두리 */
 export function ironPanel(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, ornate = true): void {
   c.save()
   const P = hudSkin()
@@ -142,49 +141,18 @@ export function ironPanel(c: CanvasRenderingContext2D, x: number, y: number, w: 
   c.lineWidth = 1
   rr(c, x + 4, y + 4, w - 8, h - 8, 2)
   c.stroke()
-  if (ornate) {
-    c.fillStyle = P.gem
-    for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
-      c.beginPath()
-      c.moveTo(px, py - 5)
-      c.lineTo(px + 5, py)
-      c.lineTo(px, py + 5)
-      c.lineTo(px - 5, py)
-      c.closePath()
-      c.fill()
-    }
-  }
+  if (ornate) drawFrame(c, `hud/panel_${P.art}`, x - 6, y - 6, w + 12, h + 12, 18)
   c.restore()
 }
 
 /**
  * 오브: 둥근 유리 안에 물이 차 있다. k = 0..1 채움. 수면은 천천히 출렁이고, 위쪽엔 유리 반사.
- * 둘레는 쇠 고리 + 금테.
+ * 둘레는 그려 둔 고리(hud/orb_*).
  */
 function orb(h: HudCtx, cx: number, cy: number, r: number, k: number, liquid: [string, string], label: string, sub: string, pulse = 0, ghost = k, flash = 0): void {
   const c = h.ctx
   c.save()
-  // 바깥 쇠 고리
   const P = hudSkin()
-  const ring = c.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.22)
-  ring.addColorStop(0, P.ring[0])
-  ring.addColorStop(0.55, P.ring[1])
-  ring.addColorStop(1, P.ring[2])
-  c.fillStyle = ring
-  c.beginPath()
-  c.arc(cx, cy, r * 1.2, 0, Math.PI * 2)
-  c.fill()
-  c.strokeStyle = P.ringEdge
-  c.lineWidth = 2
-  c.beginPath()
-  c.arc(cx, cy, r * 1.2, 0, Math.PI * 2)
-  c.stroke()
-  // 고리 안쪽에 얇은 금선 하나 더 (두 겹이라야 쇠테처럼 보인다)
-  c.strokeStyle = P.ringInner
-  c.lineWidth = 1
-  c.beginPath()
-  c.arc(cx, cy, r * 1.07, 0, Math.PI * 2)
-  c.stroke()
   // 안쪽 어두운 유리
   c.fillStyle = P.glass
   c.beginPath()
@@ -251,19 +219,20 @@ function orb(h: HudCtx, cx: number, cy: number, r: number, k: number, liquid: [s
   c.beginPath()
   c.arc(cx, cy, r, 0, Math.PI * 2)
   c.fill()
-  // 글자: 수치는 가운데, **딸린 말(/ 최대 · 집중)은 고리 밖 아래**로 — 물 위에 겹쳐 쓰면 읽기 어렵다 (2026-09-20)
+  drawArt(c, `hud/orb_${P.art}`, cx, cy, r * 3.36)
+  // 글자: 수치는 가운데, 딸린 말(/ 최대 · 집중)은 그 아래 어두운 명패에 (물 위에 그냥 쓰면 읽기 어렵다 — 2026-09-20)
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.font = `800 ${Math.round(r * 0.46)}px ${SANS}`
   c.lineWidth = 5
   c.strokeStyle = 'rgba(0,0,0,0.8)'
-  c.strokeText(label, cx, cy - 1)
+  c.strokeText(label, cx, cy - 5)
   c.fillStyle = '#f7f1e6'
-  c.fillText(label, cx, cy - 1)
+  c.fillText(label, cx, cy - 5)
   if (sub) {
     c.font = `700 ${Math.round(r * 0.21)}px ${SANS}`
     const w = c.measureText(sub).width + 12
-    const by2 = cy + r * 1.2 - 8
+    const by2 = cy + r * 0.36
     c.fillStyle = 'rgba(10,9,8,0.9)'
     rr(c, cx - w / 2, by2, w, 15, 4)
     c.fill()
@@ -334,10 +303,11 @@ function slot(h: HudCtx, x: number, y: number, s: number, key: string, cdK: numb
     c.fillText(txt, x + s / 2, y + s / 2)
     c.restore()
   }
+  drawArt(c, `hud/slot_${P.art}`, x + s / 2, y + s / 2, s + 8)
   // 버프 지속 중: 아래쪽 금색 막대
   if (active > 0) {
     c.fillStyle = GOLD_HI
-    c.fillRect(x + 4, y + s - 5, (s - 8) * Math.min(1, active), 2.5)
+    c.fillRect(x + 5, y + s - 8, (s - 10) * Math.min(1, active), 3)
   }
   // 키 표시: **칸 밖 아래**에 명패로 (2026-09-20 사용자 "글씨가 아이콘과 겹친다" — 전에는 칸 안쪽이라 그림을 가렸다)
   c.save()
@@ -391,7 +361,6 @@ function sealMark(c: CanvasRenderingContext2D, x: number, y: number, s: number, 
 export class D4Hud {
   /** 오른쪽 위 추적 칸(퀘스트)의 아래 끝 (논리 좌표 — 세션이 시점 · 모드 스위치를 그 아래에 둔다) */
   trackerBottom = 0
-  private portraits = new Map<string, HTMLCanvasElement>()
   /** 마우스를 올린 스킬 칸 (툴팁) 과 올려 둔 시간 */
   private hoverSlot = -1
   private hoverT = 0
@@ -400,31 +369,12 @@ export class D4Hud {
     return this.hoverSlot >= 0
   }
 
-  /** 파티 초상 (한 번 그려 둔다 — drawPortrait 는 무겁다) */
-  private portrait(def: CharacterDef): HTMLCanvasElement {
-    let cv = this.portraits.get(def.id)
-    if (!cv) {
-      cv = document.createElement('canvas')
-      cv.width = 64
-      cv.height = 64
-      cv.style.width = '64px'
-      cv.style.height = '64px'
-      try {
-        drawPortrait(cv, def)
-      } catch {
-        /* 그림이 실패해도 판은 돈다 */
-      }
-      this.portraits.set(def.id, cv)
-    }
-    return cv
-  }
-
   /** 아래 가운데 묶음: 체력 오브 · 스킬 바 · 탄약 오브 · 기력 · 경험치 */
   drawBottom(h: HudCtx, me: PlayerState, cursor?: { x: number; y: number }, dt = 0.016): void {
     const c = h.ctx
     const cx = h.W / 2
-    const R = 54
-    const baseY = h.H - 70
+    const R = 46
+    const baseY = h.H - 76
     const w = WEAPONS[me.weapon]
     // ---- 스킬 바
     const S = 52
@@ -480,7 +430,7 @@ export class D4Hud {
       const cost = focusCost(def, me.build, node)
       const poor = !def.ult && me.focus < cost
       const active = this.activeFor(id, me)
-      slot(h, slotX(pos), by, S, skillKeyLabel(k), poor && cdK <= 0 ? 1 : cdK, (me.cd[k] ?? 0) / 60, (dim) => drawSkillIcon(c, id, slotX(pos) + S / 2, by + S / 2, S * 0.62, dim || poor), def.ult === true, active)
+      slot(h, slotX(pos), by, S, skillKeyLabel(k), poor && cdK <= 0 ? 1 : cdK, (me.cd[k] ?? 0) / 60, (dim) => drawArt(c, `skill/${id}`, slotX(pos) + S / 2, by + S / 2, S - 4, dim || poor ? 0.45 : 1), def.ult === true, active)
       if (seal > 0 && !def.ult) sealMark(c, slotX(pos), by, S, h.t)
       rects.push({ x: slotX(pos), y: by, id, i: k, cd: (cdTotal * (1 - (me.st[ST_CDR] ?? 0) / 100)) / 60 })
     })
@@ -508,7 +458,7 @@ export class D4Hud {
     // 구르기: 던전은 충전 2 (작은 점), 투기장은 기력
     const dashCd = me.dashCooldown / Math.max(1, CHARACTERS[me.char].dashCooldown * 1.6)
     const dungeon = me.dashCharges !== undefined && this.dungeon
-    slot(h, slotX(5), by, S, keyLabel('dash'), dungeon ? (me.dashCharges > 0 ? 0 : dashCd) : me.stamina < 34 ? 1 : dashCd, me.dashCooldown / 60, (dim) => drawDashIcon(c, slotX(5) + S / 2, by + S / 2, S * 0.62, dim))
+    slot(h, slotX(5), by, S, keyLabel('dash'), dungeon ? (me.dashCharges > 0 ? 0 : dashCd) : me.stamina < 34 ? 1 : dashCd, me.dashCooldown / 60, (dim) => drawArt(c, 'skill/dash', slotX(5) + S / 2, by + S / 2, S - 4, dim ? 0.45 : 1))
     if (dungeon) {
       for (let q = 0; q < 2; q++) {
         c.fillStyle = q < me.dashCharges ? '#7fd0f0' : 'rgba(255,255,255,0.15)'
@@ -519,12 +469,7 @@ export class D4Hud {
     }
     // 무기 (재장전이 없다 — 2026-09-19): 그림과 이름만
     // 무기 이름은 칸 안에 겹쳐 쓰지 않고 **칸 위**에 적는다 (2026-09-20 — 전에는 그림 위에 글자가 얹혔다)
-    slot(h, slotX(6), by, S, '좌클릭', 0, 0, (dim) => {
-      c.save()
-      c.globalAlpha = dim ? 0.4 : 1
-      drawWeaponGlyph(c, slotX(6) + S / 2, by + S / 2, me.weapon)
-      c.restore()
-    })
+    slot(h, slotX(6), by, S, '좌클릭', 0, 0, () => drawArt(c, `weapon/${me.weapon}`, slotX(6) + S / 2, by + S / 2, S - 8))
     c.save()
     c.font = `700 9.5px ${SANS}`
     c.textAlign = 'center'
@@ -581,13 +526,13 @@ export class D4Hud {
     const lowPulse = me.alive && !me.downed && hpK < 0.3 ? 0.5 + 0.5 * Math.sin(h.t * 6) : 0
     const hpLabel = me.downed ? '쓰러짐' : !me.alive ? (me.out ? '탈락' : '사망') : `${Math.ceil(me.hp)}`
     const hg = hpGhost(`orb${me.id}`, me.alive ? hpK : 0)
-    orb(h, bx - R - 26, baseY - 6, R, me.alive ? hpK : 0, me.downed ? ['#5a5050', '#2a2424'] : ['#d8382a', '#5a0a0a'], hpLabel, me.alive && !me.downed ? `/ ${me.maxHp}` : '', lowPulse, hg.ghost, hg.flash)
+    orb(h, bx - R - 28, baseY - 10, R, me.alive ? hpK : 0, me.downed ? ['#5a5050', '#2a2424'] : ['#d8382a', '#5a0a0a'], hpLabel, me.alive && !me.downed ? `/ ${me.maxHp}` : '', lowPulse, hg.ghost, hg.flash)
     // ---- 집중 오브 (오른쪽, D4): 총이 맞으면 차고 스킬이 쓴다 (던전). 투기장은 예전처럼 탄약
     if (this.dungeon) {
-      orb(h, bx + barW + R + 26, baseY - 6, R, me.focus / 100, ['#4a8aff', '#0a1a5a'], `${Math.floor(me.focus)}`, '집중', 0)
+      orb(h, bx + barW + R + 28, baseY - 10, R, me.focus / 100, ['#4a8aff', '#0a1a5a'], `${Math.floor(me.focus)}`, '집중', 0)
     } else {
     // 투기장: 탄약이 없어졌으니 오른쪽 오브는 기력(구르기·달리기)
-    orb(h, bx + barW + R + 26, baseY - 6, R, stK, ['#e2b24a', '#5a3a0c'], `${Math.floor(me.stamina)}`, `기력 · ${w.name}`, 0)
+    orb(h, bx + barW + R + 28, baseY - 10, R, stK, ['#e2b24a', '#5a3a0c'], `${Math.floor(me.stamina)}`, `기력 · ${w.name}`, 0)
     }
 
     // ---- 툴팁: 스킬 칸에 커서를 잠시 올리면 이름·설명 (디아블로처럼)
@@ -997,7 +942,7 @@ export class D4Hud {
       c.clip()
       c.fillStyle = '#1a1614'
       c.fillRect(x + 7, y + 6, 38, 38)
-      c.drawImage(this.portrait(def), x + 5, y + 4, 42, 42)
+      drawArt(c, `face/${def.id}`, x + 26, y + 26, 38)
       if (!p.alive || p.downed || gone) {
         c.fillStyle = 'rgba(120,0,0,0.45)'
         c.fillRect(x + 7, y + 6, 38, 38)
@@ -1100,19 +1045,4 @@ function wrap(c: CanvasRenderingContext2D, text: string, maxW: number): string[]
   }
   if (cur) out.push(cur)
   return out
-}
-
-/** 무기 칸 그림: 덕의 무기 실루엣을 칸 크기에 맞춰 */
-function drawWeaponGlyph(c: CanvasRenderingContext2D, cx: number, cy: number, w: PlayerState['weapon']): void {
-  c.save()
-  c.translate(cx, cy)
-  c.scale(0.62, 0.62)
-  drawWeaponIconRef?.(c, 0, 0, w)
-  c.restore()
-}
-
-/** hud.ts 의 drawWeaponIcon (순환 import 를 피하려고 주입받는다) */
-let drawWeaponIconRef: ((c: CanvasRenderingContext2D, x: number, y: number, w: PlayerState['weapon']) => void) | null = null
-export function setWeaponIconPainter(f: (c: CanvasRenderingContext2D, x: number, y: number, w: PlayerState['weapon']) => void): void {
-  drawWeaponIconRef = f
 }

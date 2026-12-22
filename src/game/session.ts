@@ -37,7 +37,7 @@ import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, realM
 import { activeSlot, commitSheet, playerSheet, saveFailed, sheetOf } from './save'
 import { Inventory } from '../ui/inventory'
 import { WEAPONS } from '../core/weapons'
-import { drawPortrait } from '../render/character'
+import { artUrl } from '../render/art'
 import { Lockstep, wantDelay } from '../net/lockstep'
 import { CtlMessage, LobbyLink, RoomLink, levelBlock } from '../net/room'
 import { banPeer, isBanned } from '../net/bans'
@@ -949,6 +949,7 @@ export class Session {
         ? `${tag}${a.act + 1}막 · ${a.lore ?? '안전지대'}`
         : `${tag}지역 레벨 ${areaLevel(a.id, t)}${a.lore ? ` · ${a.lore}` : ''}`
     this.renderer.banner(a.name, sub)
+    this.renderer.areaCard(a.name, sub, a.links.map((id) => areaDef(id).map))
   }
 
   /** 곁에서 싸우는 괴물이 있나 (웨이포인트 창을 열지 말지 — 2026-09-25) */
@@ -1541,11 +1542,9 @@ export class Session {
     CHARACTER_LIST.forEach((c, i) => {
       const el = document.createElement('button')
       el.className = 'pick' + (c.id === cur ? ' on' : '')
-      el.innerHTML = `<canvas></canvas><b>${c.name}</b><small>${WEAPONS[c.weapon].name} · HP ${c.maxHp}<br>${c.passiveName}</small>${i < 9 ? `<span class="key">${i + 1}</span>` : ''}`
+      el.innerHTML = `<img class="face" src="${artUrl(`face/${c.id}`)}" alt=""><b>${c.name}</b><small>${WEAPONS[c.weapon].name} · HP ${c.maxHp}<br>${c.passiveName}</small>${i < 9 ? `<span class="key">${i + 1}</span>` : ''}`
       el.onclick = () => (this.input.pendingChar = i + 1)
       grid.appendChild(el)
-      const cv = el.querySelector('canvas') as HTMLCanvasElement
-      requestAnimationFrame(() => drawPortrait(cv, c))
     })
     this.overlay.hidden = false
     this.pickerOpen = true
@@ -2395,6 +2394,7 @@ export class Session {
     const view = this.view()
     this.skills.refresh()
     this.waypoints.refresh()
+    this.stage.classList.toggle('covering', this.renderer.covering && !this.arena)
     this.chars.refresh()
     this.quests.refresh()
     this.syncWinButtons()
@@ -2894,6 +2894,7 @@ export class Session {
     ]
     const el = document.createElement('div')
     el.className = 'game-load'
+    if (!this.arena) el.style.backgroundImage = `url(${artUrl(`place/${isBright() ? 'b' : 'd'}_${this.map.id}`)})`
     el.innerHTML = `<div class="bi"><div class="bl">배도라지<b>알</b>PG</div><div class="bb"><i></i></div><div class="bm">${msg}</div><div class="bt">${tips[Math.floor(Math.random() * tips.length)]}</div></div>`
     this.root.appendChild(el)
     this.loadEl = el

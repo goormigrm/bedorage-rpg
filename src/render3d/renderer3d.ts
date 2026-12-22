@@ -2,7 +2,6 @@
 // 카메라: 고정 피치 55°, 요 45° 고정(camera.ts). HUD 는 2D 캔버스 오버레이. 인원 2~4명.
 
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CHARACTERS, headHitScale } from '../core/characters'
 import { inZone, zoneEscape } from '../core/bosszone'
 import { angleToRad } from '../core/fixedmath'
@@ -51,17 +50,23 @@ import { BASE_H, BASE_W, GL_PIXELS, Hud, RenderOptions, STAGE_SCALE, ScreenText,
 import { dropLabelPanel } from '../render/d4hud'
 import { renderMapTiles } from '../render/minimap'
 import { PITCH, YAW, worldDirToScreen } from './camera'
-import { CharacterRig, buildCharacter, buildGun, enableXray, facesOf, setRigDisposer, setRigOpacity, makeShield } from './character3d'
-import { Face, bodyTexture } from './faceTexture'
-import { gunMat } from './weapon3d'
-import { Bake } from './bake'
+import { beam, chest, gate, kitMesh, rift, runeRing, tickProps, vortex, waypoint } from './hd/props'
+import { DC_AURA, DC_CIRCLE, DC_CONE, DC_LINE, DC_POOL, DC_RING, DC_WAVE, Decal, decal } from './hd/decal'
+import { CharacterRig, buildCharacter, buildGun, enableXray, setRigDisposer, setRigOpacity, makeShield } from './character3d'
+import { FACES, Face, charFace } from './hd/charBody'
+import { itemMesh } from './weapon3d'
 import { VIEW_RADIUS_TILES, Viewer, Vision, canSee, fogStructures, setBossHole, setNearFade } from './vision'
 import { fitMiniLabel } from '../render/miniLabel'
 import { Sky } from './sky'
+import { envFor } from './hd/env'
+import { PUSH } from './hd/grass'
+import { airOf, hdLook } from './hd/look'
 import { NEAR_GRAIN, U, World3D, buildWorld, paintFloorSteps } from './world3d'
 import { buildNpc } from './npc3d'
 import { MonsterView, isQuadruped, monsterTop } from './monsters3d'
-import { BloodDecals, SPLAT_DROPS, SPLAT_POOL, SPLAT_SPRAY } from './blood'
+import { FX } from './fxAtlas'
+import { drawCover, preloadArt } from '../render/art'
+import { BloodDecals, SCORCH, SPLAT_DROPS, SPLAT_POOL, SPLAT_SPRAY } from './blood'
 import { DARK_VIEW_TILES, DON_DARK, DON_SHAKE } from '../core/donate'
 import { bt, isBright, registerText } from '../game/skin'
 import type { Tomb } from '../game/stream'
@@ -210,13 +215,11 @@ interface DuckVis {
 
 interface Flash {
   light: THREE.PointLight
-  /** 총구 섬광 구 (없으면 빛만) */
-  mesh: THREE.Mesh | null
   life: number
 }
 
 interface Ring {
-  mesh: THREE.Mesh
+  mesh: Decal
   life: number
   max: number
   r0: number
@@ -389,7 +392,7 @@ export class Renderer3D {
   /** 스킬 연출: 땅의 무대(스포트라이트) · 던진 수류탄 · 버프 고리 */
   private zoneMeshes = new Map<number, THREE.Group>()
   private throwMeshes = new Map<number, THREE.Mesh>()
-  private auras: THREE.Mesh[] = []
+  private auras: Decal[] = []
   /** 투기장: 나를 마지막으로 죽인 사람 (복수 알림) */
   private lastKiller = -1
   /** 계단 (층마다) */
@@ -438,9 +441,6 @@ export class Renderer3D {
    */
   ready = false
   private readonly partDummy = new THREE.Object3D()
-  private ringGeo = new THREE.RingGeometry(0.85, 1, 32)
-  private thinRingGeo = new THREE.RingGeometry(0.975, 1, 72)
-  private thinPool: THREE.Mesh[] = []
   private slashPool: THREE.Mesh[] = []
   private trailPool: THREE.Mesh[] = []
   private trails: SwingTrail[] = []
@@ -456,82 +456,32 @@ export class Renderer3D {
     neck: new THREE.CylinderGeometry(0.035, 0.04, 0.12, 6),
     neckMat: new THREE.MeshLambertMaterial({ color: 0xd8c8a8 }),
     box: new THREE.BoxGeometry(0.22, 0.12, 0.3),
-    beams: [] as THREE.CylinderGeometry[],
-    beamMats: [] as THREE.MeshBasicMaterial[],
+    /** 등급마다 빛기둥 · 바닥 고리 견본 하나 (도형 · 재질을 같이 쓴다) */
+    beams: [] as THREE.Mesh[],
+    rings: [] as THREE.Mesh[],
     boxMats: [] as THREE.MeshLambertMaterial[],
-    /** 떨어진 아이템 모양 (2026-11-12 — 전에는 모두 작은 색 상자): 무기는 그 무기 모양 · 투구 · 갑옷 · 반지 · 목걸이는 작은 모형. 종류마다 하나를 만들어 같이 쓴다 */
-    items: new Map<string, THREE.BufferGeometry>(),
-    itemMats: [] as THREE.Material[],
-    ring: new THREE.RingGeometry(0.3, 0.38, 28).rotateX(-Math.PI / 2),
-    ringMats: [] as THREE.MeshBasicMaterial[],
+    /** 떨어진 아이템 모형 (종류 · 등급마다 하나 — 떨어진 것마다 clone, 도형 · 재질은 같이 쓴다) */
+    items: new Map<string, THREE.Object3D>(),
   }
-  /** 떨어진 아이템의 모양: 무기 = 손에 드는 모양 그대로(등급 장식 빼고) · 나머지 = 칸마다 작은 모형(등급 색 테 · 보석) */
-  private dropShape(it: Item): THREE.BufferGeometry {
-    const R = this.dropRes
+  /** 떨어진 아이템의 모습: 무기 = 손에 드는 그 무기 · 나머지 = 칸마다 작은 모형. 등급 색 빛이 가장자리에 돈다 (weapon3d weaponMat) */
+  private dropShape(it: Item): THREE.Object3D {
     const wid = it.slot === SLOT_WEAPON ? (WEAPON_IDS[it.wt] ?? 'rifle') : ''
-    const key = it.slot === SLOT_WEAPON ? `w${wid}:${meatOf(it)}` : `s${it.slot}:${it.rarity}`
-    let g = R.items.get(key)
-    if (g) return g
-    if (it.slot === SLOT_WEAPON) {
-      const w = WEAPONS[wid as keyof typeof WEAPONS]
-      const b = buildGun(w, 0.42, meatOf(it))
-      const ms = b.group.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.Mesh[]
-      g = ms[0].geometry
+    const key = `${it.slot}:${wid}:${wid ? meatOf(it) : 0}:${it.rarity}`
+    let o = this.dropRes.items.get(key)
+    if (!o) {
+      const m = wid ? buildGun(WEAPONS[wid as keyof typeof WEAPONS], 0.42, meatOf(it), it.rarity).group : itemMesh(it.slot === SLOT_HELM ? 'd_it_helm' : it.slot === SLOT_ARMOR ? 'd_it_armor' : it.slot === SLOT_RING ? 'd_it_ring' : 'd_it_neck', it.rarity)
       // 손 자리(원점)가 아니라 가운데를 축으로 돈다 · 근접 무기는 길어서 줄인다
-      g.computeBoundingBox()
-      const c = g.boundingBox!.getCenter(new THREE.Vector3())
-      g.translate(-c.x, -c.y, -c.z)
-      const len = g.boundingBox!.max.z - g.boundingBox!.min.z
-      g.scale(...(new Array(3).fill(Math.min(1.5, 0.62 / len)) as [number, number, number]))
-      for (const m of ms) {
-        if (m !== ms[0]) m.geometry.dispose()
-        ;(m.material as THREE.Material).dispose()
-      }
-    } else {
-      const c = new THREE.Color(itemColor(it)).getHex()
-      const STEEL = 0x8a93a0
-      const b = new Bake()
-      if (it.slot === SLOT_HELM) {
-        b.add(new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), STEEL)
-        b.add(new THREE.TorusGeometry(0.152, 0.022, 6, 18).rotateX(Math.PI / 2), c)
-        b.add(new THREE.BoxGeometry(0.03, 0.1, 0.2).translate(0, 0.12, 0), c)
-      } else if (it.slot === SLOT_ARMOR) {
-        b.add(new THREE.CylinderGeometry(0.13, 0.1, 0.22, 10).scale(1, 1, 0.6), STEEL)
-        for (const sd of [-1, 1]) b.add(new THREE.SphereGeometry(0.065, 8, 6).translate(sd * 0.14, 0.09, 0), c)
-        b.add(new THREE.TorusGeometry(0.105, 0.016, 5, 14).rotateX(Math.PI / 2).scale(1, 1, 0.6).translate(0, -0.1, 0), c)
-        b.add(new THREE.OctahedronGeometry(0.04).scale(1, 1.2, 0.5).translate(0, 0.02, 0.075), c)
-      } else if (it.slot === SLOT_RING) {
-        b.add(new THREE.TorusGeometry(0.09, 0.022, 6, 18), 0xe0b548)
-        b.add(new THREE.OctahedronGeometry(0.05).translate(0, 0.12, 0), c)
-      } else {
-        b.add(new THREE.TorusGeometry(0.11, 0.012, 5, 18).translate(0, 0.06, 0), 0xe0b548)
-        b.add(new THREE.OctahedronGeometry(0.06).scale(0.8, 1.2, 0.5).translate(0, -0.08, 0), c)
-      }
-      g = b.geometry()
+      const box = new THREE.Box3().setFromObject(m)
+      const k = Math.min(1.5, 0.62 / (box.max.z - box.min.z))
+      m.scale.multiplyScalar(k)
+      m.position.sub(box.getCenter(new THREE.Vector3()).multiplyScalar(k))
+      o = new THREE.Group().add(m)
+      this.dropRes.items.set(key, o)
     }
-    R.items.set(key, g)
-    return g
+    return o.clone()
   }
-  private zoneDisc = new THREE.CircleGeometry(1, 40)
-  private zoneRim = new THREE.RingGeometry(0.94, 1, 48)
-  /** ☀ 밝은 판: 보스 범위 바깥의 어두운 외곽선 (밝은 바닥 위에서 붉은 범위가 묻혔다 — 2026-10-08) */
-  private zoneOutline = new THREE.RingGeometry(1, 1.07, 48)
-  /** 보스 줄 범위: (0, 0) 에서 +x 로 길이 1 · 폭 1 (그룹 크기로 늘린다) */
-  private zoneLine = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0)
-  private zoneLineEdge = new THREE.EdgesGeometry(this.zoneLine)
-  private ringPool: THREE.Mesh[] = []
+  private ringPool: Decal[] = []
   private impactPool: THREE.Sprite[] = []
-  /**
-   * 총구 섬광 (2026-11-12 — 전에는 작은 노란 공): 앞으로 뻗은 불꽃 심 + 옆으로 퍼진 별 모양. 앞 = +x(쏜 쪽으로 돌린다) · 쏠 때마다 축으로 돌려 매번 달라 보인다
-   */
-  private flashGeo = mergeGeometries([
-    new THREE.OctahedronGeometry(1).scale(0.3, 0.075, 0.075).translate(0.2, 0, 0),
-    new THREE.OctahedronGeometry(1).scale(0.05, 0.19, 0.035),
-    new THREE.OctahedronGeometry(1).scale(0.05, 0.035, 0.19),
-    new THREE.OctahedronGeometry(1).scale(0.09, 0.09, 0.09),
-  ])
-  private flashMat = new THREE.MeshBasicMaterial({ color: isBright() ? 0xffa030 : 0xfff0b0 })
-  private flashMeshPool: THREE.Mesh[] = []
   private lightPool: THREE.PointLight[] = []
   /** 빛 상한으로 잠깐 끈 빛 (다음 프레임 처음에 되살리고 다시 잰다) */
   private capped: THREE.PointLight[] = []
@@ -797,12 +747,8 @@ export class Renderer3D {
     this.post = new PostFx(this.gl)
 
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, VIEW_W / VIEW_H, 0.5, 140)
-    this.scene.background = new THREE.Color(map.theme.outside)
-    this.scene.fog = new THREE.Fog(map.theme.fog, 34, 70)
-    if (this.sky) {
-      this.sky.setHorizon(map.theme.fog)
-      this.scene.add(this.sky.mesh)
-    }
+    this.setAir(map)
+    if (this.sky) this.scene.add(this.sky.mesh)
     this.world = buildWorld(map)
     fogStructures(this.world.group)
     this.scene.add(this.world.group)
@@ -870,7 +816,7 @@ export class Renderer3D {
       light: (x, y, z, color, intensity, dist, life) => {
         const l = this.takeLight(color, intensity, dist, 1.5)
         l.position.set(x, y, z)
-        this.flashes.push({ light: l, mesh: null, life })
+        this.flashes.push({ light: l, life })
       },
       // 2026-10-08 사용자: "맵 흔들림이 멀미 날 정도 — 너무 자주 · 너무 심하다" → 스킬 연출의 흔들림은 절반
       shake: (k) => (this.shake = Math.max(this.shake, k * 0.5)),
@@ -1006,6 +952,15 @@ export class Renderer3D {
     this.hud.banner(title, sub, color)
   }
 
+  /** 지역의 공기: 배경 · 안개 · 주변광 (HD 지역은 하늘빛을 구운 IBL — 재질이 비춘다) */
+  private setAir(map: GameMap): void {
+    const hd = hdLook(map.id, isBright())
+    this.scene.background = new THREE.Color(hd ? hd.fog.color : map.theme.outside)
+    this.scene.fog = hd ? new THREE.Fog(hd.fog.color, 26, hd.fog.far) : new THREE.Fog(map.theme.fog, 34, 70)
+    this.sky?.setAir(airOf(map.id, isBright()), hd ? hd.fog.color : map.theme.fog, !!hd?.indoor)
+    this.scene.environment = this.warmScene.environment = envFor(this.gl, airOf(map.id, isBright()))
+  }
+
   /** 새 판(새 맵)으로 교체 */
   setMap(map: GameMap): void {
     this.emotes.clear()
@@ -1044,9 +999,7 @@ export class Renderer3D {
     // 남은 것은 떠나온 지역의 이웃이었다 — 새 지역에서 필요한 것은 다시 만든다 (GPU 메모리)
     for (const p of this.prebuilt.values()) this.dropPrebuilt(p)
     this.prebuilt.clear()
-    this.scene.background = new THREE.Color(map.theme.outside)
-    this.scene.fog = new THREE.Fog(map.theme.fog, 34, 70)
-    this.sky?.setHorizon(map.theme.fog)
+    this.setAir(map)
     this.miniCanvas = null
     this.bagShown.clear()
     for (const g of this.globeMeshes.values()) this.scene.remove(g)
@@ -1072,7 +1025,8 @@ export class Renderer3D {
     this.splitDepth(this.scene)
     this.stageOk.clear()
     this.padLights()
-    void Promise.race([this.compileAsync(this.scene, this.scene), new Promise((r) => setTimeout(r, 2500))]).then(done, done)
+    const wait = Promise.all([this.compileAsync(this.scene, this.scene), this.world.ready])
+    void Promise.race([wait, new Promise((r) => setTimeout(r, this.world.ready ? 8000 : 2500))]).then(done, done)
   }
 
   /** 지금 도는 비동기 셰이더 컴파일 — 그동안 그 재질을 지우면 three 의 컴파일 확인이 죽는다(currentProgram 이 사라져 "isReady" 오류) */
@@ -1117,6 +1071,51 @@ export class Renderer3D {
    * 남은 준비 줄을 마저 하며 덮개 뒤에서 그려 보다가, 줄이 비고 세 장 잇달아 매끄러우면(늦어도 4.5초) 걷는다
    */
   private areaHold = false
+  /** 지역을 옮길 때 덮는 그림 · 이름 (없으면 검은 화면 — 투기장) */
+  private card: { art: string; title: string; sub: string } | null = null
+  /** 들어선 지역의 덮개 그림과 이름을 정한다 · next = 이웃 지역의 맵 (그림을 미리 받는다) */
+  areaCard(title: string, sub: string, next: string[]): void {
+    this.card = { art: placeArt(this.map.id), title, sub }
+    for (const id of next) preloadArt(placeArt(id))
+  }
+
+  /** 덮개: 지역 그림 + 이름 + 한 줄 (HUD 위에 — 다 준비되면 스러진다) */
+  private drawCard(alpha: number): void {
+    const card = this.card
+    if (!card || alpha <= 0) return
+    const c = this.hud.ctx
+    const now = performance.now()
+    c.save()
+    c.globalAlpha = alpha
+    c.fillStyle = '#000'
+    c.fillRect(0, 0, VIEW_W, VIEW_H)
+    if (drawCover(c, card.art, VIEW_W, VIEW_H, 1.02 + Math.min(0.06, (now - this.holdAt) * 0.00002))) {
+      const g = c.createLinearGradient(0, VIEW_H * 0.55, 0, VIEW_H)
+      g.addColorStop(0, 'rgba(0,0,0,0)')
+      g.addColorStop(1, 'rgba(0,0,0,0.85)')
+      c.fillStyle = g
+      c.fillRect(0, VIEW_H * 0.55, VIEW_W, VIEW_H * 0.45)
+    }
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.shadowColor = 'rgba(0,0,0,0.9)'
+    c.shadowBlur = 12
+    c.font = '800 42px "Nanum Myeongjo", serif'
+    c.fillStyle = '#f6e3b4'
+    c.fillText(card.title, VIEW_W / 2, VIEW_H - 118)
+    c.font = '500 15px "IBM Plex Sans KR", "Malgun Gothic", sans-serif'
+    c.fillStyle = 'rgba(255,240,214,0.88)'
+    c.fillText(card.sub, VIEW_W / 2, VIEW_H - 80)
+    // 도는 점 셋
+    for (let i = 0; i < 3; i++) {
+      c.globalAlpha = alpha * (0.25 + 0.75 * Math.max(0, Math.sin(now / 260 - i * 0.9)))
+      c.beginPath()
+      c.arc(VIEW_W / 2 + (i - 1) * 16, VIEW_H - 48, 3, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.restore()
+  }
+
   /** 지역을 옮긴 뒤 화면을 덮고 있는 중 (셰이더 컴파일 · 준비) — 세션이 입력에 BTN_LOADING 으로 실어 판에 알린다 */
   get covering(): boolean {
     return this.areaCompiling || this.areaHold
@@ -1168,7 +1167,7 @@ export class Renderer3D {
   private *prebuildGen(map: GameMap): Generator<void, void> {
     const style = map.theme.style
     let floor: THREE.CanvasTexture | undefined
-    if (style) {
+    if (style && !hdLook(map.id, isBright())) {
       const paint = paintFloorSteps(map, style, 6)
       for (let r = paint.next(); ; r = paint.next()) {
         if (r.done) {
@@ -1221,6 +1220,7 @@ export class Renderer3D {
     g.add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ transparent: true })))
     g.add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial()))
     g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: tex })))
+    g.add(decal(DC_CIRCLE, 0xffffff, 0xffffff, false), vortex(0xffffff, 0xffffff, false), beam(0xffffff, false, 1, 1), kitMesh('d_barrel'), kitMesh('d_shrine'))
     // 법선 없는 도형(꼭짓점만 짠 이펙트) — three 는 법선 유무(vertexNormals)로 셰이더를 가른다 (2026-10-23 계측: 덮개 뒤 양면 투명 둘)
     const bare = new THREE.BufferGeometry()
     bare.setAttribute('position', plane.getAttribute('position'))
@@ -1252,7 +1252,7 @@ export class Renderer3D {
         }
         const g = r.geometry
         const shape = `${r.isInstancedMesh ? 1 : 0}${r.instanceColor ? 1 : 0}${r.morphTexture ? 1 : 0}${g?.morphAttributes?.position ? 1 : 0}${g?.attributes?.color ? 1 : 0}${r.receiveShadow ? 1 : 0}${r.isSprite ? 's' : ''}`
-        const lit = !!((m as THREE.MeshLambertMaterial).isMeshLambertMaterial || (m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as THREE.MeshPhongMaterial).isMeshPhongMaterial || (m as THREE.MeshToonMaterial).isMeshToonMaterial || (m as THREE.ShaderMaterial & { lights?: boolean }).lights)
+        const lit = !!((m as THREE.MeshLambertMaterial).isMeshLambertMaterial || (m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as THREE.MeshPhongMaterial).isMeshPhongMaterial || (m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as THREE.ShaderMaterial & { lights?: boolean }).lights)
         // 빛을 안 쓰는 재질은 한 번 셰이더를 가지면 끝이다 — 이미 그려진 것은 건너뛴다
         if (!lit && (this.gl.properties.get(m) as { currentProgram?: unknown }).currentProgram) continue
         warm.push({ obj: o, key: `${m.uuid}|${shape}`, lit })
@@ -1770,17 +1770,17 @@ export class Renderer3D {
     return (this.rigs[i]?.height ?? 1.6) + 0.75
   }
 
-  /**
-   * 표정 그림을 미리 굽고 올려 둔다 — 처음 그 표정이 될 때 그림을 만들고 올리느라 멈칫하지 않게.
-   * 한 프레임에 한 장씩(warmFaceStep — 캐릭터마다 다섯 장이라 한꺼번에 하면 난입 순간이 길게 멈춘다) · 그 전에는 평소 얼굴
-   */
-  private faceJobs: { c: keyof typeof CHARACTERS; f: Face }[] = []
-  private warmBlink(c: keyof typeof CHARACTERS): void {
-    for (const f of facesOf(CHARACTERS[c])) this.faceJobs.push({ c, f })
+  /** 표정 그림을 미리 받아 한 프레임에 한 장씩 올려 둔다 — 처음 그 표정이 될 때 멈칫하지 않게 */
+  private faceJobs: { c: string; f: Face }[] = []
+  private warmFaces(c: string): void {
+    for (const f of FACES) this.faceJobs.push({ c, f })
   }
   private warmFaceStep(): void {
     const j = this.faceJobs.shift()
-    if (j) this.gl.initTexture(bodyTexture(CHARACTERS[j.c], j.f))
+    if (!j) return
+    const t = charFace(j.c, j.f)
+    if (t) this.gl.initTexture(t)
+    else this.faceJobs.push(j)
   }
 
   private ensureRigs(state: GameState): void {
@@ -1790,7 +1790,7 @@ export class Renderer3D {
       this.rigs = chars.map((c) => {
         const r = buildCharacter(CHARACTERS[c])
         enableXray(r)
-        this.warmBlink(c)
+        this.warmFaces(c)
         return r
       })
       this.rigChars = [...chars]
@@ -1806,7 +1806,7 @@ export class Renderer3D {
       this.scene.remove(this.rigs[i].root)
       const rig = buildCharacter(CHARACTERS[chars[i]])
       enableXray(rig)
-      this.warmBlink(chars[i])
+      this.warmFaces(chars[i])
       this.scene.add(rig.root)
       this.rigs[i] = rig
       this.rigChars[i] = chars[i]
@@ -1905,7 +1905,7 @@ export class Renderer3D {
               this.lastMuzzle = this.t
               const light = this.takeLight(0xffb060, big ? 34 : w.pellets > 1 ? 22 : 12, big ? 9 : 6, 1.6)
               light.position.copy(tip)
-              this.flashes.push({ light, mesh: null, life: big ? 0.08 : 0.05 })
+              this.flashes.push({ light, life: big ? 0.08 : 0.05 })
             }
           }
           // 탄피 (2026-10-08 손맛): 총 옆으로 튀어 바닥에 굴러간다 — 산탄은 붉은 껍데기, 나머지는 놋쇠. 화염방사기 · 쇠뇌 · 발사기는 없다
@@ -2346,7 +2346,7 @@ export class Renderer3D {
             const big = rank >= 2
             const light = this.takeLight(big ? 0xffe0a0 : 0xffc870, big ? 40 : 22, big ? 14 : 8, 1.4)
             light.position.set(e.x * U, 1.4, e.y * U)
-            this.flashes.push({ light, mesh: null, life: big ? 0.35 : 0.2 })
+            this.flashes.push({ light, life: big ? 0.35 : 0.2 })
             this.spawnRing(e.x * U, e.y * U, 0.3, big ? 5 : 2.8, big ? 0.7 : 0.45, big ? 0xffe0a0 : 0xffc870)
             if (big) this.shake = Math.max(this.shake, 0.3)
             if (mineKill || big) this.hitStop = Math.max(this.hitStop, big ? 0.14 : 0.07)
@@ -2412,16 +2412,14 @@ export class Renderer3D {
           // 폭발: 붉은 섬광 + 파편 + 링 + 흔들림. 적의 범위 공격은 빨강(초록은 우리 편 좋은 효과 — 2026-09-23)
           const light = this.takeLight(0xff5a2a, 18, e.r * U * 3, 1.5)
           light.position.set(e.x * U, 1, e.y * U)
-          this.flashes.push({ light, mesh: null, life: 0.18 })
-          for (let k = 0; k < 14; k++) {
+          this.flashes.push({ light, life: 0.18 })
+          for (let k = 0; k < 8; k++) {
             const a = Math.random() * Math.PI * 2
             const sp = 0.05 + Math.random() * 0.1
-            const col = k % 3 === 0 ? 0xff8a5a : k % 3 === 1 ? 0x8a4a3a : 0x4a2a1a
-            if (k % 3 === 0) this.spawnGlow(e.x * U, 0.6, e.y * U, Math.cos(a) * sp, 0.1 + Math.random() * 0.12, Math.sin(a) * sp, 0.45, 0xff9a4a, 1.1)
-            else if (k % 3 === 1) this.spawnPuff(e.x * U, 0.5, e.y * U, Math.cos(a) * sp * 0.35, 0.012, Math.sin(a) * sp * 0.35, 1.1, 0x3a2e28, 0.45, 0.55)
-            else this.spawnParticle(e.x * U, 0.6, e.y * U, Math.cos(a) * sp, 0.1 + Math.random() * 0.12, Math.sin(a) * sp, 0.55, col, 0.9)
+            this.spawnParticle(e.x * U, 0.6, e.y * U, Math.cos(a) * sp, 0.1 + Math.random() * 0.12, Math.sin(a) * sp, 0.55, k % 2 ? 0x8a4a3a : 0x4a2a1a, 0.9)
           }
           this.spawnImpact(e.x * U, 0.8, e.y * U, 0xff7a4a, e.r * U * 2.4)
+          this.explode(e.x * U, e.y * U, e.r * U)
           this.spawnRing(e.x * U, e.y * U, 0.4, e.r * U, 0.45, ENEMY_AOE)
           // quarks: 사방 불티 · 파편 · 연기 (적의 폭발 — 주황 · 빨강)
           this.quarks.burst('blast', e.x * U, 0.6, e.y * U, 24, { color: 0xff6a3a, speed: Math.max(0.7, (e.r * U) / 2.5) })
@@ -2658,14 +2656,27 @@ export class Renderer3D {
   private spawnFlash(pos: THREE.Vector3, size: number, aim = 0): void {
     const light = this.takeLight(0xffc860, 6 * size, 5, 2)
     light.position.copy(pos)
-    // 구 도형 · 재질은 하나를 같이 쓴다 (예전에는 한 발마다 새로 만들고 해제하지 않았다)
-    const mesh = this.flashMeshPool.pop() ?? new THREE.Mesh(this.flashGeo, this.flashMat)
-    mesh.position.copy(pos)
-    mesh.rotation.order = 'YXZ'
-    mesh.rotation.set(Math.random() * Math.PI, -aim, 0)
-    mesh.scale.setScalar(size * (0.85 + Math.random() * 0.4))
-    this.scene.add(mesh)
-    this.flashes.push({ light, mesh, life: 0.06 })
+    // 그려 둔 총구 불꽃: 번지는 별 + 뜨거운 심. 쏠 때마다 돌아가 매번 달라 보인다
+    this.glow.spawn(pos.x, pos.y, pos.z, 0, 0, 0, 0.07, 0xffb050, size * 0.75, { tile: FX.star, grow: 1.5, gravity: 0 })
+    this.glow.spawn(pos.x + Math.cos(aim) * size * 0.12, pos.y, pos.z + Math.sin(aim) * size * 0.12, 0, 0, 0, 0.05, 0xffd9a0, size * 0.4, { tile: FX.burst, grow: 1.3, gravity: 0 })
+    this.flashes.push({ light, life: 0.06 })
+  }
+
+  /** 폭발: 불덩이 여럿 → 솟는 검은 연기 + 바닥 그을음 · 금. r = 범위(칸) */
+  private explode(x: number, z: number, r: number, color = 0xff8a3a): void {
+    const k = Math.min(2.6, r)
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2
+      const d = i === 0 ? 0 : k * (0.15 + Math.random() * 0.35)
+      this.glow.spawn(x + Math.cos(a) * d, 0.5 + Math.random() * 0.5, z + Math.sin(a) * d, Math.cos(a) * 0.012, 0.012, Math.sin(a) * 0.012, 0.28 + Math.random() * 0.22, color, k * (i === 0 ? 1.7 : 0.9), { tile: i % 2 ? FX.fire : FX.burst, grow: 1.7, gravity: 0 })
+    }
+    this.glow.spawn(x, 0.7, z, 0, 0, 0, 0.35, 0xffc070, k * 1.3, { tile: FX.sparks, grow: 1.7, gravity: 0, alpha: 0.7 })
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2
+      const d = k * Math.random() * 0.5
+      this.puff.spawn(x + Math.cos(a) * d, 0.5, z + Math.sin(a) * d, Math.cos(a) * 0.012, 0.014 + Math.random() * 0.01, Math.sin(a) * 0.012, 1.1 + Math.random() * 0.7, isBright() ? 0xfff0e4 : 0x2c2622, k * 0.55, { alpha: 0.6, grow: 2.1 })
+    }
+    this.blood?.add(x, z, r * 0.85, SCORCH)
   }
 
   /** 순간 빛 하나 (모아 둔 것을 다시 쓴다) */
@@ -2684,10 +2695,6 @@ export class Renderer3D {
     const f = this.flashes[i]
     this.scene.remove(f.light)
     this.lightPool.push(f.light)
-    if (f.mesh) {
-      this.scene.remove(f.mesh)
-      this.flashMeshPool.push(f.mesh)
-    }
     this.flashes.splice(i, 1)
   }
 
@@ -2701,7 +2708,7 @@ export class Renderer3D {
   private endRing(i: number): void {
     const r = this.rings[i]
     this.scene.remove(r.mesh)
-    ;(r.thin ? this.thinPool : this.ringPool).push(r.mesh)
+    this.ringPool.push(r.mesh)
     this.rings.splice(i, 1)
   }
 
@@ -2732,15 +2739,17 @@ export class Renderer3D {
 
   private spawnRing(x: number, z: number, r0: number, r1: number, life: number, color: number, thin = false, peak = 0.9): void {
     if (this.rings.length >= RING_MAX) this.endRing(0)
-    // 도형은 하나를 같이 쓰고, 재질(색 · 투명도가 고리마다 다르다)은 고리와 같이 모아 둔다
-    const pool = thin ? this.thinPool : this.ringPool
-    const mesh = pool.pop() ?? new THREE.Mesh(thin ? this.thinRingGeo : this.ringGeo, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }))
-    const rm = mesh.material as THREE.MeshBasicMaterial
-    rm.color.setHex(color)
-    rm.opacity = peak
+    // 셰이더는 하나를 같이 쓰고 값(색 · 투명도)이 고리마다 다르다
+    const mesh = this.ringPool.pop() ?? decal(DC_WAVE, 0xffffff, 0xffffff, isBright())
+    const u = mesh.material.uniforms
+    u.uShape.value = thin ? DC_CIRCLE : DC_WAVE
+    u.uBody.value = 0
+    ;(u.uC.value as THREE.Color).setHex(color)
+    ;(u.uHot.value as THREE.Color).setHex(color).lerp(WHITE, isBright() ? 0.25 : 0.6)
+    u.uA.value = peak
     mesh.scale.setScalar(r0)
-    mesh.rotation.x = -Math.PI / 2
-    mesh.position.set(x, 0.02, z)
+    u.uS.value.setScalar(r0)
+    mesh.position.set(x, 0.03, z)
     this.scene.add(mesh)
     this.rings.push({ mesh, life, max: life, r0, r1, peak, thin })
   }
@@ -3044,6 +3053,8 @@ export class Renderer3D {
       this.post.render(this.scene, this.camera)
       if (this.areaHold) {
         this.warmGood = performance.now() - r0 < 25 && this.lastDt < 0.05 ? this.warmGood + 1 : 0
+        // 그림 덮개는 번쩍이고 지나가지 않게 적어도 0.7초
+        if (this.card && performance.now() - this.holdAt < 700) this.warmGood = 0
         if ((!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 3) || performance.now() - this.holdAt > HOLD_MAX) this.areaHold = false
         if (!this.areaHold && this.retired) {
           this.retired.dispose(true)
@@ -3122,21 +3133,11 @@ export class Renderer3D {
       const ctx = this.hud.ctx
       ctx.fillStyle = `rgba(${this.fade.rgb},${(k * k * (3 - 2 * k)).toFixed(3)})`
       ctx.fillRect(0, 0, VIEW_W, VIEW_H)
-      // 덮개를 쥐고 0.3초가 넘으면 "이동 중" — 짧은 이동은 번쩍이지 않게 글 없이
-      if ((compiling || this.areaHold) && performance.now() - this.holdAt > 300) {
-        const dots = '.'.repeat(1 + (Math.floor(performance.now() / 350) % 3))
-        ctx.save()
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.font = '700 15px "IBM Plex Sans KR", "Malgun Gothic", sans-serif'
-        ctx.fillStyle = 'rgba(255,238,205,0.85)'
-        ctx.fillText(`길을 여는 중${dots}`, VIEW_W / 2, VIEW_H / 2)
-        ctx.restore()
-      }
     }
     this.hud.drawMain(curr, { ...opts, cursorOn })
     if (opts.showHud) this.drawMinimap(curr, opts)
     if (opts.showHud && this.mapOpen && curr.mode === 'dungeon') this.drawFullMap(curr, opts)
+    this.drawCard(this.fade.t / this.fade.max)
   }
 
   /** 모래주머니 · 던전 구조물이 닳으면 색이 어두워진다 (곧 터진다는 신호). 구조물은 부서진 것도 여기서 지운다 (재접속 · 리싱크 뒤에도 맞게) */
@@ -4615,6 +4616,7 @@ export class Renderer3D {
    * **웨이포인트**(푸르게 빛나는 돌 원판). 맵이 바뀌면 새로 만든다.
    */
   private updateMarkers(curr: GameState, lp = -1): void {
+    tickProps(this.t)
     // 다음 막 문은 **보스를 잡는 순간** 켜진다 — 맵이 그대로라 표시를 새로 만들지는 않고 보이기만 켠다
     if (this.gate) {
       const me = lp >= 0 ? curr.players[lp] : undefined
@@ -4646,38 +4648,8 @@ export class Renderer3D {
     const g = new THREE.Group()
     const l = areaLayout(curr.curArea, this.map)
     for (const e of l.exits) {
-      const town = isTown(e.to)
-      const color = town ? 0xffc46a : 0xff8a4a
-      const ex = new THREE.Group()
-      if (e.gate) {
-        // 마을 들판 문 (2026-10-08): 서 있는 고리 문 + 바닥 고리 — 다음 막 문(보라)과 같은 꼴, 들판 출구 빛깔(주황)
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.11, 10, 40), new THREE.MeshBasicMaterial({ color: 0xffb060 }))
-        ring.position.y = 1.05
-        const sheet = new THREE.Mesh(new THREE.CircleGeometry(0.9, 32), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.45, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, depthWrite: false }))
-        sheet.position.y = 1.05
-        sheet.userData.pulse = true
-        const disc = new THREE.Mesh(new THREE.RingGeometry(0.5, 1.1, 36), new THREE.MeshBasicMaterial({ color: 0xff9a4a, transparent: true, opacity: 0.5, side: THREE.DoubleSide, forceSinglePass: true }))
-        disc.rotation.x = -Math.PI / 2
-        disc.position.y = 0.05
-        const light = new THREE.PointLight(0xff9a4a, 10, 7, 1.5)
-        light.position.y = 1.2
-        ex.add(ring, sheet, disc, light)
-        // 늘 화면(카메라) 쪽을 보게 — 타운 포털과 같다
-        ex.rotation.y = Math.PI / 4
-        ex.position.set(e.x * U, 0, e.y * U)
-        g.add(ex)
-        continue
-      }
-      const hole = new THREE.Mesh(new THREE.CircleGeometry(0.95, 28), new THREE.MeshBasicMaterial({ color: 0x010101 }))
-      hole.rotation.x = -Math.PI / 2
-      hole.position.y = 0.03
-      const rim = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.12, 36), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, forceSinglePass: true }))
-      rim.rotation.x = -Math.PI / 2
-      rim.position.y = 0.04
-      rim.userData.pulse = true
-      const light = new THREE.PointLight(color, 9, 7, 1.5)
-      light.position.y = 1.2
-      ex.add(hole, rim, light)
+      // 마을 쪽 = 금빛 · 사냥터 = 주황 (들판 문은 조금 크게)
+      const ex = isTown(e.to) ? gate(isBright(), 0xffb84a, 0xfff0c0, 0.8) : gate(isBright(), 0xff6a1e, 0xffd8a0, e.gate ? 0.95 : 0.8)
       ex.position.set(e.x * U, 0, e.y * U)
       g.add(ex)
     }
@@ -4685,22 +4657,11 @@ export class Renderer3D {
     const def = areaDef(curr.curArea)
     this.gate = null
     if (def.gate !== undefined && l.special) {
-      const gate = new THREE.Group()
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.13, 10, 40), new THREE.MeshBasicMaterial({ color: 0xc86aff }))
-      ring.position.y = 1.25
-      const sheet = new THREE.Mesh(new THREE.CircleGeometry(1.1, 32), new THREE.MeshBasicMaterial({ color: 0x6a2aa8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, forceSinglePass: true }))
-      sheet.position.y = 1.25
-      const disc = new THREE.Mesh(new THREE.RingGeometry(0.5, 1.3, 36), new THREE.MeshBasicMaterial({ color: 0xc86aff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, forceSinglePass: true }))
-      disc.rotation.x = -Math.PI / 2
-      disc.position.y = 0.05
-      disc.userData.pulse = true
-      const light = new THREE.PointLight(0xc86aff, 14, 10, 1.4)
-      light.position.y = 1.4
-      gate.add(ring, sheet, disc, light)
-      gate.position.set(l.special.x * U, 0, l.special.y * U)
-      gate.visible = false
-      g.add(gate)
-      this.gate = gate
+      const door = gate(isBright(), 0xa03cff, 0xf0d0ff, 1.15)
+      door.position.set(l.special.x * U, 0, l.special.y * U)
+      door.visible = false
+      g.add(door)
+      this.gate = door
     }
     // 마을 사람들: 계란 몸에 역할마다 차림 (2026-10-08 — 전에는 원뿔 + 두건 · render3d/npc3d.ts) · 보관함은 궤짝
     let ph = 0
@@ -4713,16 +4674,7 @@ export class Renderer3D {
       g.add(f)
     }
     if (l.wp) {
-      const wp = new THREE.Group()
-      const stone = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.12, 8), new THREE.MeshLambertMaterial({ color: 0x4a4e5a }))
-      stone.position.y = 0.06
-      const rune = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 8), new THREE.MeshBasicMaterial({ color: 0x7ab8ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true }))
-      rune.rotation.x = -Math.PI / 2
-      rune.position.y = 0.14
-      rune.userData.pulse = true
-      const light = new THREE.PointLight(0x6aa8ff, 7, 6, 1.5)
-      light.position.y = 1
-      wp.add(stone, rune, light)
+      const wp = waypoint(isBright())
       wp.position.set(l.wp.x * U, 0, l.wp.y * U)
       g.add(wp)
     }
@@ -4749,39 +4701,12 @@ export class Renderer3D {
     for (const [owner, at] of want) {
       let g = this.portalMeshes.get(owner)
       if (!g) {
-        g = new THREE.Group()
-        // 시련이 끝나고 열리는 "마을로 가는 문"(주인 없음)은 보랏빛 + 하늘로 솟는 빛기둥 — 멀리서도 보이게 (2026-10-08).
-        // ☀ 밝은 판에서는 더하기 섞기(Additive)가 밝은 바닥 위에서 하얗게 묻혀 보통 섞기 · 진한 색으로
-        const exit = owner < 0
-        const bright = isBright()
-        const col = exit ? (bright ? 0x8a3cff : 0xb47aff) : bright ? 0x2a5cff : 0x3a6cff
-        const door = new THREE.Mesh(
-          new THREE.CircleGeometry(0.62, 32),
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.75, blending: bright ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
-        )
-        door.scale.set(1, 1.55, 1)
-        door.position.y = 1.05
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.64, exit ? 0.08 : 0.05, 6, 32), new THREE.MeshBasicMaterial({ color: exit ? (bright ? 0x5a1aa8 : 0xe8d8ff) : bright ? 0x1a3a9a : 0xaad0ff }))
-        rim.scale.set(1, 1.55, 1)
-        rim.position.y = 1.05
-        const light = new THREE.PointLight(exit ? 0xb47aff : 0x5a8cff, 10, 7, 1.4)
-        light.position.y = 1.2
-        g.add(door, rim, light)
-        if (exit) {
-          const beam = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.42, 0.62, 9, 20, 1, true),
-            new THREE.MeshBasicMaterial({ color: bright ? 0x9a4cff : 0xc89aff, transparent: true, opacity: bright ? 0.35 : 0.28, blending: bright ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
-          )
-          beam.position.y = 4.5
-          g.add(beam)
-        }
+        // 시련이 끝나고 열리는 "마을로 가는 문"(주인 없음)은 보랏빛 + 하늘로 솟는 빛기둥 — 멀리서도 보이게 (2026-10-08)
+        g = rift(isBright(), owner < 0)
         this.scene.add(g)
         this.portalMeshes.set(owner, g)
       }
       g.position.set(at.x * U, 0, at.y * U)
-      // 늘 화면(카메라) 쪽을 보게
-      g.rotation.y = Math.PI / 4
-      ;((g.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.2 * Math.sin(this.t * 5 + owner)
     }
   }
 
@@ -4804,90 +4729,47 @@ export class Renderer3D {
       if (!g) {
         g = new THREE.Group()
         g.userData.kind = o.kind
+        const bright = isBright()
+        const sk = bright ? 'b_' : 'd_'
+        const glow = (color: number, k: number, r: number, y: number, orb = false): void => {
+          const l = new THREE.PointLight(color, k, r, 1.6)
+          l.position.y = y
+          l.userData.orb = orb
+          g!.add(l)
+        }
         if (o.kind === OBJ_CURSED) {
-          // 저주받은 상자 (2026-10-08 D4): 검보라 궤짝 + 쇠사슬 띠 + 둘레를 도는 보랏빛 룬 고리 (물결 중에는 빨라지고 붉어진다)
-          const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.46, 0.52), new THREE.MeshLambertMaterial({ color: 0x2e1e36 }))
-          body.position.y = 0.23
-          body.castShadow = true
-          const chain = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.07, 0.56), new THREE.MeshLambertMaterial({ color: 0x6a6670 }))
-          chain.position.y = 0.34
-          const chain2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.56), new THREE.MeshLambertMaterial({ color: 0x6a6670 }))
-          chain2.position.y = 0.25
-          const lid = new THREE.Group()
-          const lidM = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.8, 10, 1, false, 0, Math.PI), new THREE.MeshLambertMaterial({ color: 0x3a2444 }))
-          lidM.rotation.z = Math.PI / 2
-          lidM.position.z = 0.26
-          lid.add(lidM)
-          lid.position.set(0, 0.46, -0.26)
-          lid.userData.lid = true
-          const skull = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xd8c8ff }))
-          skull.position.set(0, 0.3, 0.27)
-          const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.05, 24, 1), new THREE.MeshBasicMaterial({ color: 0xb47aff, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }))
-          ring.rotation.x = -Math.PI / 2
-          ring.position.y = 0.05
+          // 저주받은 상자 (2026-10-08 D4): 쇠사슬 궤짝 + 둘레를 도는 보랏빛 룬 고리 (물결 중에는 빨라지고 붉어진다)
+          const ring = runeRing(0xb47aff, 0xf0e0ff, bright, 1.35)
           ring.userData.curseRing = true
-          const glow = new THREE.PointLight(0x9a5aff, 4, 3.5, 1.6)
-          glow.position.y = 0.9
-          glow.userData.orb = true
-          g.add(body, chain, chain2, lid, skull, ring, glow)
+          g.add(chest(`${sk}cursed`), ring)
+          glow(0x9a5aff, 4, 3.5, 0.9, true)
         } else if (o.kind === OBJ_SECRET) {
           // 숨은 보물 (2026-10-08 D4): 금화 더미 + 반짝임 — 가까이 가야 보인다
-          const pile = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.26, 10), new THREE.MeshLambertMaterial({ color: 0xc8962a }))
-          pile.position.y = 0.13
-          pile.castShadow = true
-          g.add(pile)
-          for (let k = 0; k < 5; k++) {
-            const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 10), new THREE.MeshLambertMaterial({ color: 0xffd86a, emissive: 0x3a2a00 }))
-            coin.position.set(Math.cos(k * 1.3) * 0.32, 0.02, Math.sin(k * 1.3) * 0.32)
-            coin.rotation.x = 0.3 * k
-            g.add(coin)
-          }
           const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xfff3c0 }))
-          spark.position.y = 0.45
+          spark.position.y = 0.6
           spark.userData.orb = true
-          g.add(spark)
+          g.add(kitMesh(`${sk}hoard`), spark)
         } else if (o.kind === OBJ_CHEST || o.kind === OBJ_GOLDCHEST) {
           const gold = o.kind === OBJ_GOLDCHEST
-          const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.4, 0.46), new THREE.MeshLambertMaterial({ color: gold ? 0xa87a1a : 0x5a3a20 }))
-          body.position.y = 0.2
-          body.castShadow = true
-          const trim = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.06, 0.5), new THREE.MeshLambertMaterial({ color: gold ? 0xffd86a : 0x6a6660 }))
-          trim.position.y = 0.3
-          const lid = new THREE.Group()
-          const lidM = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.7, 10, 1, false, 0, Math.PI), new THREE.MeshLambertMaterial({ color: gold ? 0xc8961a : 0x6a4428 }))
-          lidM.rotation.z = Math.PI / 2
-          lidM.position.z = 0.23
-          lid.add(lidM)
-          lid.position.set(0, 0.4, -0.23)
-          lid.userData.lid = true
-          g.add(body, trim, lid)
+          g.add(chest(gold ? `${sk}goldc` : bright ? 'b_chest' : 'd_chest'))
           if (gold) {
-            const glow = new THREE.PointLight(0xffc84a, 4, 3, 1.6)
-            glow.position.y = 0.8
-            g.add(glow)
+            glow(0xffc84a, 4, 3, 0.8)
+            g.add(beam(bright ? 0xe09a10 : 0xffc84a, bright, 0.5, 2.6))
           }
         } else if (o.kind === OBJ_URN) {
-          const pts = [0, 0.09, 0.14, 0.15, 0.12, 0.07, 0.08, 0.1].map((r, i) => new THREE.Vector2(r, i * 0.06))
-          const urn = new THREE.Mesh(new THREE.LatheGeometry(pts, 10), new THREE.MeshLambertMaterial({ color: 0x8a6a4a }))
-          urn.castShadow = true
-          g.add(urn)
+          g.add(kitMesh(`${sk}urn1`))
         } else {
           const col = [0xff5a3a, 0x5aa8ff, 0xd8a8ff, 0x7aff9a][o.v] ?? 0xffffff
-          const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 1.1, 6), new THREE.MeshLambertMaterial({ color: 0x5a5660 }))
-          stone.position.y = 0.55
-          stone.castShadow = true
-          const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshBasicMaterial({ color: col }))
-          orb.position.y = 1.3
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(bright ? 1 : 1.8) }))
+          orb.position.y = 1.75
           orb.userData.orb = true
-          const light = new THREE.PointLight(col, 6, 5, 1.6)
-          light.position.y = 1.4
-          light.userData.orb = true
-          g.add(stone, orb, light)
+          const ring = runeRing(col, 0xffffff, bright, 0.95)
+          ring.userData.orb = true
+          g.add(kitMesh(`${sk}shrine`), orb, ring)
+          glow(col, 6, 5, 1.5, true)
         }
         g.position.set(o.x * U, 0, o.y * U)
         g.rotation.y = ((o.id * 97) % 628) / 100
-        // 상자는 1.45배 (2026-10-23 사용자: "상자와 몬스터가 작아서 위압감이 없다")
-        if (o.kind === OBJ_CHEST || o.kind === OBJ_GOLDCHEST || o.kind === OBJ_CURSED) g.scale.setScalar(1.45)
         this.scene.add(g)
         this.objMeshes.set(o.id, g)
       }
@@ -4895,7 +4777,7 @@ export class Renderer3D {
       if (o.kind === OBJ_SECRET) g.visible = !o.used && !!me && Math.hypot(o.x - me.x, o.y - me.y) < 5 * 32
       if (o.used) {
         for (const c of g.children) {
-          if (c.userData.lid) c.rotation.x = Math.max(-1.9, c.rotation.x - 0.12)
+          for (const l of c.children) if (l.userData.lid) l.rotation.x = Math.max(-1.75, l.rotation.x - 0.12)
           if (c.userData.orb || c.userData.curseRing) c.visible = false
         }
       } else if (o.kind === OBJ_CURSED) {
@@ -4903,9 +4785,9 @@ export class Renderer3D {
         for (const c of g.children) {
           if (!c.userData.curseRing) continue
           c.rotation.z += busy ? 0.09 : 0.015
-          const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial
-          m.color.setHex(busy ? 0xff4a6a : 0xb47aff)
-          m.opacity = busy ? 0.65 + 0.3 * Math.sin(this.t * 9) : 0.55 + 0.15 * Math.sin(this.t * 2 + o.id)
+          const u = (c as Decal).material.uniforms
+          u.uC.value.setHex(busy ? 0xff3a5a : 0xb47aff)
+          u.uA.value = busy ? 0.8 + 0.2 * Math.sin(this.t * 9) : 0.8
         }
       } else if (o.kind === OBJ_SECRET) {
         for (const c of g.children) if (c.userData.orb) {
@@ -4913,7 +4795,7 @@ export class Renderer3D {
           c.scale.setScalar(0.7 + 0.5 * Math.abs(Math.sin(this.t * 4 + o.id)))
         }
       } else if (o.kind === OBJ_SHRINE) {
-        for (const c of g.children) if (c.userData.orb && c instanceof THREE.Mesh) c.position.y = 1.3 + Math.sin(this.t * 2 + o.id) * 0.06
+        for (const c of g.children) if (c.userData.orb && c instanceof THREE.Mesh && c.position.y > 1) c.position.y = 1.75 + Math.sin(this.t * 2 + o.id) * 0.06
       }
     }
     for (const [id, g] of this.objMeshes) {
@@ -5088,31 +4970,13 @@ export class Renderer3D {
         const r = d.item.rarity
         const R = this.dropRes
         const col = new THREE.Color(itemColor(d.item))
-        const h = 0.8 + r * 0.7
-        // 등급마다 하나씩 만들어 같이 쓴다 (빛기둥의 깜빡임도 등급마다 같이)
+        // 등급마다 하나씩 만들어 같이 쓴다. ☀ 모래 바닥에서는 더하기 빛이 하얗게 묻혀(2026-11-12) 보통 섞기 + 진한 등급색
         const bright = isBright()
-        R.beams[r] ??= new THREE.CylinderGeometry(0.04 + r * 0.02, 0.1 + r * 0.03, h, 8, 1, true)
-        // ☀ 모래 바닥에서는 더하기 빛기둥이 하얗게 묻혔다 (2026-11-12 검토) → 보통 섞기 + 진한 등급색 · 바닥 고리
-        R.beamMats[r] ??= bright
-          ? new THREE.MeshBasicMaterial({ color: r === 0 ? 0x7f8794 : col.clone().multiplyScalar(0.82), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
-          : new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
-        if (!R.itemMats[r]) {
-          // 손에 든 무기와 같은 셰이더(정점 색 툰) — 전설부터는 등급 색이 은은하게 돈다
-          const m = gunMat()
-          if (r >= 3) m.emissive.copy(col).multiplyScalar(0.22)
-          R.itemMats[r] = m
-        }
-        const beam = new THREE.Mesh(R.beams[r], R.beamMats[r])
-        beam.position.y = h / 2
-        const box = new THREE.Mesh(this.dropShape(d.item), R.itemMats[r])
-        box.castShadow = true
-        g.add(beam, box)
-        if (bright) {
-          R.ringMats[r] ??= new THREE.MeshBasicMaterial({ color: r === 0 ? 0x7f8794 : col.clone().multiplyScalar(0.82), transparent: true, opacity: 0.75, depthWrite: false })
-          const ring = new THREE.Mesh(R.ring, R.ringMats[r])
-          ring.position.y = 0.03
-          g.add(ring)
-        }
+        const c = bright ? (r === 0 ? new THREE.Color(0x7f8794) : col.clone().multiplyScalar(0.82)) : col
+        R.beams[r] ??= beam(c.getHex(), bright, 0.13 + r * 0.05, 1.1 + r * 0.8)
+        R.rings[r] ??= runeRing(c.getHex(), 0xffffff, bright, 0.42 + r * 0.06)
+        const box = this.dropShape(d.item)
+        g.add(R.beams[r].clone(), box, R.rings[r].clone())
         g.userData.born = this.t
         g.userData.r = r
         this.scene.add(g)
@@ -5120,25 +4984,18 @@ export class Renderer3D {
       }
       g.position.set(d.x * U, 0, d.y * U)
       // 떠서 천천히 돈다 · 막 떨어졌을 때 튀어 오른다(희귀부터 크게 두 번)
-      const item = g.children[1] as THREE.Mesh
+      const item = g.children[1]
       const age = this.t - (g.userData.born as number)
       const rr = g.userData.r as number
       const hop = age < 0.7 ? Math.abs(Math.sin((age / 0.7) * Math.PI * (rr >= 2 ? 2 : 1))) * (1 - age / 0.7) * (rr >= 2 ? 0.7 : 0.3) : 0
       item.position.y = 0.34 + Math.sin(this.t * 2.2 + d.id) * 0.04 + hop
       item.rotation.set(0.35, this.t * 1.5 + d.id, 0)
       item.scale.setScalar(1.35)
-      const ring = g.children[2] as THREE.Mesh | undefined
-      if (ring) ring.scale.setScalar(1 + 0.12 * Math.sin(this.t * 3 + d.id))
     }
     const cm = this.coins!
     cm.count = this.coinN
     cm.visible = this.coinN > 0
     if (this.coinN > 0) cm.instanceMatrix.needsUpdate = true
-    for (let r = 0; r < this.dropRes.beamMats.length; r++) {
-      const m = this.dropRes.beamMats[r]
-      // ☀ 는 보통 섞기라 같은 짙기면 3인칭에서 기둥이 앞을 막는다 → 조금 옅게
-      if (m) m.opacity = (isBright() ? 0.3 : 0.35) + (isBright() ? 0.1 : 0.15) * Math.sin(this.t * 3 + r * 1.7)
-    }
     for (const [id, g] of this.dropMeshes) {
       if (live.has(id)) continue
       this.scene.remove(g)
@@ -5223,7 +5080,7 @@ export class Renderer3D {
       this.spawnImpact(x, 1.2, z, color, 4)
       const light = this.takeLight(color, 14, 9, 1.5)
       light.position.set(x, 1.5, z)
-      this.flashes.push({ light, mesh: null, life: 0.25 })
+      this.flashes.push({ light, life: 0.25 })
       if (e.p === localPlayer) this.shake = Math.max(this.shake, 0.1)
       const v = this.vis[e.p]
       if (v) {
@@ -5254,6 +5111,7 @@ export class Renderer3D {
     if (e.id === 'grenade' || e.id === 'roar' || e.id === 'supernova' || e.id === 'trap') {
       this.quarks.burst('chunks', x, 0.6, z, Math.round(Math.min(24, 6 + r * 3)))
       this.quarks.burst('smoke', x, 0.4, z, Math.round(Math.min(6, 2 + r)))
+      this.explode(x, z, r, e.id === 'grenade' || e.id === 'trap' ? undefined : color)
     }
     if (this.skillFx.aoe(e.id, { x, z, aim: 0, tx: x, tz: z, r, ult: false })) return
     this.spawnRing(x, z, 0.3, r, 0.45, color)
@@ -5301,11 +5159,7 @@ export class Renderer3D {
         const stage = hostileStage ? 0xff4a3a : allyGood()
         const cDisc = burn ? 0xff6a1a : acid ? 0xff3a1a : fuse ? 0xff3a1a : vortex ? 0x60c8ff : trap ? 0xa07040 : hostileStage ? 0xff3a1a : 0x7affa0
         const cRim = burn ? 0xffa040 : acid ? 0xff5a3a : fuse ? 0xff5a2a : vortex ? 0xa0e8ff : trap ? 0xd0a060 : stage
-        const disc = new THREE.Mesh(this.zoneDisc, new THREE.MeshBasicMaterial({ color: cDisc, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }))
-        disc.rotation.x = -Math.PI / 2
-        const rim = new THREE.Mesh(this.zoneRim, new THREE.MeshBasicMaterial({ color: cRim, transparent: true, opacity: 0.8, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }))
-        rim.rotation.x = -Math.PI / 2
-        g.add(disc, rim)
+        g.add(decal(burn || acid ? DC_POOL : vortex ? DC_AURA : DC_CIRCLE, cDisc, cRim, isBright(), burn || acid ? 0.42 : fuse ? 0.3 : 0.16))
         // 무대(스포트라이트) 빛 10 → 6: 빛 번짐(후처리)이 들어온 뒤로 무대 바닥이 하얗게 날아갔다 (2026-10-08 영상 확인).
         // 산성 웅덩이 · 덫은 빛 없이 원만 (2026-10-25 검토 — 재의 들판에서 웅덩이 마흔 남짓이 저마다 점광원이라 빛 받는 재질이 늘 16빛 셰이더로 돌았다).
         // 폭발 예고는 붉은 빛이 피할 신호라 그대로
@@ -5322,6 +5176,7 @@ export class Renderer3D {
       if (vortex) {
         // 태풍: 돌며 안쪽으로 빨려 드는 입자
         g.rotation.y = this.t * 4
+        ;(g.children[0] as Decal).material.uniforms.uT.value = this.t
         if (Math.random() < 0.6) {
           const a = Math.random() * Math.PI * 2
           const d = zn.r * U * (0.5 + Math.random() * 0.5)
@@ -5331,51 +5186,31 @@ export class Renderer3D {
         }
         continue
       }
+      const u = (g.children[0] as Decal).material.uniforms
+      u.uT.value = this.t
+      u.uS.value.setScalar(zn.r * U)
       if (trap) continue
-      if (burn) {
-        // 불바다 (스킬 랭크 5 변형): 일렁이는 주황 바닥 + 솟는 불티, 끝나 갈수록 사그라든다
-        const fade = Math.min(1, zn.t / 40)
-        ;((g.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (0.32 + 0.1 * Math.sin(this.t * 11 + zn.id)) * fade
-        ;((g.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.55 * fade
-        if (Math.random() < 0.5) {
-          const a = Math.random() * Math.PI * 2
-          const d = Math.random() * zn.r * U * 0.9
-          this.spawnGlow(zn.x * U + Math.cos(a) * d, 0.1, zn.y * U + Math.sin(a) * d, 0, 0.05 + Math.random() * 0.06, 0, 0.5 + Math.random() * 0.3, Math.random() < 0.5 ? 0xff8a3a : 0xffd26a, 0.8)
-        }
-        continue
-      }
-      if (acid) {
-        // 산성 웅덩이: 부글거리며, 끝나 갈수록 옅어진다
-        const fade = Math.min(1, zn.t / 40)
-        ;((g.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (0.3 + 0.08 * Math.sin(this.t * 9 + zn.id)) * fade
-        ;((g.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.7 * fade
-        if (Math.random() < 0.15) {
-          const a = Math.random() * Math.PI * 2
-          const d = Math.random() * zn.r * U * 0.8
-          this.spawnGlow(zn.x * U + Math.cos(a) * d, 0.05, zn.y * U + Math.sin(a) * d, 0, 0.03 + Math.random() * 0.03, 0, 0.6, 0xff7a4a, 0.6)
-        }
-        continue
-      }
+      // 끝나 갈수록 사그라든다
+      u.uA.value = Math.min(1, zn.t / (burn || acid ? 40 : 60))
       if (fuse) {
-        // 폭발 예고: 안쪽 원이 바깥 테두리까지 차오르면 터진다
-        const k = 1 - zn.t / zn.max
-        ;(g.children[0] as THREE.Mesh).scale.setScalar(Math.max(0.05, k))
-        ;((g.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.35 * k
-        ;((g.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * Math.sin(this.t * 18)
+        // 폭발 예고: 안쪽이 바깥 테두리까지 차오르면 터진다
+        u.uK.value = 1 - zn.t / zn.max
+        u.uA.value = 0.8 + 0.2 * Math.sin(this.t * 18)
         continue
       }
-      const fade = Math.min(1, zn.t / 60)
-      ;((g.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.16 * fade + 0.04 * Math.sin(this.t * 4)
-      ;((g.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.8 * fade
+      // 불바다 = 솟는 불티 · 산성 웅덩이 = 거품
+      if (Math.random() < (burn ? 0.5 : acid ? 0.15 : 0)) {
+        const a = Math.random() * Math.PI * 2
+        const d = Math.random() * zn.r * U * 0.9
+        const px = zn.x * U + Math.cos(a) * d
+        const pz = zn.y * U + Math.sin(a) * d
+        if (burn) this.spawnGlow(px, 0.1, pz, 0, 0.05 + Math.random() * 0.06, 0, 0.5 + Math.random() * 0.3, Math.random() < 0.5 ? 0xff8a3a : 0xffd26a, 0.8)
+        else this.spawnGlow(px, 0.05, pz, 0, 0.03 + Math.random() * 0.03, 0, 0.6, 0xff7a4a, 0.6)
+      }
     }
     for (const [id, g] of this.zoneMeshes) {
       if (live.has(id)) continue
       this.scene.remove(g)
-      // 보스 고리 · 부채는 범위마다 도형을 만들었다 → 도형만 버린다 (같이 쓰는 도형 · 재질은 그대로 — 재질을 버리면 셰이더까지 지워진다)
-      g.traverse((o) => {
-        const geo = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined
-        if (geo && geo !== this.zoneDisc && geo !== this.zoneRim && geo !== this.zoneLine && geo !== this.zoneLineEdge) geo.dispose()
-      })
       // 재질은 해제하지 않는다 (GPU 자원이 없는 작은 재질이라 버리면 저절로 치워진다). 해제하면 그 셰이더를 쓰는 재질이
       // 하나도 안 남는 순간 셰이더 프로그램까지 지워져, 다음 장판에서 다시 컴파일하느라 화면이 멈췄다 (2026-09-23 과부하 시험)
       this.zoneMeshes.delete(id)
@@ -5397,42 +5232,21 @@ export class Renderer3D {
     const bright = isBright()
     if (!g) {
       g = new THREE.Group()
-      const fillMat = kill
-        ? new THREE.MeshBasicMaterial({ color: 0x5a0008, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
-        : bright
-          ? new THREE.MeshBasicMaterial({ color: 0xd8102e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
-          : new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
-      const rimMat = new THREE.MeshBasicMaterial({ color: kill ? 0xff1a0a : bright ? 0xc4001c : 0xff5a2a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })
-      const safeMat = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.95, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })
-      let fill: THREE.Object3D
-      let rim: THREE.Object3D
-      if (shape === ZS_LINE) {
-        fill = new THREE.Mesh(this.zoneLine, fillMat)
-        rim = new THREE.LineSegments(this.zoneLineEdge, new THREE.LineBasicMaterial({ color: 0xff5a2a, transparent: true, opacity: 0.9, depthWrite: false }))
-      } else if (shape === ZS_RING) {
-        const k = Math.max(0.02, Math.min(0.98, (zn.r2 ?? 0) / zn.r))
-        fill = new THREE.Mesh(new THREE.RingGeometry(k, 1, 64), fillMat)
-        const rims = new THREE.Group()
-        rims.add(new THREE.Mesh(this.zoneRim, rimMat), new THREE.Mesh(new THREE.RingGeometry(k, k + (kill ? Math.max(0.004, 0.08 * k) : 0.025), 64), kill ? safeMat : rimMat))
-        rim = rims
-      } else if (shape === ZS_CONE) {
-        const arc = ((zn.arc ?? 0) / 1024) * Math.PI * 2
-        fill = new THREE.Mesh(new THREE.CircleGeometry(1, 28, -arc, arc * 2), fillMat)
-        rim = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 28, 1, -arc, arc * 2), rimMat)
-      } else {
-        fill = new THREE.Mesh(this.zoneDisc, fillMat)
-        rim = new THREE.Mesh(this.zoneRim, rimMat)
-      }
-      fill.rotation.x = -Math.PI / 2
-      rim.rotation.x = -Math.PI / 2
-      fill.userData.fill = true
-      g.add(fill, rim)
-      if (bright && shape !== ZS_LINE) {
-        const outMat = new THREE.MeshBasicMaterial({ color: 0x2a0612, transparent: true, opacity: 0.7, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })
-        const arc = ((zn.arc ?? 0) / 1024) * Math.PI * 2
-        const out = new THREE.Mesh(shape === ZS_CONE ? new THREE.RingGeometry(1, 1.07, 28, 1, -arc, arc * 2) : this.zoneOutline, outMat)
-        out.rotation.x = -Math.PI / 2
-        g.add(out)
+      const shp = shape === ZS_LINE ? DC_LINE : shape === ZS_RING ? DC_RING : shape === ZS_CONE ? DC_CONE : DC_CIRCLE
+      const d = decal(shp, kill ? 0xb00010 : bright ? 0xd8102e : 0xff3a1a, kill ? 0xff3a1a : bright ? 0x7a0018 : 0xffa060, bright || kill, kill ? 0.55 : bright ? 0.38 : 0.3)
+      const u = d.material.uniforms
+      u.uIn.value = Math.max(0.02, Math.min(0.98, (zn.r2 ?? 0) / zn.r))
+      u.uArc.value = ((zn.arc ?? 0) / 1024) * Math.PI * 2
+      if (shape === ZS_LINE) u.uS.value.set((zn.len ?? 0) * U, zn.r * 2 * U)
+      else u.uS.value.setScalar(zn.r * U)
+      g.add(d)
+      if (kill && shape === ZS_RING) {
+        // 즉사기 고리의 안쪽(안전한 곳)은 금빛 테
+        const safe = decal(DC_CIRCLE, 0xffd84a, 0xfff0b0, bright, 0.12)
+        safe.scale.setScalar(u.uIn.value)
+        safe.material.uniforms.uS.value.setScalar(zn.r * U * u.uIn.value)
+        safe.position.y = 0.01
+        g.add(safe)
       }
       this.scene.add(g)
       this.zoneMeshes.set(zn.id, g)
@@ -5465,17 +5279,14 @@ export class Renderer3D {
     if (shape === ZS_LINE) g.scale.set((zn.len ?? 0) * U, 1, zn.r * 2 * U)
     else g.scale.set(zn.r * U, 1, zn.r * U)
     const k = 1 - zn.t / Math.max(1, zn.max)
-    const fill = g.children[0] as THREE.Mesh
-    const mat = fill.material as THREE.MeshBasicMaterial
     // 차오르기: 줄은 길이 쪽으로, 원 · 부채는 가운데서 밖으로, 고리는 진해지기만 (예고만인 것은 옅게)
-    if (shape === ZS_LINE) fill.scale.set(Math.max(0.02, k), 1, 1)
-    else if (shape !== ZS_RING) fill.scale.setScalar(Math.max(0.05, k))
-    mat.opacity = kill ? 0.3 + 0.4 * k : bright ? (warn ? 0.2 + 0.25 * k : 0.3 + 0.4 * k) : warn ? 0.12 + 0.18 * k : 0.18 + 0.32 * k
-    const blink = zn.t < 14 ? 0.55 + 0.45 * Math.sin(this.t * 40) : 0.75 + 0.25 * Math.sin(this.t * 12)
-    g.children[1].traverse((o) => {
-      const mm = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined
-      if (mm) mm.opacity = blink
-    })
+    const blink = zn.t < 14 ? 0.7 + 0.3 * Math.sin(this.t * 40) : 0.92 + 0.08 * Math.sin(this.t * 12)
+    for (const o of g.children as Decal[]) {
+      const u = o.material.uniforms
+      u.uT.value = this.t
+      u.uK.value = k
+      u.uA.value = blink * (warn ? 0.7 : shape === ZS_RING ? 0.65 + 0.35 * k : 1)
+    }
   }
 
   /** 보스 범위가 터졌다: 모양대로 번쩍 + 파편 + 흔들림 */
@@ -5484,7 +5295,7 @@ export class Renderer3D {
     const z = e.y * U
     const light = this.takeLight(0xff5a2a, 14, Math.max(4, e.r * U * 2.4), 1.5)
     light.position.set(x, 1, z)
-    this.flashes.push({ light, mesh: null, life: 0.16 })
+    this.flashes.push({ light, life: 0.16 })
     const burst = (px: number, pz: number, size: number, n: number) => {
       this.spawnImpact(px, 0.7, pz, 0xff7a4a, size)
       for (let k = 0; k < n; k++) {
@@ -5556,17 +5367,17 @@ export class Renderer3D {
       if (col < 0) continue
       let m = this.auras[n]
       if (!m) {
-        m = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 32, 1, 0, Math.PI * 1.6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, blending: THREE.AdditiveBlending }))
-        m.rotation.x = -Math.PI / 2
+        m = decal(DC_AURA, 0xffffff, 0xffffff, isBright())
         this.auras[n] = m
         this.scene.add(m)
       }
       m.visible = true
-      ;(m.material as THREE.MeshBasicMaterial).color.setHex(col)
+      const u = m.material.uniforms
+      ;(u.uC.value as THREE.Color).setHex(col)
+      ;(u.uHot.value as THREE.Color).setHex(col).lerp(WHITE, isBright() ? 0.2 : 0.55)
+      u.uT.value = this.t * (f[FX_WHIRL] > 0 ? 8 : 2)
       m.position.set(pos[i].x, 0.05, pos[i].z)
-      m.rotation.z = this.t * (f[FX_WHIRL] > 0 ? 14 : 3)
-      const k = f[FX_WHIRL] > 0 ? 2.4 : 1
-      m.scale.setScalar(k)
+      m.scale.setScalar(f[FX_WHIRL] > 0 ? 1.7 : 0.75)
       n++
     }
     for (let i = n; i < this.auras.length; i++) this.auras[i].visible = false
@@ -5725,6 +5536,8 @@ export class Renderer3D {
     for (let i = 0; i < this.lanterns.length; i++) {
       const l = this.lanterns[i]
       const p = curr.players[i]
+      if (p?.alive && !p.left && pos[i]) PUSH.value[i].set(pos[i].x, pos[i].z)
+      else PUSH.value[i].set(-999, -999)
       if (!dark || !p || !p.alive || p.left) {
         l.visible = false
         continue
@@ -5783,9 +5596,7 @@ export class Renderer3D {
     // 도는 컴파일(3인칭 준비 · 지역 이동)이 끝난 뒤에 지운다 — 그 전에 지우면 컴파일 확인이 죽는다
     this.afterCompiles(() =>
       old.traverse((o) => {
-        const m = o as THREE.Mesh
-        m.geometry?.dispose()
-        ;(m.material as THREE.Material | undefined)?.dispose?.()
+        ;((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose?.()
       }),
     )
     this.viewGun = null
@@ -6682,7 +6493,10 @@ export class Renderer3D {
       const k = 1 - r.life / r.max
       const rad = r.r0 + (r.r1 - r.r0) * k
       r.mesh.scale.setScalar(rad)
-      ;(r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - k) * r.peak
+      const u = r.mesh.material.uniforms
+      u.uS.value.setScalar(rad)
+      u.uT.value = this.t
+      u.uA.value = (1 - k) * r.peak
     }
     for (let i = this.pings.length - 1; i >= 0; i--) {
       this.pings[i].life -= dt
@@ -6819,7 +6633,7 @@ export class Renderer3D {
       // 지역을 옮기면 안개를 새로 만든다(34 ~ 70) — 3인칭 동안은 프레임마다 맞춘다
       if (!isBright()) {
         const fg = this.scene.fog as THREE.Fog
-        fg.near = 30
+        fg.near = 22
         fg.far = 46
       }
       this.fpsCam = true
@@ -7090,6 +6904,9 @@ const SKILL_COLOR: Record<string, number> = {
   snack: 0xffc070, trap: 0xc09060, angelshot: 0xfff0c0,
   catwalk: 0xf0a0d0, flashbulb: 0xffffff, encore: 0xffd0f0,
 }
+
+/** 지역 그림 (public/hd/ui/place) */
+const placeArt = (map: string): string => `place/${isBright() ? 'b' : 'd'}_${map}`
 
 /** 빛줄기 텍스처: 머리(u=1)는 밝고 꼬리(u=0)로 갈수록 사라진다. 위아래 가장자리도 부드럽게 */
 /**

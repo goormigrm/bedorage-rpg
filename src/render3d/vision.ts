@@ -4,6 +4,7 @@
 
 import * as THREE from 'three'
 import { isBright } from '../game/skin'
+import { hdLook } from './hd/look'
 import { capPointLights } from './toon'
 import { GameMap, TILE, TILE_CRATE, TILE_SANDBAG, TILE_WALL, blocksSight, rayBlocked } from '../core/map'
 import { CRATE_H, SANDBAG_H, WALL_H } from './world3d'
@@ -237,11 +238,15 @@ export class Vision {
   constructor(readonly map: GameMap) {
     this.px = pxFor(map)
     // 던전은 시야 밖이 더 캄캄하다 (디아블로의 빛 반경 느낌)
-    const fogAlpha = map.theme.dark ? map.theme.dark.fogAlpha : 0.78
+    const hd = hdLook(map.id, isBright())
+    const fogAlpha = hd ? hd.fog.alpha : map.theme.dark ? map.theme.dark.fogAlpha : 0.78
     // 밝은 분위기는 검정 대신 흐린 파스텔 안개 (시야 제한은 그대로 — 괴물은 여전히 안 보인다)
-    const vf = map.theme.visionFog
-    const fogColor =
-      vf !== undefined
+    const vf = hd ? hd.fog.color : map.theme.visionFog
+    // HD: 화면(빛 값)에 섞으므로 색도 빛 값으로 — 예전 맵은 적힌 값을 그대로 쓴다
+    const lin = hd && new THREE.Color(hd.fog.color)
+    const fogColor = lin
+      ? new THREE.Vector3(lin.r, lin.g, lin.b)
+      : vf !== undefined
         ? new THREE.Vector3(((vf >> 16) & 255) / 255, ((vf >> 8) & 255) / 255, (vf & 255) / 255)
         : map.theme.dark
           ? new THREE.Vector3(3 / 255, 3 / 255, 5 / 255)
