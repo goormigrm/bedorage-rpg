@@ -294,8 +294,9 @@ export type CtlMessage =
    * 호스트 → 모두: 자리 p 에 tick 부터 사람이 들어온다. **id 는 난입자의 피어 id 다.**
    * 이게 없으면 호스트가 아닌 사람은 난입자의 입력이 누구 것인지 몰라서 통째로 버리고,
    * 그 자리 입력을 영원히 기다리다 모두가 멈춘다(2026-09-06 제보).
+   * bot = 사람이 아니라 봇이 앉는다 (봇으로 채운 방에서 난입했던 사람이 나간 자리 — 2026-12-22. id 는 빈 글)
    */
-  | { t: 'joinLive'; p: number; tick: number; char: string; team: number; name: string; id: string; sheet?: Sheet }
+  | { t: 'joinLive'; p: number; tick: number; char: string; team: number; name: string; id: string; sheet?: Sheet; bot?: 1 }
   /**
    * 호스트 → 모두: 자리 p 에 들어오기로 한 사람(id)의 배정을 물린다 (앉기 전에 나갔거나 준비가 늦었다).
    * 이게 없으면 그 자리에 유령이 소환되고 모두가 그 입력을 기다리다 멈춘다.
@@ -378,6 +379,8 @@ const RELAYED = new Set<CtlMessage['t']>(['chat', 'emote', 'mark', 'mchat', 'mna
 /** 의심한 연결을 다시 믿기까지: 1초마다 보아 이만큼 내리 입력이 왔을 때 */
 const TRUST_AFTER = 5
 const NOBODY: readonly string[] = []
+/** 닫히는 중인 연결로 보낸 것 — 끊김은 onPeerLeave 가 처리한다 (잡지 않으면 화면에 "오류 보고" 단추가 뜬다) */
+const closing = (): void => {}
 
 /**
  * 개발용 망 흉내 (2026-11-12 멀티 최적화): 같은 PC 의 브라우저끼리는 핑이 0 이라 지연 · 손실 · 흔들림을 받는 쪽에서 만들어 넣는다.
@@ -524,15 +527,15 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
       stats.ctlSent++
       if (to !== undefined) {
         const list = Array.isArray(to) ? to.filter((p) => peers.has(p)) : peers.has(to) ? [to] : []
-        if (list.length > 0) void sendCtlRaw(m, list)
+        if (list.length > 0) sendCtlRaw(m, list).catch(closing)
       } else if (peers.size > 0) {
-        void sendCtlRaw(m)
+        sendCtlRaw(m).catch(closing)
       }
     },
     sendInput(buf, to) {
       // 한 피어에게 몰아 보내는 지난 입력(최대 255틱 묶음)은 잃으면 안 되므로 원래 줄로
       if (to !== undefined) {
-        if (peers.has(to)) void sendInRaw(buf, to)
+        if (peers.has(to)) sendInRaw(buf, to).catch(closing)
         return
       }
       link.relayInput(buf, [...peers])
@@ -555,7 +558,7 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
         if (!open || !fastHeard.has(id)) slow.push(id)
       }
       stats.inSlow += slow.length
-      if (slow.length > 0) void sendInRaw(buf, slow)
+      if (slow.length > 0) sendInRaw(buf, slow).catch(closing)
     },
     lacking(from) {
       if (role !== 'host' || mesh.size === 0) return NOBODY
@@ -589,6 +592,7 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
       leaveCbs.push(cb)
     },
     leave() {
+      hostId = ''
       for (const id of [...fast.keys()]) closeFast(id)
       clearInterval(pingTimer)
       joinCbs.length = 0

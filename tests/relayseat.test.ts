@@ -155,13 +155,31 @@ describe('나간 사람', () => {
 })
 
 describe('난입', () => {
+  it('판을 받고 여는 데 12초가 걸린 느린 PC 도 앉는다 — 되받을 지난 입력을 방장이 그만큼 들고 있다', async () => {
+    const net = new Net(30)
+    const r = await room(net, ['a', 'b'], not('b', 'c'), [], 3)
+    ps = r.players
+    await run(5000)
+    const start = ps[0].t
+    const link = r.open('c', 'guest')
+    r.wire('c')
+    ps[0].idx.set('c', 2)
+    await run(12_000)
+    const c = new Player(link, 'c', 2, ['a', 'b', ''], [], start)
+    c.empty(2)
+    ps.push(c)
+    link.sendCtl({ t: 'inputsPlease' })
+    await run(2500)
+    expect(ps[0].t - c.t).toBeLessThan(10)
+    ps[0].seat('c', 2)
+    await run(3000)
+    expect(diverged(ps)).toBe(-1)
+  })
+
   it('들어온 사람이 기존 손님과 안 붙어도 앉는다 · 같은 판을 돈다', async () => {
     const net = new Net(30, 10, 0.02)
-    const r = await room(net, ['a', 'b'], not('b', 'c'), [])
+    const r = await room(net, ['a', 'b'], not('b', 'c'), [], 3)
     ps = r.players
-    // 정원 셋 — 3번째 자리는 빈 자리
-    ps.forEach((p) => p.stop())
-    ps = ps.map((p, i) => new Player(p.link, p.id, i, ['a', 'b', '']))
     await run(3000)
     const link = r.open('c', 'guest')
     r.wire('c')

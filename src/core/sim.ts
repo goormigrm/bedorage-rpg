@@ -890,12 +890,19 @@ export const mercPrice = (level: number, have = 0) => Math.round(((300 + level *
  */
 /**
  * 난입할 자리 (호스트가 고른다): 아무도 없는 자리가 먼저, 없으면 용병 자리 — 4인 방을 용병 셋으로 채워도 시청자가 들어올 수 있게
- * (2026-10-22). 사람 · 방 봇 · 영상 동료 자리는 주지 않는다. 없으면 -1
+ * (2026-10-22), 그것도 없으면 방 봇 자리 — 봇으로 꽉 채운 방에도 (2026-12-22). 봇은 난입하는 사람과 같은 캐릭터 → 같은 역할 → 맨 뒤 순서로
+ * 비킨다(파티의 역할이 덜 흐트러지게). 사람 · 영상 동료 자리는 주지 않는다. bots = 방 봇이 앉은 자리 · busy = 이미 누가 앉기로 한 자리. 없으면 -1
  */
-export function joinSeat(state: GameState): number {
-  const free = state.players.findIndex((q) => q.left)
-  if (free >= 0) return free
-  return state.players.findIndex((q) => q.merc >= 0 && !q.cameo)
+export function joinSeat(state: GameState, bots: readonly boolean[] = [], char?: CharacterId, busy: (seat: number) => boolean = () => false): number {
+  const open = state.players.filter((q) => !busy(q.id))
+  const mine = open.filter((q) => bots[q.id] && !q.left).reverse()
+  const seat =
+    open.find((q) => q.left) ??
+    open.find((q) => q.merc >= 0 && !q.cameo) ??
+    mine.find((q) => q.char === char) ??
+    mine.find((q) => char && CHARACTERS[q.char].role === CHARACTERS[char].role) ??
+    mine[0]
+  return seat ? seat.id : -1
 }
 
 function hireCommand(state: GameState, p: PlayerState, arg: number): void {
@@ -1862,9 +1869,10 @@ function checkOver(state: GameState): void {
 
 /**
  * 빈 자리에 사람을 넣는다 (난입). 호스트가 정한 틱에 **모두가 같이** 호출해야 결정론이 유지된다.
- * 던전은 동료 곁에, 투기장은 적에게서 먼 곳에. 빈 자리가 없으면 호스트가 용병 자리를 준다(joinSeat) — 용병은 물러난다.
+ * 던전은 동료 곁에, 투기장은 적에게서 먼 곳에. 빈 자리가 없으면 호스트가 용병 · 방 봇 자리를 준다(joinSeat) — 앉아 있던 쪽은 물러난다.
+ * follow = 따라다닐 사람 (방 봇이 다시 앉을 때 — 0번 자리 방장)
  */
-export function joinPlayer(state: GameState, maps: MapSource, idx: number, char: CharacterId, team = 0, sheet?: Sheet): void {
+export function joinPlayer(state: GameState, maps: MapSource, idx: number, char: CharacterId, team = 0, sheet?: Sheet, follow = -1): void {
   const mapOf = mapFn(maps)
   const p = state.players[idx]
   if (!p) return
@@ -1874,6 +1882,7 @@ export function joinPlayer(state: GameState, maps: MapSource, idx: number, char:
   // makePlayer 에 없는 칸 — 용병 자리였으면 봇 기억이 남아 sim 이 계속 대신 움직였다
   p.bot = undefined
   p.cameo = undefined
+  if (state.mode === 'dungeon') p.follow = follow
   if (state.mode === 'arena') {
     p.area = 0
     const a = ensureArea(state, 0, mapOf(0), false)

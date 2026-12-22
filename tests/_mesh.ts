@@ -123,7 +123,12 @@ export class Player {
   idx = new Map<string, number>()
   dropped = new Set<number>()
   pendingDrops: { p: number; tick: number }[] = []
-  pendingJoins: { p: number; tick: number; id: string }[] = []
+  pendingJoins: { p: number; tick: number; id: string; bot?: boolean }[] = []
+  /** 진짜 판을 얹을 때 (tests/botseat.test.ts): 한 틱 · 자리 채움 · 자리 비움 */
+  onStep: ((inputs: Input[], t: number) => void) | null = null
+  onSeat: ((p: number, bot: boolean) => void) | null = null
+  onDrop: ((p: number) => void) | null = null
+  botInput: ((i: number, t: number) => Input) | null = null
   hostGone = false
   chat: string[] = []
   waited = 0
@@ -198,6 +203,18 @@ export class Player {
     if (this.bots[p]) this.ls.endBot(p, tick)
     this.link.sendCtl({ t: 'joinLive', p, tick, char: 'chim', team: 0, name: id, id })
     this.pendingJoins.push({ p, tick, id })
+    return tick
+  }
+  /** 방장: 빈 자리에 봇을 다시 앉힌다 (session reseatBot) */
+  reseat(p: number, lead = 40) {
+    const tick = this.t + lead
+    this.link.sendCtl({ t: 'joinLive', p, tick, char: 'chim', team: 0, name: '', id: '', bot: 1 })
+    this.pendingJoins.push({ p, tick, id: '', bot: true })
+  }
+  /** 난입 배정을 물린다 (session applyJoinCancel) */
+  cancel(p: number) {
+    if (this.bots[p]) this.ls.forgetComing(p)
+    else this.ls.drop(p)
   }
   private ctl(m: CtlMessage, from: string) {
     if (m.t === 'inputsPlease') this.ls.resendTo(from, m.from)
@@ -206,9 +223,10 @@ export class Player {
     else if (m.t === 'drop') {
       this.dropped.add(m.p)
       this.ls.drop(m.p, m.last + 1)
+      this.pendingDrops.push({ p: m.p, tick: m.tick })
     } else if (m.t === 'joinLive') {
-      if (m.p !== this.me) this.idx.set(m.id, m.p)
-      this.pendingJoins.push({ p: m.p, tick: m.tick, id: m.id })
+      if (m.id && m.p !== this.me) this.idx.set(m.id, m.p)
+      this.pendingJoins.push({ p: m.p, tick: m.tick, id: m.id, bot: !!m.bot })
     }
   }
   private bot = (i: number, t: number): Input => ({ ...EMPTY_INPUT, mx: ((t + i) % 3) - 1, my: 1 })
@@ -225,7 +243,7 @@ export class Player {
     for (let n = 0; (this.acc >= 16.667 || (watching && this.ls.hasAll(this.t))) && n < (watching ? 16 : 4); n++) {
       const t = this.t
       this.ls.pushLocal(t, { ...EMPTY_INPUT, mx: this.move(t), aim: t & 1023 })
-      if (this.isHost) for (let i = 0; i < this.bots.length; i++) if (this.bots[i]) this.ls.pushBot(i, t, this.bot(i, t))
+      if (this.isHost) for (let i = 0; i < this.bots.length; i++) if (this.bots[i]) this.ls.pushBot(i, t, (this.botInput ?? this.bot)(i, t))
       if (!this.ls.hasAll(t)) {
         if (this.stallAt < 0) this.stallAt = now
         this.waited += 16
@@ -247,22 +265,30 @@ export class Player {
       this.silent.length = 0
       this.stallAt = -1
       this.log[t] = this.ls.get(t).map((i) => `${i.mx},${i.my},${i.aim}`).join('|')
+      this.onStep?.(this.ls.get(t), t)
       this.t++
+      for (const d of this.pendingDrops.filter((d) => d.tick <= this.t)) {
+        this.pendingDrops.splice(this.pendingDrops.indexOf(d), 1)
+        this.onDrop?.(d.p)
+      }
       if (this.t % 60 === 0) this.ls.prune(this.t)
       for (const j of this.pendingJoins.filter((j) => j.tick <= this.t)) {
         this.pendingJoins.splice(this.pendingJoins.indexOf(j), 1)
         this.dropped.delete(j.p)
-        this.bots[j.p] = false
-        this.ls.activate(j.p, j.tick)
-        if (this.isHost && !this.link.peers.has(j.id)) this.dropSeat(j.p)
+        this.bots[j.p] = !!j.bot
+        for (const [id, i] of this.idx) if (i === j.p && id !== j.id) this.idx.delete(id)
+        this.onSeat?.(j.p, !!j.bot)
+        if (j.bot) this.ls.seatBot(j.p, j.tick)
+        else this.ls.activate(j.p, j.tick)
+        if (this.isHost && !j.bot && !this.link.peers.has(j.id)) this.dropSeat(j.p)
       }
       this.acc -= 16.667
     }
   }
 }
 
-/** 방 하나: ids[0] 이 방장. linked 가 거짓인 짝은 처음부터 서로 안 붙는다 */
-export async function room(net: Net, ids: string[], linked: (a: string, b: string) => boolean = () => true, bots: boolean[] = []): Promise<{ players: Player[]; open: (id: string, role: 'host' | 'guest') => RoomLink; wire: (id: string) => void }> {
+/** 방 하나: ids[0] 이 방장. linked 가 거짓인 짝은 처음부터 서로 안 붙는다 · bots = 봇 자리(정원까지) · size = 정원(남는 자리는 빈 자리) */
+export async function room(net: Net, ids: string[], linked: (a: string, b: string) => boolean = () => true, bots: boolean[] = [], size = Math.max(ids.length, bots.length)): Promise<{ players: Player[]; open: (id: string, role: 'host' | 'guest') => RoomLink; wire: (id: string) => void }> {
   const { openRoom } = await import('../src/net/room')
   const open = (id: string, role: 'host' | 'guest') => {
     nextId = id
@@ -276,7 +302,7 @@ export async function room(net: Net, ids: string[], linked: (a: string, b: strin
   // 대기실처럼: 방장을 알고 · 빠른 채널로 서로 들은 뒤에 판을 연다
   links.slice(1).forEach((l) => l.setHost(ids[0]))
   await vi.advanceTimersByTimeAsync(1500)
-  const seats = [...ids, ...bots.slice(ids.length).map(() => '')]
+  const seats = Array.from({ length: size }, (_, i) => ids[i] ?? '')
   return { players: links.map((l, i) => new Player(l, ids[i], i, seats, bots.slice())), open, wire }
 }
 

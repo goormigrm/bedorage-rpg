@@ -93,7 +93,7 @@ export interface SessionConfig {
   names?: string[]
   /** 아직 아무도 없는 자리 (난입으로 채워진다) */
   absent?: boolean[]
-  /** 봇 자리 (P2P 방을 봇으로 채움). 호스트가 입력을 만들어 보내고, 난입으로는 채워지지 않는다 */
+  /** 봇 자리 (P2P 방을 봇으로 채움). 호스트가 입력을 만들어 보낸다. 난입하는 사람이 있으면 내준다 — 게임 중에 바뀐다(session applyJoins · 2026-12-22) */
   bots?: boolean[]
   /**
    * 호스트만: 로비 방송 통로. **게임 중에도 방을 계속 알려야** 남들이 난입할 수 있다.
@@ -305,7 +305,9 @@ export class Session {
   /** joinLive 를 방송하고 실제로 자리를 채우기까지의 여유 (메시지가 모두에게 닿을 시간) */
   private static readonly JOIN_LEAD_TICKS = 40
   /** 정해진 틱에 자리를 채울 사람들 (난입) */
-  private pendingJoins: { p: number; tick: number; char: CharacterId; team: number; name: string; sheet?: Sheet }[] = []
+  private pendingJoins: { p: number; tick: number; char: CharacterId; team: number; name: string; id: string; sheet?: Sheet; bot?: boolean }[] = []
+  /** 방장: 난입한 사람에게 내준 방 봇 자리 → 앉아 있던 봇의 캐릭터 (그 사람이 나가면 봇이 다시 앉는다 — 2026-12-22) */
+  private lentBots = new Map<number, CharacterId>()
   private syncMute: () => void = () => {}
   private inventory!: Inventory
   /** 마지막 자동 저장 시각 */
@@ -362,7 +364,7 @@ export class Session {
         if (p.left || p.merc >= 0) this.dropped.add(i)
       })
       const mine = this.state.players[cfg.localPlayer]
-      if (mine.left || mine.merc >= 0) {
+      if (mine.left || mine.merc >= 0 || cfg.bots?.[cfg.localPlayer]) {
         this.joiningIn = true
         this.message = '자리에 앉는 중… 준비되면 들어갑니다'
         this.spectate = this.nextAlive(-1) // 들어가기 전에는 남의 시점으로 본다
@@ -661,10 +663,10 @@ export class Session {
     if (!lobby || !info || !this.isHost) return
     const beat = () => {
       if (this.disposed) return
-      // 용병은 세지 않는다 — 용병이 자리를 채워도 방 목록에 '정원 참'으로 뜨지 않게 (난입하면 용병 자리를 받는다)
-      const count = this.state.players.filter((p) => !p.left && p.merc < 0).length
+      // 용병 · 방 봇은 세지 않는다 — 자리를 채워도 방 목록에 '정원 참'으로 뜨지 않게 (난입하면 그 자리를 받는다 — joinSeat)
       // 사람들의 평균 레벨 · 템 수준 · 방장이 지금 있는 곳 (대기실 알림과 같게 — 전에는 게임이 시작되면 빠지고 위치는 늘 처음 마을이었다)
       const humans = this.state.players.filter((p, i) => !p.left && p.merc < 0 && !this.cfg.bots?.[i])
+      const count = humans.length
       const lv = humans.length ? Math.round(humans.reduce((a, p) => a + p.level, 0) / humans.length) : 1
       const gs = humans.length ? Math.round(humans.reduce((a, p) => a + gearScore(p.equip), 0) / humans.length) : 0
       const lead = partyLeader(this.state)
@@ -688,7 +690,7 @@ export class Session {
         // 레벨 제한은 방장의 지금 레벨로 (판 중에 오른다)
         hostLv: this.state.players[0].level,
         lim: info.lim,
-        state: this.state.phase === 'over' || count >= info.size ? 'full' : 'playing',
+        state: this.state.phase === 'over' || count >= info.size || isTeamMatch(this.state) ? 'full' : 'playing',
       })
     }
     beat()
@@ -1734,6 +1736,7 @@ export class Session {
     for (const d of this.pendingDrops) {
       if (d.tick <= t) {
         dropPlayer(this.state, d.p)
+        this.reseatBot(d.p)
         // 호스트가 **나를** 비웠다(내 입력이 오래 안 갔다): 판에 남아 있어 봐야 유령이다 → 안내하고 로비로
         if (d.p === this.cfg.localPlayer && !this.isHost && this.overlay.hidden) {
           this.showOverlay('연결이 끊겼습니다', '내 입력이 한동안 방에 닿지 않아 자리가 비워졌습니다. 로비에서 다시 난입할 수 있습니다.', [
@@ -1860,7 +1863,7 @@ export class Session {
           this.peerIndex.set(m.id, m.p)
           if (this.cfg.peerIds) this.cfg.peerIds[m.p] = m.id
         }
-        this.pendingJoins.push({ p: m.p, tick: m.tick, char: m.char as CharacterId, team: m.team, name: m.name, sheet: m.sheet })
+        this.pendingJoins.push({ p: m.p, tick: m.tick, char: m.char as CharacterId, team: m.team, name: m.name, id: m.id, sheet: m.sheet, bot: !!m.bot })
         if (m.id === this.cfg.link?.selfId) this.message = '들어갑니다…'
         break
       }
@@ -2180,6 +2183,8 @@ export class Session {
           this.joiningIn = false
           this.spectate = -1
           this.message = ''
+          // 판을 열 때 알린 자동 줍기 등급은 관전하는 동안의 입력이라 버려졌다 — 앉은 뒤에 다시 (2026-12-22)
+          this.input.queueCmd(CMD_AUTOPICK, loadAutoPick())
         }
       }
       this.acc -= TICK_MS
@@ -3243,13 +3248,17 @@ export class Session {
       this.cfg.link?.sendCtl({ t: 'rejoinNo', why: '다른 사람이 먼저 들어오는 중입니다' }, peerId)
       return
     }
-    // 아무도 없는 자리 → 없으면 용병 자리 (용병은 그 사람이 들어오는 틱에 물러난다)
-    const slot = joinSeat(this.state)
+    // 아무도 없는 자리 → 용병 자리 → 방 봇 자리 (앉아 있던 쪽은 그 사람이 앉는 틱에 물러난다). 앞사람이 앉기로 한 자리는 뺀다 —
+    // 판에서는 앉는 틱까지 빈 자리로 보여, 곧바로 이어 난입한 사람이 같은 자리를 받았다 (2026-12-22)
+    let slot = joinSeat(this.state, this.cfg.bots, char, (i) => this.pendingJoins.some((j) => j.p === i))
+    // 꽉 찼어도 막 나간 사람의 자리(3초 뒤 빈다)가 있으면 그 자리 — 잠깐 끊긴 사람이 곧바로 돌아올 때. 판은 그 자리가 빈 뒤에 보낸다(serveJoin)
+    if (slot < 0 && this.pendingDrops.length > 0) slot = this.pendingDrops[0].p
     if (slot < 0) {
       this.cfg.link?.sendCtl({ t: 'rejoinNo', why: '자리가 없습니다' }, peerId)
       return
     }
-    // 이제 그 사람의 입력 패킷을 이 자리 것으로 받는다 (아직 기다리지는 않는다 — 자리는 dropped 그대로)
+    this.lockstep?.forgetComing(slot)
+    // 이제 그 사람의 입력 패킷을 이 자리 것으로 받는다 (아직 기다리지는 않는다 — 빈 자리는 dropped 그대로 · 봇 자리는 봇이 그대로 움직인다)
     this.peerIndex.set(peerId, slot)
     // 다음에 난입하는 사람에게 넘겨줄 목록에도 넣는다 (빠지면 그 사람이 이 사람 입력을 못 받는다)
     if (this.cfg.peerIds) this.cfg.peerIds[slot] = peerId
@@ -3274,6 +3283,12 @@ export class Session {
     const r = this.pendingRejoin
     if (!r) return
     if (!r.sent) {
+      // 앉거나 나가기로 정해진 사람이 있으면 그 틱이 지난 뒤의 판을 보낸다 — 그 약속은 이미 있던 사람들에게만 알려서, 지금 판으로 들어오면
+      // 나간 사람의 입력을 기다리거나 막 앉은 사람을 빈 자리로 알고 어긋났다 (2026-12-22 · 길어야 4초)
+      if (this.pendingJoins.length > 0 || this.pendingDrops.length > 0) {
+        r.deadline = performance.now() + Session.JOIN_TIMEOUT_MS
+        return
+      }
       r.sent = true
       const cfg = {
         chars: this.cfg.chars,
@@ -3312,7 +3327,8 @@ export class Session {
       const live = { t: 'joinLive' as const, p: r.p, tick, char: r.char, team: r.team, name: r.name, id: r.peerId, sheet: r.sheet }
       this.cfg.link?.sendCtl(live)
       this.tellViewerMarks(r.peerId)
-      this.pendingJoins.push({ p: r.p, tick, char: r.char, team: r.team, name: r.name, sheet: r.sheet })
+      this.pendingJoins.push({ p: r.p, tick, char: r.char, team: r.team, name: r.name, id: r.peerId, sheet: r.sheet })
+      if (this.cfg.bots?.[r.p]) this.lockstep?.endBot(r.p, tick)
       this.pendingRejoin = null
       return
     }
@@ -3338,7 +3354,9 @@ export class Session {
     this.pendingJoins = this.pendingJoins.filter((j) => j.p !== p)
     if (this.peerIndex.get(peerId) === p) this.peerIndex.delete(peerId)
     if (this.cfg.peerIds && this.cfg.peerIds[p] === peerId) this.cfg.peerIds[p] = ''
-    this.lockstep?.drop(p)
+    // 봇이 앉아 있던 자리면 봇이 그대로 이어 간다
+    if (this.cfg.bots?.[p]) this.lockstep?.forgetComing(p)
+    else this.lockstep?.drop(p)
     if (this.joiningIn && peerId === this.cfg.link?.selfId) this.leaveAsRejected('연결이 늦어 들어가지 못했습니다')
   }
 
@@ -3379,18 +3397,44 @@ export class Session {
       if (j.tick <= t) {
         const js = j.sheet ? sanitizeSheet(j.sheet) : undefined
         const jt = this.state.tier ?? 0
-        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, js ? { ...js, quests: tierQuests(js, jt), wps: jt > 0 ? (js.twps?.[jt] ?? 0) : js.wps } : undefined)
+        const wasBot = this.cfg.bots?.[j.p] === true
+        if (wasBot && this.isHost) this.lentBots.set(j.p, this.state.players[j.p].char)
+        // 봇의 기록은 이 판 난이도 것으로 만들어 왔다(reseatBot) — 사람 것만 난이도 칸을 고른다
+        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, js && !j.bot ? { ...js, quests: tierQuests(js, jt), wps: jt > 0 ? (js.twps?.[jt] ?? 0) : js.wps } : js, j.bot ? 0 : -1)
         this.cfg.chars[j.p] = j.char
         if (this.cfg.names) this.cfg.names[j.p] = j.name
         if (this.cfg.teams) this.cfg.teams[j.p] = j.team
+        if (this.cfg.bots || j.bot) (this.cfg.bots ??= this.cfg.chars.map(() => false))[j.p] = !!j.bot
+        // 이 자리에 전에 앉았던 사람은 잊는다 — 같은 창에서 다시 난입하면 "이미 앉아 있는 사람" 으로 알고 답하지 않았다
+        for (const [id, i] of this.peerIndex) if (i === j.p && id !== j.id) this.peerIndex.delete(id)
+        if (this.cfg.peerIds) this.cfg.peerIds[j.p] = j.id
         this.names = this.computeNames()
         this.makeBotFor(j.p)
         this.dropped.delete(j.p)
-        // 이 틱 전의 입력은 모두 빈 입력으로 (난입자는 관전 중에도 입력을 보내고 있었다)
-        this.lockstep?.activate(j.p, j.tick)
+        // 이 틱 전의 입력은 모두 빈 입력으로 (난입자는 관전 중에도 입력을 보내고 있었다) · 봇이 앉아 있던 자리면 그 전은 봇 것 그대로
+        if (j.bot) this.lockstep?.seatBot(j.p, j.tick)
+        else this.lockstep?.activate(j.p, j.tick)
+        // 앉기로 하고 그 틱 전에 나간 사람: 약속대로 앉혔다가 곧바로 비운다 (전에는 오지 않을 입력을 12초 기다렸다 — 2026-12-22)
+        if (this.isHost && !j.bot && !this.cfg.link?.peers.has(j.id)) this.dropSeat(j.p)
       } else keep.push(j)
     }
     this.pendingJoins = keep
+  }
+
+  /**
+   * 방장: 난입한 사람에게 내준 봇 자리가 다시 비었다 → 봇이 다시 앉는다. 봇은 방장의 지금 레벨 · 장비 수준으로 새로 만든다(처음 앉을 때와 같은 규칙 —
+   * sheetsFor). 그 자리에 앉으려는 사람이 이미 있거나 방에 봇을 두지 않았으면 빈 자리로 둔다
+   */
+  private reseatBot(p: number): void {
+    const char = this.lentBots.get(p)
+    const lead = this.state.players[0]
+    if (!this.isHost || !char || !lead || this.pendingRejoin?.p === p || this.state.phase === 'over') return
+    this.lentBots.delete(p)
+    const tick = this.state.tick + Session.JOIN_LEAD_TICKS
+    const team = this.cfg.teams?.[p] ?? p
+    const sheet = botSheet(char, lead.level, gearLevelOf(playerSheet(lead)), this.cfg.seed + p * 977 + tick, lead.quests, questPoints(lead.quests), lead.mlv)
+    this.cfg.link?.sendCtl({ t: 'joinLive', p, tick, char, team, name: '', id: '', sheet, bot: 1 })
+    this.pendingJoins.push({ p, tick, char, team, name: '', id: '', sheet, bot: true })
   }
 
   /** 난입한 자리의 봇 기억을 새로 만든다 (봇이 조종하던 자리였을 수 있다) */

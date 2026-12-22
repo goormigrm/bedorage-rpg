@@ -14,8 +14,10 @@ const REDUNDANCY = 8
 /** 자리 패킷의 첫 바이트 (틱은 2^24 안이라 보통 패킷의 첫 바이트는 늘 이보다 작다): 봇 자리 · 되받은 사람 자리. **호스트가 보낸 것만** 받는다 */
 const SEAT_BOT = 0xff
 const SEAT_RELAY = 0xfe
-/** 남의 입력은 이만큼(10초) 남겨 둔다 — 리싱크 · 되받기용 */
+/** 남의 입력은 이만큼(10초) 남겨 둔다 — 리싱크용. 방장은 내 것만큼(KEEP_MINE): 난입한 사람이 판을 받고 여는 동안(느린 PC 는 10초가 넘는다) 의 것을 되받아 줘야 한다 */
 const KEEP_OTHERS = 600
+/** 나간 사람 자리에 봇이 다시 앉으면 이만큼(0.7초)은 가만히 있는다 — 호스트가 첫 봇 입력을 만들어 모두에게 닿을 때까지 아무도 기다리지 않게 */
+const BOT_SETTLE = 40
 /** 내 입력은 이만큼(30초) 남겨 둔다 — 늦게 붙는 피어에게 몰아 보내기 위해 */
 const KEEP_MINE = 1800
 
@@ -160,6 +162,18 @@ export class Lockstep {
   /** 호스트: 봇 자리 idx 에 tick 부터 사람이 앉는다 — 그 앞까지만 봇 입력을 만든다 (joinLive 를 늦게 받은 사람이 봇 입력으로 그 틱을 지나가지 않게) */
   endBot(idx: number, tick: number): void {
     this.botUntil[idx] = tick
+  }
+
+  /** 빈 자리 idx 에 fromTick 부터 봇이 앉는다 (모두가 같은 틱에 — 봇으로 채운 방에서 난입했던 사람이 나갔을 때 · 2026-12-22) */
+  seatBot(idx: number, fromTick: number): void {
+    const m = this.inputs[idx]
+    // 그 전은 지금까지 쓰던 대로 빈 입력 (리싱크가 지난 틱을 다시 돌릴 때도 같게)
+    for (let t = Math.max(0, fromTick - KEEP_OTHERS, Math.min(this.emptyFrom[idx], fromTick)); t < fromTick + BOT_SETTLE; t++) m.set(t, cloneInput(EMPTY_INPUT))
+    this.emptyFrom[idx] = Infinity
+    this.bots[idx] = true
+    this.botUntil[idx] = Infinity
+    this.latestBot[idx] = fromTick + BOT_SETTLE - 1
+    this.forgetComing(idx)
   }
 
   /** 난입하려던 사람이 못 앉았다 — 모아 둔 입력을 버린다 (봇이 앉아 있으면 봇이 그대로 이어 간다) */
@@ -360,10 +374,10 @@ export class Lockstep {
     for (let t = Math.max(0, fromTick - 600); t < fromTick; t++) m.set(t, cloneInput(EMPTY_INPUT))
   }
 
-  /** 오래된 입력 정리 (남의 것은 리싱크 · 되받기용으로 600틱, 내 것은 몰아 보내기용으로 KEEP_MINE 틱) */
+  /** 오래된 입력 정리 (남의 것은 리싱크용으로 KEEP_OTHERS 틱, 내 것 · 방장이 든 것은 몰아 보내기용으로 KEEP_MINE 틱) */
   prune(currentTick: number): void {
     for (let i = 0; i < this.inputs.length; i++) {
-      const cut = currentTick - (i === this.me || this.bots[i] ? KEEP_MINE : KEEP_OTHERS)
+      const cut = currentTick - (i === this.me || this.me === 0 || this.bots[i] ? KEEP_MINE : KEEP_OTHERS)
       if (cut <= 0) continue
       for (const m of [this.inputs[i], this.coming[i]]) for (const k of m.keys()) if (k < cut) m.delete(k)
     }
