@@ -182,14 +182,16 @@
   "faces": 5000
  },
  "d_mangrove": {
-  "p": "a twisted swamp mangrove tree with tall exposed stilt roots and hanging moss vines, dark",
+  "p": "a twisted swamp mangrove tree with thick stilt roots, thick bare branches, and a few large solid curtains of dark green hanging moss, sculpted chunky shapes",
   "h": 3.2,
-  "faces": 8000
+  "faces": 8000,
+  "fill": 4
  },
  "d_reeds": {
-  "p": "a dense clump of tall swamp reeds and cattails, dry brown and dark green",
+  "p": "a chunky marsh plant tussock, a solid dense clump of broad thick dark green swamp leaves with four fat brown cattails, growing from a small muddy mound, sculpted solid shapes",
   "h": 1.3,
-  "faces": 6000
+  "faces": 6000,
+  "fill": 2
  },
  "d_egg": {
   "p": "a cluster of large leathery alien insect eggs with glowing amber membranes in sticky dark resin",
@@ -255,7 +257,7 @@
   "fill": 2
  },
  "d_cabinet": {
-  "p": "a tall old medical glass cabinet with broken doors, dusty bottles and jars on shelves",
+  "p": "a tall old rusty hospital medicine cabinet with closed solid enamel metal doors, a faded red cross, dents and rust streaks",
   "h": 1.9,
   "faces": 6000,
   "fill": 2

@@ -22,7 +22,7 @@ void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix
 const FRAG = /* glsl */ `
 varying vec2 vP;
 uniform vec3 uC, uHot;
-uniform float uA, uK, uT, uShape, uIn, uArc, uBody;
+uniform float uA, uK, uT, uShape, uIn, uArc, uBody, uPre;
 uniform vec2 uS;
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
@@ -71,7 +71,9 @@ void main() {
   }
   // 네모 판의 끝이 드러나지 않게
   if ( ! line ) al *= 1.0 - smoothstep( 1.06, 1.12, r );
-  gl_FragColor = vec4( mix( uC, uHot, clamp( hot, 0.0, 1.0 ) ), clamp( al, 0.0, 1.0 ) * uA );
+  vec3 col = mix( uC, uHot, clamp( hot, 0.0, 1.0 ) );
+  al = clamp( al, 0.0, 1.0 ) * uA;
+  gl_FragColor = uPre > 0.5 ? vec4( col * al, al * 0.75 ) : vec4( col, al );
   #include <colorspace_fragment>
 }`
 
@@ -84,14 +86,17 @@ export interface DecalMat extends THREE.ShaderMaterial {
 }
 export type Decal = THREE.Mesh<THREE.BufferGeometry, DecalMat>
 
-/** 어두운 판 = 빛 더하기 · 밝은 판(solid) = 보통 섞기 (파스텔 바닥에서 하얗게 묻히지 않게) */
+/**
+ * 어두운 판 = 빛 더하기(겹칠수록 제 색에 가까워질 뿐 넘치지 않는다 — 그냥 더하면 불바다 서넛이 겹친 자리가 하얗게 타 싸움이 안 보였다) ·
+ * 밝은 판(solid) = 보통 섞기 (파스텔 바닥에서 하얗게 묻히지 않게)
+ */
 export function decal(shape: number, color: number, hot: number, solid: boolean, body = 0.2): Decal {
   const m = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
-    blending: solid ? THREE.NormalBlending : THREE.AdditiveBlending,
+    ...(solid ? {} : { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
     uniforms: {
       uC: { value: new THREE.Color(color) }, uHot: { value: new THREE.Color(hot) }, uA: { value: 1 }, uK: { value: 1 }, uT: { value: 0 },
-      uShape: { value: shape }, uIn: { value: 0 }, uArc: { value: 4 }, uBody: { value: body }, uS: { value: new THREE.Vector2(1, 1) },
+      uShape: { value: shape }, uIn: { value: 0 }, uArc: { value: 4 }, uBody: { value: body }, uS: { value: new THREE.Vector2(1, 1) }, uPre: { value: solid ? 0 : 1 },
     },
   }) as DecalMat
   const o = new THREE.Mesh(shape === DC_LINE ? strip : plane, m) as Decal
