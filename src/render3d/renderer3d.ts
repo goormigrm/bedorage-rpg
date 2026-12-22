@@ -3406,7 +3406,7 @@ export class Renderer3D {
    */
   private drawMinimap(curr: GameState, opts: RenderOptions, bake?: CanvasRenderingContext2D): void {
     const map = this.map
-    if (!this.miniCanvas) this.miniCanvas = renderMapTiles(map)
+    if (!this.miniCanvas) this.miniCanvas = this.world.mapCanvas?.() ?? renderMapTiles(map)
     const ctx = bake ?? this.hud.ctx
     const S = MINIMAP_SIZE
     // 디아블로 4 처럼 오른쪽 위 (그 아래에 목표 추적이 붙는다)
@@ -3471,7 +3471,7 @@ export class Renderer3D {
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(this.miniCanvas, 0, 0, map.w, map.h)
     // 바닥이 너무 밝아 어두운 던전 화면에서 종이처럼 떴다 → 갈색 어둠을 한 겹 덮는다 (2026-09-20)
-    ctx.globalAlpha = 0.42
+    ctx.globalAlpha = isBright() ? 0.08 : this.world.mapCanvas ? 0.25 : 0.42
     ctx.fillStyle = '#140e08'
     ctx.fillRect(0, 0, map.w, map.h)
     ctx.globalAlpha = 1
@@ -4055,7 +4055,7 @@ export class Renderer3D {
    */
   private drawFullMap(curr: GameState, opts: RenderOptions): void {
     const map = this.map
-    if (!this.miniCanvas) this.miniCanvas = renderMapTiles(map)
+    if (!this.miniCanvas) this.miniCanvas = this.world.mapCanvas?.() ?? renderMapTiles(map)
     const ctx = this.hud.ctx
     const lp = opts.viewer ?? opts.localPlayer
     const me = lp >= 0 ? curr.players[lp] : null

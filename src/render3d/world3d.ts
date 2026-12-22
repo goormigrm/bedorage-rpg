@@ -19,7 +19,8 @@ import { BRIGHT_PROPS, BRIGHT_WALL, ballTexture, vc } from './brightWalls'
 import { buildLandmarks, planLandmarks } from './brightLandmarks'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { hdLook } from './hd/look'
-import { makeSplat } from './hd/splat'
+import { drawMap, makeSplat } from './hd/splat'
+import { GROUND_TINT } from './hd/groundTint'
 import { buildGround } from './hd/ground'
 import { buildGrass } from './hd/grass'
 import { Flame, buildFlames } from './hd/flame'
@@ -42,6 +43,8 @@ export interface World3D {
   sun: THREE.DirectionalLight
   /** HD 재질 · 모형을 다 받았나 (없으면 받을 것이 없다) */
   ready?: Promise<unknown>
+  /** 지도 바탕 그림 (HD 땅이 없는 맵은 없다) */
+  mapCanvas?(): HTMLCanvasElement
   /** 부서진 모래주머니 · 던전 구조물을 화면에서 지운다 */
   breakSandbag(tx: number, ty: number): void
   /** 남은 내구도 비율(0~1)에 따라 색을 어둡게 — 곧 터진다는 신호 (던전 구조물도) */
@@ -776,6 +779,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
     group,
     sun,
     ready,
+    mapCanvas: hd && sp ? () => drawMap(map, sp, GROUND_TINT[hd.ground.set]) : undefined,
     breakSandbag(tx: number, ty: number) {
       cover.hide(ty * map.w + tx)
       const id = bagIndex.get(ty * map.w + tx)

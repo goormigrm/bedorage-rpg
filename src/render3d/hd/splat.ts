@@ -2,7 +2,7 @@
 // 그림 전용 — 판(sim)은 이 값을 모른다. 같은 맵이면 늘 같은 그림(좌표 해시).
 
 import * as THREE from 'three'
-import { TILE, TILE_WALL, type GameMap } from '../../core/map'
+import { TILE, TILE_FLOOR, TILE_WALL, type GameMap } from '../../core/map'
 import { knownLayout } from '../../core/world'
 
 /** 맵 밖으로 바닥을 더 까는 폭(칸) */
@@ -109,7 +109,7 @@ export function makeSplat(map: GameMap, opt: { grass: number; wet: number; road:
       const ty = Math.floor(y / PX) - MARGIN
       if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h || map.tiles[ty * map.w + tx] === TILE_WALL) dw[y * W + x] = 0
     }
-  /** 벽 속에서 바닥까지의 거리 (실내) */
+  /** 벽 속에서 바닥까지의 거리 */
   const df = new Float32Array(W * H).fill(1e6)
   for (let i = 0; i < df.length; i++) if (dw[i] !== 0) df[i] = 0
   const dr = new Float32Array(W * H).fill(1e6)
@@ -123,7 +123,7 @@ export function makeSplat(map: GameMap, opt: { grass: number; wet: number; road:
         if (x >= 0 && y >= 0 && x < W && y < H) dr[y * W + x] = 0
       }
     }
-  for (const d of indoor ? [dw, dr, df] : [dw, dr]) {
+  for (const d of [dw, dr, df]) {
     for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) d[y * W + x] = Math.min(d[y * W + x], d[y * W + x - 1] + 1, d[(y - 1) * W + x] + 1, d[(y - 1) * W + x - 1] + 1.414, d[(y - 1) * W + x + 1] + 1.414)
     for (let y = H - 2; y >= 0; y--) for (let x = W - 2; x > 0; x--) d[y * W + x] = Math.min(d[y * W + x], d[y * W + x + 1] + 1, d[(y + 1) * W + x] + 1, d[(y + 1) * W + x + 1] + 1.414, d[(y + 1) * W + x - 1] + 1.414)
   }
@@ -137,8 +137,10 @@ export function makeSplat(map: GameMap, opt: { grass: number; wet: number; road:
       const n1 = fbm(u * 0.16, v * 0.16, 11)
       const n2 = fbm(u * 0.6, v * 0.6, 17)
       const wall = dw[i] / PX
+      // 울타리 · 숲 너머는 다시 들판으로 — 전에는 맵 밖이 온통 '벽 곁' 재질 한 장이라 3인칭에서 맨바닥이 지평선까지 깔렸다
+      const beyond = indoor ? 0 : step(1.2, 3.2, df[i] / PX + (n2 - 0.5) * 1.6)
       const road = opt.road * (1 - step(0.45, 1.35, dr[i] / PX + (n2 - 0.5) * 2.2))
-      const side = (1 - step(0.2, 1.7, wall + (n2 - 0.5) * 1.4)) * (1 - road)
+      const side = (1 - step(0.2, 1.7, wall + (n2 - 0.5) * 1.4)) * (1 - road) * (1 - beyond)
       const grass = clamp01(step(0.36, 0.62, n1 + (n2 - 0.5) * 0.35) * opt.grass) * (1 - road) * (1 - side * 0.6)
       const base = Math.max(0, 1 - road - grass - side)
       const s = base + grass + road + side || 1
@@ -146,7 +148,7 @@ export function makeSplat(map: GameMap, opt: { grass: number; wet: number; road:
       mix[i * 4 + 1] = (grass / s) * 255
       mix[i * 4 + 2] = (road / s) * 255
       mix[i * 4 + 3] = (side / s) * 255
-      mask[i * 4] = (0.42 + 0.58 * step(-0.1, 1.15, wall)) * 255
+      mask[i * 4] = (0.42 + 0.58 * Math.max(beyond, step(-0.1, 1.15, wall))) * 255
       mask[i * 4 + 1] = clamp01(step(0.6, 0.72, fbm(u * 0.33 + 40, v * 0.33, 23)) * opt.wet * step(0.5, 1.4, wall)) * 255
       mask[i * 4 + 2] = fbm(u * 0.07, v * 0.07, 31) * 255
       mask[i * 4 + 3] = indoor ? (1 - step(0.7, 2.4, df[i] / PX)) * 255 : 255
@@ -163,4 +165,43 @@ export function makeSplat(map: GameMap, opt: { grass: number; wet: number; road:
     return mix[(py * W + px) * 4 + c] / 255
   }
   return { mix: tex(mix), mask: tex(mask), w, h, grass: read(1), road: read(2) }
+}
+
+/** 미니맵 · 전체 지도 바탕: 땅의 섞기 지도에 재질마다 평균색을 입혀 길과 풀밭이 그대로 보이게 (칸당 PX 점) */
+export function drawMap(map: GameMap, sp: Splat, tint: readonly number[]): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = map.w * PX
+  c.height = map.h * PX
+  const g = c.getContext('2d')!
+  const img = g.createImageData(c.width, c.height)
+  const mix = sp.mix.image.data as Uint8Array
+  // 어두운 지역 땅은 평균색이 거의 검정 — 지도에서는 가장 밝은 재질이 중간 밝기가 되게 끌어올린다
+  const gain = Math.max(1, 150 / Math.max(...[0, 1, 2, 3].map((l) => tint[l * 3] * 0.3 + tint[l * 3 + 1] * 0.59 + tint[l * 3 + 2] * 0.11)))
+  const at = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h ? TILE_WALL : map.tiles[ty * map.w + tx])
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++) {
+      const tx = Math.floor(x / PX)
+      const ty = Math.floor(y / PX)
+      const t = at(tx, ty)
+      const o = (y * c.width + x) * 4
+      if (t === TILE_WALL) {
+        // 벽: 바닥과 맞닿은 줄만 밝게 — 지도에서 길의 모양이 먼저 읽힌다
+        const [u, v] = [x % PX, y % PX]
+        const edge = (u === 0 && at(tx - 1, ty) !== TILE_WALL) || (u === PX - 1 && at(tx + 1, ty) !== TILE_WALL) || (v === 0 && at(tx, ty - 1) !== TILE_WALL) || (v === PX - 1 && at(tx, ty + 1) !== TILE_WALL)
+        for (let k = 0; k < 3; k++) {
+          const w = (map.theme.wall >> (16 - k * 8)) & 255
+          img.data[o + k] = edge ? w * 0.5 + 118 : w * 0.45
+        }
+      } else {
+        const i = ((y + MARGIN * PX) * sp.w * PX + x + MARGIN * PX) * 4
+        for (let k = 0; k < 3; k++) {
+          let v = 0
+          for (let l = 0; l < 4; l++) v += tint[l * 3 + k] * gain * mix[i + l]
+          img.data[o + k] = t === TILE_FLOOR ? v / 255 : (v / 255) * 0.35 + ((map.theme.crate >> (16 - k * 8)) & 255) * 0.5
+        }
+      }
+      img.data[o + 3] = 255
+    }
+  g.putImageData(img, 0, 0)
+  return c
 }

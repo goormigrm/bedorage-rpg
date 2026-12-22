@@ -1,5 +1,12 @@
 // tools/art/kit.py 가 고친다 — 모형의 크기(칸): [가로, 높이, 세로]
 export const KIT_SIZE: Record<string, readonly number[]> = {
+  b_flower: [0.5, 0.5, 0.52],
+  b_fence: [1.1, 0.63, 0.48],
+  b_stallb: [1.66, 2.67, 2],
+  b_tentb: [2.59, 3.13, 2.6],
+  b_house_b: [3, 4.17, 2.94],
+  b_house_a: [3, 3.14, 3],
+  b_gift: [0.9, 0.96, 0.9],
   b_tree_b: [2.44, 2.9, 2.4],
   b_tree_a: [2.51, 2.8, 2.51],
   b_hedge: [1.13, 1.13, 1.15],

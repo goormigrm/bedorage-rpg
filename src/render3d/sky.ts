@@ -45,6 +45,14 @@ uniform vec3 uSun;
 uniform float uOpen;
 varying vec3 vDir;
 varying vec2 vUv;
+// 먼 산줄기의 높이 (방위 a — 정수 배 물결이라 한 바퀴가 이어진다)
+float ridge(float a, float s) {
+  #ifdef NIGHT
+  return 0.95 - 0.36 * abs(sin(a * 2.0 + s)) - 0.26 * abs(sin(a * 5.0 + s * 2.3)) - 0.13 * abs(sin(a * 13.0 + s * 1.7)) - 0.06 * abs(sin(a * 31.0 + s)) - 0.03 * abs(sin(a * 67.0 + s * 3.1));
+  #else
+  return 0.55 + 0.2 * sin(a * 3.0 + s) + 0.14 * sin(a * 7.0 + s * 2.3) + 0.06 * sin(a * 13.0 + s * 1.7);
+  #endif
+}
 void main() {
   vec3 d = normalize(vDir);
   float el = asin(clamp(d.y, 0.0, 1.0)) / 1.5707963;
@@ -53,9 +61,9 @@ void main() {
   const vec3 M = vec3(${m});
   float cloud = dot(t, vec3(0.3, 0.59, 0.11));
   float near = max(dot(d, M), 0.0);
-  float body = smoothstep(0.12, 0.75, cloud);
-  vec3 c = uTop * 0.22 + mix(uTop, uHz, 0.6) * body * body * 2.2;
-  c += uSun * (pow(near, 60.0) * 0.55 + pow(near, 8.0) * 0.22) * (0.12 + body);
+  float body = smoothstep(0.17, 0.62, cloud);
+  vec3 c = uTop * 0.16 + mix(uTop, uHz, 0.6) * (body * 0.35 + body * body * 2.6);
+  c += uSun * (pow(near, 60.0) * 0.6 + pow(near, 6.0) * 0.3) * (0.12 + body);
   vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), M));
   vec2 q = vec2(dot(d, r), dot(d, cross(M, r))) / 0.075;
   if (near > 0.9 && dot(q, q) < 1.0) {
@@ -67,7 +75,18 @@ void main() {
   vec3 c = mix(t, t * uHz * 1.7, 0.3) * 1.15;
   float rise = smoothstep(0.0, 0.16, el);
   #endif
-  gl_FragColor = vec4(mix(uFog, c, rise * uOpen), 1.0);
+  c = mix(uFog, c, rise * uOpen);
+  // 지평선: 먼 산 두 겹 — 발치는 안개에 잠긴다. 전에는 맵 끝 너머가 빈 띠였다
+  float a = atan(d.z, d.x);
+  #ifdef NIGHT
+  vec3 farC = uFog * 0.62, nearC = uFog * 0.34;
+  #else
+  vec3 farC = uFog * vec3(0.74, 0.84, 0.95), nearC = uFog * vec3(0.62, 0.84, 0.72);
+  #endif
+  float h1 = 0.1 * ridge(a, 1.3), h2 = 0.058 * ridge(a, 4.1);
+  c = mix(c, mix(uFog, farC, smoothstep(0.0, 0.05, el)), smoothstep(h1 + 0.002, h1 - 0.002, el) * uOpen);
+  c = mix(c, mix(uFog, nearC, smoothstep(-0.005, 0.035, el)), smoothstep(h2 + 0.002, h2 - 0.002, el) * uOpen);
+  gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,

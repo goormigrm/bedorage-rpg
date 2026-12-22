@@ -5,7 +5,7 @@
 입력: ~/store/data/bedorage-rpg/art-src/polyhaven/<이름>_{diff,nor_gl,disp,arm}.jpg (Poly Haven — CC0)
 출력: public/hd/ground/<묶음>_c.webp (색 × 가림) · <묶음>_n.webp (노멀 x · y · 높이) — 셰이더는 src/render3d/hd/ground.ts
 """
-import os, sys
+import glob, os, sys
 import numpy as np
 from PIL import Image
 
@@ -99,3 +99,10 @@ for k, l in WALLS.items():
         f = f'{OUT}/../wall/{k}_{t}.webp'
         Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(f, quality=q, method=6)
         print(f, os.path.getsize(f) // 1024, 'KB')
+
+# 미니맵 바탕색: 층마다 평균색 (splat.ts drawMap)
+rows = []
+for f in sorted(glob.glob(f'{OUT}/*_c.webp')):
+    a = np.asarray(Image.open(f).convert('RGB'), np.float32)
+    rows.append(f"  {os.path.basename(f)[:-7]}: [{', '.join(str(int(v)) for l in np.split(a, 4) for v in l.mean((0, 1)))}],")
+open('src/render3d/hd/groundTint.ts', 'w').write('// tools/art/packground.py 가 만든다 — 땅 재질 넷의 평균색 (rgb x 4)\nexport const GROUND_TINT: Record<string, readonly number[]> = {\n' + '\n'.join(rows) + '\n}\n')
