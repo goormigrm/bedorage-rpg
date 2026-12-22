@@ -36,6 +36,8 @@ export interface KitLook {
   prop: Pick[]
   /** 마을 안쪽 벽 덩어리(천막 · 집 자리)마다 하나 — 덩어리에 맞춰 크기를 잡는다 */
   block?: Pick[]
+  /** 집 · 천막마다 앞 모서리에 하나 (가로등) */
+  yard?: Pick
   /** 들판의 꽉 찬 3 × 2 덩어리마다 볼거리 하나 (긴 쪽을 맞춘다) */
   big?: Pick[]
   /** 맵 밖 둘레 (수) */
@@ -114,6 +116,10 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
       // 정면은 마을 한가운데 쪽
       const rot = Math.abs(g.w / 2 - cx) > Math.abs(g.h / 2 - cz) ? (cx < g.w / 2 ? Math.PI / 2 : -Math.PI / 2) : cz < g.h / 2 ? 0 : Math.PI
       add(0, p, cx, cz, 560, rot, (Math.min(w, d) / Math.max(pw, pd)) * (n > 1 ? 1 : 1.12))
+      // 앞 두 모서리 중 마을 한가운데에 가까운 쪽
+      const f = Math.min(w, d) * 0.62
+      const e = f * 0.8 * (Math.cos(rot) * (g.w / 2 - cx) - Math.sin(rot) * (g.h / 2 - cz) < 0 ? -1 : 1)
+      if (look.yard) add(0, look.yard, cx + Math.sin(rot) * f + Math.cos(rot) * e, cz + Math.cos(rot) * f - Math.sin(rot) * e, 565, rot)
     }
   })
   for (const [tx, ty] of g.crates) {
@@ -126,9 +132,10 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
     for (const p of look.prop) {
       if (p.wall && !side) continue
       if ((r -= p.p) > 0) continue
-      // 벽에 기대는 등은 벽에서 떨어진 쪽에 — 집 처마 속에 박혀 지붕만 환했다
+      // 벽 곁: 등은 벽에서 떨어진 쪽에(집 처마 속에 박혀 지붕만 환했다) · 짐은 벽에 바싹
       const o = p.wall ? open(tx, ty) : undefined
-      if (o !== undefined) add(0, p, tx + 0.5 + Math.sin(o) * 0.25, ty + 0.5 + Math.cos(o) * 0.25, 553)
+      const k = p.light ? 0.25 : -0.2
+      if (o !== undefined) add(0, p, tx + 0.5 + Math.sin(o) * k, ty + 0.5 + Math.cos(o) * k, 553)
       else add(0, p, tx + 0.2 + hash(tx, ty, 551) * 0.6, ty + 0.2 + hash(tx, ty, 552) * 0.6, 553, p.face ? (hash(tx, ty, 554) - 0.5) * 0.9 + Math.PI / 4 : undefined)
       break
     }

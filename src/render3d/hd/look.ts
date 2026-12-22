@@ -45,7 +45,8 @@ const TOWN: Omit<HdLook, 'env' | 'sun' | 'fog'> = {
   kit: {
     wall: [{ n: 'd_palis', p: 1, s: [1.02, 1.1], face: true }],
     crate: [barrel, { n: 'd_sacks', p: 2, s: [0.85, 0.95] }],
-    prop: [{ n: 'd_lamp', p: 0.006, s: [0.95, 1], wall: true, light: [2.05, 0xffb060] }],
+    yard: { n: 'd_lamp', p: 1, s: [0.95, 1], light: [2.05, 0xffb060] },
+    prop: [{ n: 'd_sacks', p: 0.05, s: [0.65, 0.85], wall: true }, { ...barrel, p: 0.05, s: [0.7, 0.9], wall: true }, { n: 'd_cart', p: 0.015, s: [0.8, 0.9], wall: true }, { ...brazier, p: 0.02, wall: true, s: [0.8, 0.9] }],
     block: [{ n: 'd_house_a', p: 1, s: [1, 1] }, { n: 'd_tent', p: 1, s: [1, 1] }, { n: 'd_house_b', p: 1, s: [1, 1] }, { n: 'd_stall', p: 1, s: [1, 1] }],
     out: { n: 90, list: [{ n: 'd_tree_a', p: 3, s: [0.8, 1.3] }, { n: 'd_pine', p: 3, s: [0.8, 1.3] }, rockB] },
   },

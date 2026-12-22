@@ -3,4 +3,4 @@
 import type { NpcId } from '../core/world'
 import { artUrl } from '../render/art'
 
-export const npcPortrait = (id: NpcId, bright: boolean): string => artUrl(`face/npc_${id}${id === 'trial' && bright ? '_b' : ''}`)
+export const npcPortrait = (id: NpcId, bright: boolean): string => artUrl(`face/npc_${bright && id === 'elder' ? 'momo' : id}${id === 'trial' && bright ? '_b' : ''}`)

@@ -29,7 +29,8 @@ const town = (set: string, fog: number, grass = true, out: Pick[] = [treeA, tree
   kit: {
     wall: [p('fence', 1, [0.98, 1.04], F)],
     crate: [gift, ball, p('bucket', 1, [0.8, 0.95])],
-    prop: [flower, lamp, balloon],
+    yard: lamp,
+    prop: [p('gift', 0.04, [0.55, 0.8], W), p('ball', 0.025, [0.5, 0.7], W), p('bucket', 0.02, [0.7, 0.85], W), balloon, flower],
     block: [p('house_a', 1, [1, 1]), p('tentb', 1, [1, 1]), p('house_b', 1, [1, 1]), p('stallb', 1, [1, 1])],
     out: { n: 90, list: out },
   },
