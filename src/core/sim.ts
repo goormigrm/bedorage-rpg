@@ -4752,7 +4752,7 @@ function moveMonster(map: GameMap, m: Monster, def: MonsterDef, tx: number, ty: 
   let speed = away ? def.speed * 0.8 : def.speed
   if (m.elite & EA_FAST) speed *= AFFIX_TUNE.fast
   if (m.rage) speed *= RAGE_SPEED
-  if (def.boss) speed *= BOSS_PLANS[def.id]?.speed[m.stage] ?? 1
+  if (def.boss) speed *= rageSpeed(m, def)
   if (m.slow > 0) speed *= 0.5
   const r = moveCircle(map, m.x, m.y, bodyR(m), dirX * speed, dirY * speed)
   m.x = r.x
@@ -4812,16 +4812,23 @@ function addStagger(state: GameState, m: Monster, add: number): void {
 /** 막 보스가 시작하는 단계: 악몽 · 지옥은 1 (후원 소환 보스 · 시련의 수호자는 0 — 난이도와 상관없이 예전 그대로) */
 const rageFrom = (state: GameState, m: Monster): number => ((state.tier ?? 0) > 0 && m.sum === undefined && m.rg !== 1 ? 1 : 0)
 
+/** 분노 단계의 빠르기 (끝 단계를 넘으면 끝 단계) */
+function rageSpeed(m: Monster, def: MonsterDef): number {
+  const v = BOSS_PLANS[def.id]?.speed
+  return v ? v[Math.min(m.stage, v.length - 1)] : 1
+}
+
 function bossStage(state: GameState, m: Monster, def: MonsterDef): void {
   const plan = BOSS_PLANS[def.id]
   if (!plan) return
   const k = m.hp / m.maxHp
-  let stage = rageFrom(state, m)
+  // 악몽부터는 한 단계 위로 센다 — 끝 단계를 넘는 수는 차례 · 간격 · 빠르기에서 끝 단계로 본다(체력 반의 졸개 부르기 · 배너는 그대로 일어난다)
+  const up = rageFrom(state, m)
+  let stage = up
   for (const t of plan.stages) if (k <= t) stage++
-  stage = Math.min(plan.stages.length, stage)
   if (stage <= m.stage) return
   m.stage = stage
-  state.events.push({ type: 'bossRage', m: m.id, kind: m.kind, stage, x: m.x, y: m.y })
+  state.events.push({ type: 'bossRage', m: m.id, kind: m.kind, stage: stage - up, x: m.x, y: m.y })
   if (def.id === 'lord') summonKind(state, m, SHADE_KIND, LORD.shades, LORD.shadeMax, LORD.shadeHp)
   else if (def.id === 'queen') summonKind(state, m, SPIDER_KIND, QUEEN.brood, QUEEN.broodMax, QUEEN.broodHp)
   else if (def.id === 'warden') summonKind(state, m, SHIELD_KIND, WARDEN.guards, WARDEN.guardMax, WARDEN.guardHp)

@@ -424,10 +424,16 @@ describe('H1 악몽 · 지옥은 다른 싸움이다', () => {
           rage += s.events.filter((e) => e.type === 'bossRage').length
         }
         expect(rage).toBe(0)
-        // 반 아래로 떨어지면 끝 단계 (넘치지 않는다)
+        // 체력이 떨어질 때의 분노(배너 · 졸개 부르기)는 난이도와 상관없이 일어난다 — 배너의 단계도 보통과 같다
         b.hp = Math.round(b.maxHp * 0.2)
-        for (let t = 0; t < 5; t++) step(s, map, [idle()])
-        expect(b.stage).toBe(BOSS_PLANS[MONSTER_LIST[a.boss!].id]!.stages.length)
+        const last = BOSS_PLANS[MONSTER_LIST[a.boss!].id]!.stages.length
+        const said: number[] = []
+        for (let t = 0; t < 5; t++) {
+          step(s, map, [idle()])
+          for (const e of s.events) if (e.type === 'bossRage') said.push(e.stage)
+        }
+        expect(said).toEqual([last])
+        expect(b.stage).toBe(last + (tier > 0 ? 1 : 0))
       }
     }
   })
