@@ -380,6 +380,8 @@ export interface Bullet {
   mul: number
   /** 맞히면 무조건 치명타 (침착 모드) */
   forceCrit: boolean
+  /** 스킬이 쏜 탄 (집중이 무기 값 대신 SKILL_FOCUS 만큼 찬다) */
+  sk?: true
 }
 
 /**

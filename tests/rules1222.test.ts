@@ -191,3 +191,31 @@ describe('B1 · B4 스킬 칸 72개 — 찍은 것은 무언가를 바꾼다', (
     expect(rankText('firstaid')).toMatch(/회복/)
   })
 })
+
+describe('B3 집중은 무기마다 다르게 찬다', () => {
+  /** 괴물 하나를 세워 두고 5초 쏘아(치명타 없이) 찬 집중 */
+  const gain = (c: CharacterId) => {
+    const s = createState({ seed: 17, chars: [c], area: 4, noMonsters: true }, crypt)
+    const p = s.players[0]
+    const m = makeMonster(s, 0, p.x + 60, p.y, 950, 5000)
+    m.st = MS_CHASE
+    m.cd = 9999
+    s.monsters = [m]
+    p.focus = 0
+    let got = 0
+    for (let t = 0; t < 300; t++) {
+      m.x = p.x + 60
+      m.y = p.y
+      const f = p.focus
+      step(s, crypt, [{ ...idle(), buttons: BTN_FIRE, aimDist: 60 }])
+      got += Math.max(0, p.focus - f)
+      p.focus = 0
+    }
+    return got / 5
+  }
+  it('초당 차는 양이 무기 계열 사이에서 두 배 반 안쪽 (전에는 SMG 가 저격의 여덟 배)', () => {
+    const v = (['uwon', 'chim', 'magic', 'oknyang', 'seungwoo', 'cheolmyeon', 'juwoojae'] as CharacterId[]).map(gain)
+    expect(Math.min(...v)).toBeGreaterThan(5)
+    expect(Math.max(...v) / Math.min(...v)).toBeLessThan(2.6)
+  })
+})

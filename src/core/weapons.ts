@@ -40,6 +40,11 @@ export interface WeaponDef {
   /** 투기장(사람을 맞힐 때)만 곱하는 피해 배율 — 던전 밸런스와 따로 맞춘다 (tools/arena.ts, 기본 1) */
   pvp?: number
   damage: number
+  /**
+   * 적중 하나에 차는 집중 (치명타는 두 배 · 근접은 한 번에 셋까지 · 없으면 2). 2026-12-22 검토: 모두 +2 라 초당 열두 발인 SMG 는 늘 가득,
+   * 0.7초에 한 발인 저격 · 느린 근접은 스킬이 다 찼는데 집중이 없는 시간이 75 ~ 89% 였다 → 발사 간격 · 알 수를 보고 정한다
+   */
+  focus?: number
   /** 조준경(ADS)으로 맞히면 한 방 — 스치면(반지름 바깥 SNIPER_GRAZE_FRAC) 체력을 grazeLeave 만 남긴다 (저격총, 2026-09-05) */
   lethalAds?: boolean
   grazeLeave?: number
@@ -130,14 +135,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // ---------------- SMG 계열 (주펄란) — 근접 난사 ----------------
   // DPS 11/5 = 2.2 (가까이). 멀면 0.62 배
   smg: {
-    ...INF, pvp: 1.1, id: 'smg', family: 'smg', name: 'SMG', desc: '빠르게 퍼붓는다. 가까울수록 세다.',
+    ...INF, pvp: 1.1, focus: 1.7, id: 'smg', family: 'smg', name: 'SMG', desc: '빠르게 퍼붓는다. 가까울수록 세다.',
     knock: 0.6, damage: 11, pellets: 1, fireInterval: 5,
     spreadHip: deg(7), spreadAds: deg(4), recoil: deg(1.2), recoilRecover: deg(0.5),
     speed: 14, life: 55, moveMul: 0.96, length: 18, color: 0x7c8590, falloffStart: 320, falloffEnd: 700, falloffMin: 0.62,
   },
   // 화염방사기: 약 4칸만 닿지만 불길이 셋을 꿰뚫는다. 한 마리 DPS 2.5 · 무리에 강하다. 가까이 붙어야 해서 위험하다
   flamer: {
-    ...INF, pvp: 1.75, id: 'flamer', family: 'smg', name: '화염방사기', desc: '가까운 부채꼴을 태운다(약 4칸). 불길이 셋을 꿰뚫는다.',
+    ...INF, pvp: 1.75, focus: 0.9, id: 'flamer', family: 'smg', name: '화염방사기', desc: '가까운 부채꼴을 태운다(약 4칸). 불길이 셋을 꿰뚫는다.',
     knock: 0.3, damage: 5, pellets: 2, fireInterval: 4, pierce: 2,
     spreadHip: deg(10), spreadAds: deg(7), recoil: 0, recoilRecover: 0,
     speed: 9, life: 17, moveMul: 0.95, length: 20, color: 0xff7a2a, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -145,14 +150,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // ---------------- 소총 계열 (침착란 · 기열란 · 우재란) — 멀리서 정확 ----------------
   // DPS 18/10 = 1.8, 멀어도 0.78 배까지만 준다
   rifle: {
-    ...INF, pvp: 0.95, id: 'rifle', family: 'rifle', name: '소총', desc: '멀리서도 정확하다. 탄이 빠르다.',
+    ...INF, pvp: 0.95, focus: 2, id: 'rifle', family: 'rifle', name: '소총', desc: '멀리서도 정확하다. 탄이 빠르다.',
     knock: 1.0, damage: 18, pellets: 1, fireInterval: 10,
     spreadHip: deg(5.5), spreadAds: deg(1.4), recoil: deg(2.2), recoilRecover: deg(0.5),
     speed: 24, life: 50, moveMul: 0.92, length: 24, color: 0x5f6b48, falloffStart: 420, falloffEnd: 820, falloffMin: 0.78,
   },
   // 석궁: 느린 화살(44)이 둘을 더 꿰뚫는다. 한 마리 DPS 1.69 · 줄 선 무리에 강하다
   crossbow: {
-    ...INF, pvp: 0.9, id: 'crossbow', family: 'rifle', name: '석궁', desc: '느린 화살이 둘을 더 꿰뚫는다. 줄지어 오는 무리에 강하다.',
+    ...INF, pvp: 0.9, focus: 5, id: 'crossbow', family: 'rifle', name: '석궁', desc: '느린 화살이 둘을 더 꿰뚫는다. 줄지어 오는 무리에 강하다.',
     knock: 1.8, damage: 44, pellets: 1, fireInterval: 26, pierce: 2,
     spreadHip: deg(3), spreadAds: deg(0.8), recoil: deg(2), recoilRecover: deg(0.5),
     speed: 20, life: 60, moveMul: 0.95, length: 22, color: 0x7a5a38, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -161,14 +166,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // 2026-09-19 사용자: "샷건이 너무 좋다 — 괴물이 많은데 가까이서 세게 넣을 수 있으니" → 12 → 10 · 감쇠 200 → 160px.
   // DPS 10×7/38 = 1.84 (가까이 — 소총과 같다). 멀면 0.35 배. 투기장은 배율로 예전 그대로(1.08 × 1.2 = 1.3)
   shotgun: {
-    ...INF, pvp: 1.24, id: 'shotgun', family: 'shotgun', name: '산탄총', desc: '가까이서 한 번에 크게. 멀면 급격히 약해진다.',
+    ...INF, pvp: 1.24, focus: 1, id: 'shotgun', family: 'shotgun', name: '산탄총', desc: '가까이서 한 번에 크게. 멀면 급격히 약해진다.',
     knock: 0.9, damage: 10, pellets: 7, fireInterval: 38,
     spreadHip: deg(7.5), spreadAds: deg(5), recoil: deg(4), recoilRecover: deg(0.4),
     speed: 14, life: 34, moveMul: 0.9, length: 26, color: 0x8b5a2b, falloffStart: 160, falloffEnd: 500, falloffMin: 0.35,
   },
   // 더블배럴: 두 발을 한꺼번에 — 12알 × 9 (2026-09-19 산탄 하향 11 → 9). 느리지만 한 번이 크고 멀리 밀친다. DPS 1.69
   doublebarrel: {
-    ...INF, pvp: 1.26, id: 'doublebarrel', family: 'shotgun', name: '더블배럴', desc: '두 발을 한꺼번에(12알). 느리지만 한 번이 크고 멀리 밀친다.',
+    ...INF, pvp: 1.26, focus: 1, id: 'doublebarrel', family: 'shotgun', name: '더블배럴', desc: '두 발을 한꺼번에(12알). 느리지만 한 번이 크고 멀리 밀친다.',
     knock: 1.5, damage: 9, pellets: 12, fireInterval: 64,
     spreadHip: deg(11), spreadAds: deg(8), recoil: deg(6), recoilRecover: deg(0.4),
     speed: 14, life: 30, moveMul: 0.9, length: 28, color: 0x6a4a2a, falloffStart: 130, falloffEnd: 420, falloffMin: 0.3,
@@ -177,14 +182,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // 2026-09-19: 조준경·한 방·개머리판을 없앴다. 80 피해 · 0.7초마다 · 둘을 더 꿰뚫는다. 한 마리 DPS 1.9
   // (48틱 · 관통 1 이면 혼자 한 바퀴 계측에서 통천란이 6.2시간 · 죽음 136 — 무리에 너무 약했다. 투기장 배율은 그만큼 낮춰 PvP 는 그대로)
   sniper: {
-    ...INF, pvp: 0.68, id: 'sniper', family: 'sniper', name: '저격총', desc: '멀리서 한 발(80) — 탄이 둘을 더 꿰뚫고 멀리 밀친다.',
+    ...INF, pvp: 0.68, focus: 6, id: 'sniper', family: 'sniper', name: '저격총', desc: '멀리서 한 발(80) — 탄이 둘을 더 꿰뚫고 멀리 밀친다.',
     knock: 4, damage: 80, pellets: 1, fireInterval: 42, pierce: 2,
     spreadHip: deg(2.5), spreadAds: deg(0.4), recoil: deg(5), recoilRecover: deg(0.4),
     speed: 30, life: 70, moveMul: 0.9, length: 32, color: 0x3d4a5c, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
   },
   // 레일건: 모든 것을 꿰뚫는 150 · 1.5초마다. 한 마리 DPS 1.67 · 줄에는 무한
   railgun: {
-    ...INF, pvp: 0.72, id: 'railgun', family: 'sniper', name: '레일건', desc: '모든 것을 꿰뚫는 한 발(150). 느리다.',
+    ...INF, pvp: 0.72, focus: 13, id: 'railgun', family: 'sniper', name: '레일건', desc: '모든 것을 꿰뚫는 한 발(150). 느리다.',
     knock: 3, damage: 150, pellets: 1, fireInterval: 90, pierce: 99,
     spreadHip: deg(1.5), spreadAds: deg(0.3), recoil: deg(6), recoilRecover: deg(0.4),
     speed: 44, life: 50, moveMul: 0.85, length: 34, color: 0x5ac8ff, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -192,14 +197,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // ---------------- 기관총 계열 (철면란) — 버티며 퍼붓기 ----------------
   // DPS 10/5 = 2.0. 퍼짐이 크고 느리게 걷는다
   mg: {
-    ...INF, pvp: 0.95, id: 'mg', family: 'mg', name: '기관총', desc: '끝없이 퍼붓는다. 퍼짐이 크고 무겁다.',
+    ...INF, pvp: 0.95, focus: 1.7, id: 'mg', family: 'mg', name: '기관총', desc: '끝없이 퍼붓는다. 퍼짐이 크고 무겁다.',
     knock: 0.5, damage: 10, pellets: 1, fireInterval: 5,
     spreadHip: deg(7.5), spreadAds: deg(4.5), recoil: deg(2), recoilRecover: deg(0.35),
     speed: 15, life: 60, moveMul: 0.9, length: 30, color: 0x4a4f45, falloffStart: 320, falloffEnd: 760, falloffMin: 0.55,
   },
   // 유탄발사기: 맞거나 멈추면 반경 72 에 터진다(탄 피해 36 + 폭발 36). 한 마리 1.44 · 무리에 강하다
   launcher: {
-    ...INF, pvp: 0.95, id: 'launcher', family: 'mg', name: '유탄발사기', desc: '맞거나 멈추면 둘레 약 2칸에 터진다. 무리에 강하고 느리다.',
+    ...INF, pvp: 0.95, focus: 5, id: 'launcher', family: 'mg', name: '유탄발사기', desc: '맞거나 멈추면 둘레 약 2칸에 터진다. 무리에 강하고 느리다.',
     knock: 2, damage: 36, pellets: 1, fireInterval: 50, boom: { r: 72, mul: 1 },
     spreadHip: deg(3), spreadAds: deg(1.5), recoil: deg(4), recoilRecover: deg(0.4),
     speed: 11, life: 55, moveMul: 0.88, length: 26, color: 0x5a6a3a, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -207,7 +212,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // ---------------- 근접 (승빠란) ----------------
   // 후라이팬: 45 · 23틱 = 1.96. 기력으로 앞에서 오는 공격을 막는다
   pan: {
-    ...INF, id: 'pan', family: 'pan', name: '후라이팬', desc: '휘두르고 막는다. 앞에서 오는 공격을 기력으로 막는다.',
+    ...INF, focus: 4, id: 'pan', family: 'pan', name: '후라이팬', desc: '휘두르고 막는다. 앞에서 오는 공격을 기력으로 막는다.',
     knock: 5, damage: 45, pellets: 1, fireInterval: 23, magSize: 0, reloadTicks: 0,
     spreadHip: 0, spreadAds: 0, recoil: 0, recoilRecover: 0,
     speed: 0, life: 0, moveMul: 1.02, length: 20, color: 0x33383c, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -215,7 +220,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   // 대형 웍: 넓게(±90°) · 멀리 · 세게 — 느리다. 72 · 34틱 = 2.12
   wok: {
-    ...INF, id: 'wok', family: 'pan', name: '대형 웍', desc: '더 넓고 멀리 휘두른다. 느리지만 세게 밀친다.',
+    ...INF, focus: 6, id: 'wok', family: 'pan', name: '대형 웍', desc: '더 넓고 멀리 휘두른다. 느리지만 세게 밀친다.',
     knock: 7, damage: 72, pellets: 1, fireInterval: 34,
     spreadHip: 0, spreadAds: 0, recoil: 0, recoilRecover: 0,
     speed: 0, life: 0, moveMul: 0.98, length: 26, color: 0x2a2a2e, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -226,7 +231,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // 휘두르는 넓이가 후라이팬과 비슷해지고(7964 → 5302 px²), 한 대 피해는 근접 중 가장 낮다(52 · 30틱 = 1.73).
   // 대신 체력 290(1위) · 탱커 보정 · 막기는 그대로다 — 가장 튼튼한 대신 덜 아프게.
   violin: {
-    ...INF, pvp: 1.05, id: 'violin', family: 'violin', name: '고기 바이올린', desc: '얼린 고기로 만든 딱딱한 바이올린. 넓게 후려치고 세게 밀친다. 앞에서 오는 공격은 기력으로 막는다.',
+    ...INF, pvp: 1.05, focus: 4, id: 'violin', family: 'violin', name: '고기 바이올린', desc: '얼린 고기로 만든 딱딱한 바이올린. 넓게 후려치고 세게 밀친다. 앞에서 오는 공격은 기력으로 막는다.',
     knock: 6, damage: 52, pellets: 1, fireInterval: 30,
     spreadHip: 0, spreadAds: 0, recoil: 0, recoilRecover: 0,
     speed: 0, life: 0, moveMul: 0.98, length: 24, color: 0xa8392c, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -234,7 +239,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   // 고기 첼로: 더 크고 느리다 — 96 → 84 · 사거리 92 → 82 · ±100° → ±80° (2026-09-20 바이올린과 같은 이유). 84 · 46틱 = 1.83
   cello: {
-    ...INF, pvp: 1.05, id: 'cello', family: 'violin', name: '고기 첼로', desc: '통째로 얼린 고기 첼로. 느리지만 반 바퀴를 한 번에 쓸고 멀리 날린다.',
+    ...INF, pvp: 1.05, focus: 6, id: 'cello', family: 'violin', name: '고기 첼로', desc: '통째로 얼린 고기 첼로. 느리지만 반 바퀴를 한 번에 쓸고 멀리 날린다.',
     knock: 9, damage: 84, pellets: 1, fireInterval: 46,
     spreadHip: 0, spreadAds: 0, recoil: 0, recoilRecover: 0,
     speed: 0, life: 0, moveMul: 0.94, length: 30, color: 0x8e2c22, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -243,7 +248,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // ---------------- 근접 딜러 (우재란, 2026-09-19 사용자 "길고 얇은 검") ----------------
   // 멀리(104px) 좁게(±28°) 빠르게 찌른다. 30 · 14틱 = 2.14. 앞에서 오는 공격은 검으로 쳐 낸다(기력)
   rapier: {
-    ...INF, pvp: 2.6, id: 'rapier', family: 'rapier', name: '장검', desc: '길고 얇은 검. 멀리까지 빠르게 찌른다. 좁게 닿는 대신 줄지어 선 것을 함께 벤다.',
+    ...INF, pvp: 2.6, focus: 2.2, id: 'rapier', family: 'rapier', name: '장검', desc: '길고 얇은 검. 멀리까지 빠르게 찌른다. 좁게 닿는 대신 줄지어 선 것을 함께 벤다.',
     knock: 2.5, damage: 27, pellets: 1, fireInterval: 14,
     spreadHip: 0, spreadAds: 0, recoil: 0, recoilRecover: 0,
     speed: 0, life: 0, moveMul: 1.04, length: 34, color: 0xd8dde3, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -251,7 +256,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   // 태도: 더 길고 조금 넓게(±45°) 벤다. 느리지만 한 번이 크다 — 54 · 25틱 = 2.16
   katana: {
-    ...INF, pvp: 2.6, id: 'katana', family: 'rapier', name: '태도', desc: '긴 칼. 조금 느리지만 더 멀리, 조금 넓게 벤다.',
+    ...INF, pvp: 2.6, focus: 4, id: 'katana', family: 'rapier', name: '태도', desc: '긴 칼. 조금 느리지만 더 멀리, 조금 넓게 벤다.',
     knock: 3.5, damage: 49, pellets: 1, fireInterval: 25,
     spreadHip: 0, spreadAds: 0, recoil: 0, recoilRecover: 0,
     speed: 0, life: 0, moveMul: 1.02, length: 38, color: 0xc9ced6, falloffStart: 9999, falloffEnd: 9999, falloffMin: 1,
@@ -269,6 +274,9 @@ export function familyOf(id: WeaponId): WeaponId[] {
 export function weaponDps(w: WeaponDef): number {
   return (w.damage * w.pellets * (w.boom ? 1 + w.boom.mul : 1)) / w.fireInterval
 }
+
+/** 스킬이 쏜 탄(난사 · 스턴트 · 관통 저격)의 적중 하나에 차는 집중 — 무기 값을 따르면 여럿을 꿰뚫는 한 발이 쓴 집중을 다 돌려준다 */
+export const SKILL_FOCUS = 1
 
 export const PART_HEAD = 0
 export const PART_BODY = 1

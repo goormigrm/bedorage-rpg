@@ -45,7 +45,7 @@ import {
   REVIVE_HP_FRAC, REVIVE_RANGE, REVIVE_TICKS, SOLO_BLEED_TICKS, SPAWN_PROTECT_TICKS, SPRINT_COST, SPRINT_MIN, SPRINT_MUL, TICK_RATE,
   STAMINA_MAX, STAMINA_REGEN, UWON, DASH_GRACE, ZONE_ACID, ZONE_BURN, ZONE_ECHO, ZONE_FUSE, ZONE_SPOTLIGHT, ZONE_TRAP, ZONE_VORTEX, ZONE_WARN, ZS_CIRCLE, ZS_CONE, ZS_LINE, ZS_RING, Zone, isActive, isEnemy, isHumanSeat, teamKills, MoveHow, SimEvent,
 } from './state'
-import { HEAD_AIM_FRAC, HEAD_FRAC, PART_BODY, PART_HEAD, PART_LEGS, PART_MULT, WEAPONS, falloff, headMult, partForOffset } from './weapons'
+import { HEAD_AIM_FRAC, HEAD_FRAC, PART_BODY, PART_HEAD, PART_LEGS, PART_MULT, SKILL_FOCUS, WEAPONS, falloff, headMult, partForOffset } from './weapons'
 
 const MAX_RECOIL_MUL = 3
 /** 잠든 무리가 깨는 거리 (시야 반경 13칸보다 조금 짧다 — 보이고 나서 깬다) */
@@ -1659,14 +1659,12 @@ function dmgMul(p: PlayerState): number {
 }
 
 /**
- * 던전 무기 피해의 캐릭터 배율 (투기장 CHAR_PVP 와 따로). 2026-10-25 검토 — 봇 계측(혼자 · 3막 무너진 시장 · 3분 · 시드 3):
- * 봇 조준을 고친 뒤에도 저격 둘(옥냥 · 통천)만 근접의 53 ~ 67% 를 잡고 죽음 4 ~ 7번 — 느린 연사로 떼에 밀렸다
+ * 무기(사격 · 휘두르기) 피해 배율 = 레벨·장비 × 역할 (딜러 1.2 · 힐러 0.8 — 던전). 스킬 피해에는 역할을 곱하지 않는다.
+ * 저격 둘(옥냥 · 통천)의 던전 배율 ×1.15(2026-10-25)는 뺐다 (2026-12-22): 약했던 까닭이 집중이었다 — 무기마다 집중을 고르게 한 뒤에는
+ * 배율이 있으나 없으나 한 바퀴 시간이 같다(weapons.ts focus)
  */
-const CHAR_PVE: Partial<Record<CharacterId, number>> = { oknyang: 1.15, tongdak: 1.15 }
-
-/** 무기(사격 · 휘두르기) 피해 배율 = 레벨·장비 × 역할 (딜러 1.2 · 힐러 0.8 — 던전) × 던전 캐릭터 배율. 스킬 피해에는 역할을 곱하지 않는다 */
 function weaponMul(p: PlayerState): number {
-  return dmgMul(p) * (roleOn ? ROLE_DMG[roleOf(p)] * (CHAR_PVE[p.char] ?? 1) : 1)
+  return dmgMul(p) * (roleOn ? ROLE_DMG[roleOf(p)] : 1)
 }
 
 /** 치유 배율: 스킬 위력 × 힐러 1.5 (던전) */
@@ -2628,10 +2626,10 @@ function swingAt(state: GameState, map: GameMap, p: PlayerState, range: number, 
     // 거대한 보스는 조준이 아니라 등 뒤에서 휘둘렀는가 (fromBehind — 2026-10-09)
     const crit = isGiant(m) ? fromBehind(m, p.x - m.x, p.y - m.y) : m.id === aimed
     hurtMonster(state, m, crit ? Math.round(dmg * (headMult(w) + p.st[ST_CRIT] / 100)) : dmg, p.id, crit, m.x, m.y)
-    // 집중: 총알 명중처럼 +2 (치명타 +4) — 예전에는 근접이 빠져 철면란 · 승빠란 · 우재란은 저절로 차는 것뿐이었다. 한 번 휘둘러 셋까지
+    // 집중: 총알 명중처럼 무기마다 (weapons.ts focus · 치명타는 두 배) — 예전에는 근접이 빠져 철면란 · 승빠란 · 우재란은 저절로 차는 것뿐이었다. 한 번 휘둘러 셋까지
     if (state.mode === 'dungeon' && focusHits < 3) {
       focusHits++
-      p.focus = Math.min(100, p.focus + (crit ? 4 : 2) * (1 + 0.1 * (p.build.r[9] ?? 0)))
+      p.focus = Math.min(100, p.focus + (w.focus ?? 2) * (crit ? 2 : 1) * (1 + 0.1 * (p.build.r[9] ?? 0)))
     }
     n++
   }
@@ -2685,6 +2683,7 @@ function spawnBullet(state: GameState, p: PlayerState, mx: number, my: number, a
     forceCrit: p.fx[FX_CRIT] > 0,
   }
   if (o.breaker) b.breaker = true
+  if (casting) b.sk = true
   state.bullets.push(b)
 }
 
@@ -2789,6 +2788,8 @@ let skillPow = 1
 let skillDur = 1
 let guardCap = 0
 let castM5 = 0
+/** 시전 중 (이때 나간 탄은 스킬의 것) */
+let casting = false
 /** 이 스킬이 거는 효과의 틱 */
 const D = (ticks: number) => Math.round(ticks * skillDur)
 /** 받는 피해 감소 · 도발의 틱: 늘어난 몫이 재사용의 GUARD_UPTIME 을 넘지 않는다 */
@@ -2816,6 +2817,7 @@ function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number)
   if (vm && kind === 'blast') aoeLog = []
   castV5 = kind === 'blast' ? vm : 0
   castM5 = v5
+  casting = true
   // 강화 · 조종 스킬은 랭크가 지속으로 간다 (B4 — 투기장은 예전 그대로). "연장" · 긴 여운 +50% 도 여기에 더한다
   const dur = dun && node >= 0 && durSkill(id)
   skillDur = dur ? nodeDur(p.build, node) + ((kind === 'buff' && vm & 1) || (kind === 'heal' && v5 === 1) ? 0.5 : 0) : 1
@@ -2857,6 +2859,7 @@ function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number)
     skillDur = 1
     guardCap = 0
     castM5 = 0
+    casting = false
     aoeLog = null
     castV5 = 0
   }
@@ -3515,7 +3518,7 @@ function applyHit(state: GameState, b: Bullet, m: Monster, dOff: number): boolea
   hurtMonster(state, m, dmg, b.owner, crit, b.x, b.y)
   {
     const sh = state.players[b.owner]
-    if (sh) sh.focus = Math.min(100, sh.focus + (crit ? 4 : 2) * (1 + 0.1 * (sh.build.r[9] ?? 0)))
+    if (sh) sh.focus = Math.min(100, sh.focus + (b.sk ? SKILL_FOCUS : (w.focus ?? 2)) * (crit ? 2 : 1) * (1 + 0.1 * (sh.build.r[9] ?? 0)))
   }
   return false
 }
