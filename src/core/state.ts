@@ -57,6 +57,11 @@ export const PUNGWOL = { gritPer: 0.05, gritMax: 6, gritCool: 120, pvpTaken: 0.8
  * 맵마다 차이는 남는다(좁은 주차장에서 산탄 · 근접이 강하고 트인 마당에서 소총 · 저격이 강하다 — 맵의 성격)
  */
 export const CHAR_PVP: Partial<Record<CharacterId, number>> = { pungwol: 1.14, uwon: 1.26, dangun: 1.24, giyeol: 1.1, cheolmyeon: 0.89, chim: 1.07, tongdak: 0.94, seungwoo: 1.12, juwoojae: 1.06, oknyang: 1.09, magic: 0.9, jupeol: 0.98 }
+/**
+ * "레벨 맞춤"(모두 Lv30 + 같은 장비 — botsheet.ts evenSheet)의 캐릭터 배율. 스킬 랭크 · 능력치가 붙으면 맨몸 Lv1 로 맞춘 CHAR_PVP 로는
+ * 17 ~ 87% 까지 벌어진다. 같은 1:1 리그(세 맵 × 시드 12)로 따로 맞춰 12명 모두 47 ~ 54% (2026-12-22)
+ */
+export const CHAR_EVEN: Partial<Record<CharacterId, number>> = { cheolmyeon: 1.32, chim: 0.93, dangun: 1.21, magic: 0.96, seungwoo: 1.37, oknyang: 1.02, jupeol: 0.93, uwon: 1.28, giyeol: 0.94, pungwol: 1.21, tongdak: 0.6, juwoojae: 1.22 }
 export const UWON = { invulnAfterDash: 24 }
 /**
  * 던전 구르기 끝의 무적 유예 틱 (2026-09-25 사용자: "구르는 시간이 0.3초쯤 되나? 늘리면 너무 쉬워지지 않나 — 수치로 정해 줘").
@@ -282,6 +287,8 @@ export interface PlayerState {
   carpetDmg: number
   /** 스킬 트리 빌드 */
   build: { r: number[]; m3: number[]; m5: number[]; s: number[] }
+  /** 투기장 "레벨 맞춤"으로 빌린 레벨 · 장비다 (1) — 세이브에 적지 않는다 · 투기장 배율은 CHAR_EVEN */
+  even?: 1
   /** 퀘스트로 받은 스킬 포인트 (D5) */
   spBonus: number
   /** 능력치에 쓴 포인트 [힘, 민첩, 활력, 정신] (C 창 · 세이브 Sheet.attr) */

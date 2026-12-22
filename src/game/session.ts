@@ -3,7 +3,7 @@
 
 import { ACHIEVEMENTS, achievedIds } from '../core/stats'
 import { BotMemory, Difficulty, DIFFICULTY_LABEL, botInput, makeBot } from '../core/bot'
-import { botSheet, botSpendCmd, gearLevelOf } from '../core/botsheet'
+import { botSheet, botSpendCmd, evenSheet, gearLevelOf } from '../core/botsheet'
 import { CHARACTERS, CHARACTER_LIST, CharacterId, displayNames } from '../core/characters'
 import { BTN_LOADING, BTN_SKILL1, BTN_SKILL2, BTN_SKILL3, BTN_SKILL4, CMD_AUTOPICK, CMD_PICK, CMD_DONATE, CMD_DONATE_HI, CMD_DONCAP, CMD_SKIN, Input, SlotGate } from '../core/input'
 import { DON_CAP_DEFAULT, DON_GAP, DON_GAP_SLACK, DON_DARK, DON_INVERT, DON_SEAL, DON_SHAKE, MARCH_SIZE, SUMMON_KEYS, donateEvent, effectFits } from '../core/donate'
@@ -70,6 +70,8 @@ export interface SessionConfig {
   deathRule?: DeathRule
   /** 난이도 0 보통 · 1 악몽 · 2 지옥 */
   tier?: number
+  /** 투기장 "레벨 맞춤": 모두 Lv30 + 같은 장비 · 스킬은 자기 것 (core/botsheet.ts evenSheet) — 이 판은 세이브에 적지 않는다 */
+  even?: boolean
   /** 분위기 (dark = 🌙 공포스러움 · bright = ☀ 철면수심전용 — game/skin.ts). 방장이 정하고 모두가 같이 본다. 그림 · 소리 · 글만 다르다(sim 밖) */
   skin?: Skin
   /** 판 종류: 던전(협동) · 투기장(PvP — 덕의 대전 규칙). 기본 던전 */
@@ -100,7 +102,7 @@ export interface SessionConfig {
    */
   lobby?: LobbyLink
   /** 방 정보 (난입 안내용) */
-  roomInfo?: { map: string; mode: string; targetKills: number; size: number; deathRule?: number; tier?: number; kind?: string; skin?: string; lim?: number }
+  roomInfo?: { map: string; mode: string; targetKills: number; size: number; deathRule?: number; tier?: number; kind?: string; skin?: string; lim?: number; even?: boolean }
   /** 재접속: 호스트가 보내 준 그 시점의 판. 있으면 처음부터가 아니라 여기서 이어서 시작한다 */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   resumeState?: any
@@ -684,6 +686,7 @@ export class Session {
         // 레벨 제한은 방장의 지금 레벨로 (판 중에 오른다)
         hostLv: this.state.players[0].level,
         lim: info.lim,
+        even: info.even,
         state: this.state.phase === 'over' || count >= info.size ? 'full' : 'playing',
       })
     }
@@ -998,8 +1001,10 @@ export class Session {
     // 템 수준도 방장에 맞춘다 (레벨만 보면 장비를 안 갈아입은 방장 곁에 봇만 번쩍인다)
     const hostIlvl = gearLevelOf(host)
     const hostMlv = host?.mlv ?? 0
+    const even = this.arena && !!this.cfg.even
     return this.cfg.chars.map((c, i) => {
       const s = sheets?.[i]
+      if (even) return evenSheet(s, c)
       // 퀘스트·웨이포인트는 이 판의 난이도 것으로 (악몽·지옥은 따로 진행한다 — 디아블로 2)
       if (s) return tierSheet(s, tier)
       const botSeat = this.cfg.mode === 'solo' || this.cfg.bots?.[i]
@@ -3256,6 +3261,7 @@ export class Session {
         deathRule: this.cfg.deathRule ?? 0,
         tier: this.cfg.tier ?? 0,
         kind: this.cfg.kind ?? 'dungeon',
+        even: this.cfg.even,
         skin: this.cfg.skin ?? 'dark',
         seed: this.cfg.seed,
         map: this.cfg.mapId ?? DEFAULT_MAP,
@@ -3353,7 +3359,7 @@ export class Session {
       if (j.tick <= t) {
         const js = j.sheet ? sanitizeSheet(j.sheet) : undefined
         const jt = this.state.tier ?? 0
-        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, js ? tierSheet(js, jt) : undefined)
+        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, this.arena && this.cfg.even ? evenSheet(js, j.char) : js ? tierSheet(js, jt) : undefined)
         this.cfg.chars[j.p] = j.char
         if (this.cfg.names) this.cfg.names[j.p] = j.name
         if (this.cfg.teams) this.cfg.teams[j.p] = j.team

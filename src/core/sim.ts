@@ -41,7 +41,7 @@ import {
   AreaState, BLEED_TICKS, BLOCK_CHANCE, BLOCK_COST, BLOCK_LOCK_TICKS, Bullet, CHICKEN_HEAL, CHICKEN_MAXHP_CAP, CHICKEN_MAXHP_PER_KILL,
   COUNTDOWN_TICKS, CHIM, MapObj, OBJ_CHEST, OBJ_CURSED, OBJ_GOLDCHEST, OBJ_SECRET, OBJ_SHRINE, OBJ_URN, CURSE_WAVES, CURSE_WAVE_TICKS, SHRINE_TICKS, DASH_COST, DASH_SPEED, DASH_TICKS, GIYEOL, GLOBE_BIG_FRAC, GLOBE_DROP_MUL, GLOBE_HEAL_FRAC, GLOBE_RADIUS, GLOBE_SHARE_FRAC,
   GLOBE_SHARE_RANGE, GLOBE_TTL, GameState, JUPEOL, MAX_PLAYERS, MEDKIT_HEAL_FRAC, MEDKIT_RADIUS, MEDKIT_TTL, MIN_PLAYERS,
-  CHAR_PVP, MS_CHARGE, MS_CHASE, MS_RECOVER, MS_SLEEP, MS_WINDUP, MatchConfig, Monster, PLAYER_RADIUS, PUNGWOL, PlayerState, RESPAWN_TICKS,
+  CHAR_EVEN, CHAR_PVP, MS_CHARGE, MS_CHASE, MS_RECOVER, MS_SLEEP, MS_WINDUP, MatchConfig, Monster, PLAYER_RADIUS, PUNGWOL, PlayerState, RESPAWN_TICKS,
   REVIVE_HP_FRAC, REVIVE_RANGE, REVIVE_TICKS, SOLO_BLEED_TICKS, SPAWN_PROTECT_TICKS, SPRINT_COST, SPRINT_MIN, SPRINT_MUL, TICK_RATE,
   STAMINA_MAX, STAMINA_REGEN, UWON, DASH_GRACE, ZONE_ACID, ZONE_BURN, ZONE_ECHO, ZONE_FUSE, ZONE_SPOTLIGHT, ZONE_TRAP, ZONE_VORTEX, ZONE_WARN, ZS_CIRCLE, ZS_CONE, ZS_LINE, ZS_RING, Zone, isActive, isEnemy, isHumanSeat, teamKills, MoveHow, SimEvent,
 } from './state'
@@ -1597,6 +1597,7 @@ function makePlayer(id: number, char: CharacterId, team: number, sheet?: Sheet):
     quests: Array.from({ length: QUESTS.length }, (_, i) => Math.max(0, Math.min(3, sh.quests?.[i] ?? 0))),
     merc: -1,
   }
+  if (sh.even) p.even = 1
   // 트리 패시브 · 전설 집중 · 탱커 체력까지 판 시작부터 (전에는 computeStats 만 해 장비 · 레벨이 바뀔 때까지 빠져 있었다 — 2026-10-25 검토)
   recalc(p)
   return p
@@ -1694,7 +1695,8 @@ function weaponMul(p: PlayerState): number {
 
 /** 치유 배율: 스킬 위력 × 힐러 1.5 (던전) */
 function healMul(p: PlayerState): number {
-  return skillPow * (roleOn && roleOf(p) === 'heal' ? 1.5 : 1)
+  // 레벨 맞춤 투기장: 회복 스킬은 절반 — 5랭크 치킨 나눔이 9초마다 체력 반을 채워 통천란이 피해를 반으로 깎아도 60% 를 이겼다
+  return skillPow * (roleOn && roleOf(p) === 'heal' ? 1.5 : 1) * (p.even ? 0.5 : 1)
 }
 
 /** 체력을 채우고 떠오르는 숫자를 띄운다. 실제로 찬 만큼을 돌려준다 */
@@ -2448,6 +2450,9 @@ const BOSS_HIT_CD = 20
  * 플레이어가 플레이어를 때린다(투기장 — 덕의 hurt). 킬·힐팩·승리 판정까지.
  * part = 부위(머리·몸·다리). 스킬 피해는 몸통으로 친다.
  */
+/** 투기장 캐릭터 배율 — "레벨 맞춤" 판은 따로 맞춘 값 */
+const charPvp = (p: PlayerState): number => (p.even ? CHAR_EVEN : CHAR_PVP)[p.char] ?? 1
+
 function hurtPvp(state: GameState, shooter: PlayerState, victim: PlayerState, dmg: number, part: number, hx: number, hy: number): void {
   if (dmg <= 0 || !victim.alive || victim.left) return
   // 풍월란은 투기장에서도 탱커답게 조금 덜 맞는다 (역할 효과는 던전에만 있다 — state.ts PUNGWOL)
@@ -2669,7 +2674,7 @@ function swingAt(state: GameState, map: GameMap, p: PlayerState, range: number, 
       if (Math.abs(angleDiff(atan2A(dy, dx), p.aim)) > arc) continue
       if (rayCast(map, p.x, p.y, victim.x, victim.y, 'bullet', true).blocked) continue
       // 투기장 배율은 근접에도 (2026-09-19 — 예전에는 총알에만 걸렸다) · 캐릭터 배율도 (2026-10-17 — 근접 캐릭터는 CHAR_PVP 가 안 걸렸다)
-      hurtPvp(state, p, victim, Math.round(dmg * (WEAPONS[p.weapon].pvp ?? 1) * (CHAR_PVP[p.char] ?? 1)), PART_BODY, victim.x, victim.y)
+      hurtPvp(state, p, victim, Math.round(dmg * (WEAPONS[p.weapon].pvp ?? 1) * charPvp(p)), PART_BODY, victim.x, victim.y)
       n++
     }
   }
@@ -2961,6 +2966,8 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
   const id = baseSkill(realId)
   // 궁극기는 던전에서 확실히 세게 (2026-09-19 "궁극기가 일반 스킬보다 효과가 작은 게 많다 — 확실히 우위로"). 투기장은 그대로
   const dun = state.mode === 'dungeon'
+  // 던진 것 · 관통 저격 · 회전의 위력 (2026-12-22 부터 랭크를 받는다). 투기장은 예전 그대로 — 5랭크 관통 저격 한 발에 Lv30 이 쓰러진다
+  const pw = dun ? skillPow : 1
   let tx = p.x
   let ty = p.y
   if (def.reach) {
@@ -2993,7 +3000,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       p.pierceShots = D(6)
       break
     case 'grenade':
-      state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: tx, y: ty, t: 42, max: 42, v5: castV5 || undefined, pw: skillPow })
+      state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: tx, y: ty, t: 42, max: 42, v5: castV5 || undefined, pw })
       break
     case 'composure':
       p.fx[FX_CRIT] = dun ? D(480) : 360
@@ -3083,7 +3090,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'kitchen':
       p.fx[FX_WHIRL] = dun ? 420 : 300
-      p.carpetDmg = Math.round((dun ? 65 : 35) * skillPow)
+      p.carpetDmg = Math.round((dun ? 65 : 35) * pw)
       break
     // ---- 옥냥란
     case 'catstep':
@@ -3099,7 +3106,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'railshot': {
       const { x: mx, y: my } = muzzle(map, p)
-      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round((state.mode === 'dungeon' ? 260 : 200) * skillPow), life: 50, pierce: 99, breaker: state.mode === 'dungeon', headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
+      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round((dun ? 260 : 200) * pw), life: 50, pierce: 99, breaker: state.mode === 'dungeon', headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
       p.shots++
       state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
       break
@@ -3226,7 +3233,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'angelshot': {
       const { x: mx, y: my } = muzzle(map, p)
-      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round(400 * skillPow), life: 60, pierce: 99, breaker: dun, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
+      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round(400 * pw), life: 60, pierce: 99, breaker: dun, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
       p.shots++
       state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
       // 던전: 빛의 기둥 — 조준 방향 18칸 줄 위의 모든 괴물에 900 피해 · 2초 기절 (한 마리 400 은 70초 궁극기로 너무 약했다)
@@ -3571,7 +3578,7 @@ function applyHitPlayer(state: GameState, b: Bullet, victim: PlayerState, dOff: 
   const shooter = state.players[b.owner]
   if (shooter.char === 'jupeol' && dist < JUPEOL.range) dmg *= JUPEOL.mult
   if (shooter.char === 'giyeol') dmg *= 1 + Math.min(GIYEOL.maxStacks, shooter.streak) * GIYEOL.perHit
-  dmg *= CHAR_PVP[shooter.char] ?? 1
+  dmg *= charPvp(shooter)
   // 투기장 배율 (2026-09-19 재장전을 없앤 뒤 tools/arena.ts 로 맞춘 값 — 던전 밸런스와 따로)
   dmg *= w.pvp ?? 1
   dmg = Math.round(dmg)

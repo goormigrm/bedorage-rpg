@@ -65,6 +65,8 @@ export interface RoomInfo {
   /** 방장의 레벨 · 레벨 제한(방장 ± lim · 0 없음) — levelBlock */
   hostLv?: number
   lim?: number
+  /** 투기장 "레벨 맞춤" (모두 Lv30 + 같은 장비) — 레벨 제한이 없다 */
+  even?: boolean
   /** open = 참가 가능, full = 정원 참, playing = 게임 중 */
   state: 'open' | 'full' | 'playing' | 'closed'
   /** 수신 시각 (로컬) */
@@ -236,11 +238,11 @@ export type CtlMessage =
   /** 내 상태 (캐릭터·준비·팀). 모두에게 */
   | { t: 'hello'; char: string; ready: boolean; team: number; name: string; sheet?: Sheet; ver?: string }
   /** 호스트 → 모두: 방 상태 정본 */
-  | { t: 'room'; mode: RoomMode; targetKills: number; map: string; members: Member[]; size: number; bots?: number; lim?: number; deathRule?: number; tier?: number; kind?: string; skin?: string; ver?: string }
+  | { t: 'room'; mode: RoomMode; targetKills: number; map: string; members: Member[]; size: number; bots?: number; lim?: number; even?: boolean; deathRule?: number; tier?: number; kind?: string; skin?: string; ver?: string }
   /** 호스트 → 정원 초과로 들어온 피어 */
   | { t: 'full' }
   /** 호스트 → 모두: 시작. players 순서가 플레이어 인덱스 */
-  | { t: 'start'; seed: number; targetKills: number; delay: number; map: string; scale: number; mode: RoomMode; players: Member[]; botDiff?: string; deathRule?: number; tier?: number; kind?: string; skin?: string }
+  | { t: 'start'; seed: number; targetKills: number; delay: number; map: string; scale: number; mode: RoomMode; players: Member[]; botDiff?: string; even?: boolean; deathRule?: number; tier?: number; kind?: string; skin?: string }
   | { t: 'ping'; s: number }
   | { t: 'pong'; s: number }
   | { t: 'hash'; tick: number; h: number }

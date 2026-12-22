@@ -5,7 +5,7 @@ import { CharacterId, PLAYABLE } from '../src/core/characters'
 import { makeMonster } from '../src/core/dungeon'
 import { buildMap } from '../src/core/map'
 import { GameState, MS_CHASE } from '../src/core/state'
-import { botSheet } from '../src/core/botsheet'
+import { botSheet, evenSheet } from '../src/core/botsheet'
 import {
   FORGE_SET, Item, LEG_BLOOD, QUEST_ALL, RARITY_MYTHIC, SETS, SLOT_AMULET, SLOT_ARMOR, SLOT_COUNT, SLOT_HELM, SLOT_RING, ST_CDR, Sheet, emptySheet, gamblePrice, itemScore, itemValue,
   rollItem, sanitizeSheet, setMaterials, setSwapPrice, shopPrice,
@@ -19,6 +19,7 @@ import {
 import {
   ACTS, AREAS, GUEST_PACKS, QUESTS, actPackKinds, areaLevel, areaPacks, buildAreaMap, guestAct, questPoints, riftId, riftScale, tierSheet, townNpcs,
 } from '../src/core/world'
+import { snapshot } from '../src/core/sim'
 import { playerSheet } from '../src/game/save'
 
 const idle = (): Input => ({ mx: 0, my: 0, aim: 0, buttons: 0, char: 0, aimDist: 0 })
@@ -429,5 +430,74 @@ describe('H1 악몽 · 지옥은 다른 싸움이다', () => {
         expect(b.stage).toBe(BOSS_PLANS[MONSTER_LIST[a.boss!].id]!.stages.length)
       }
     }
+  })
+})
+
+describe('I1 투기장 "레벨 맞춤" — 빌린 레벨 · 장비는 저장되지 않는다', () => {
+  const yard = buildMap('yard', 2, 7)
+  const arena = (sheets: (Sheet | undefined)[]) => createState({ seed: 7, chars: ['chim', 'uwon'], mode: 'arena', targetKills: 3, sheets }, yard)
+  const mem = new Map<string, string>()
+  ;(globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+    removeItem: (k: string) => void mem.delete(k),
+  }
+
+  it('Lv1 새 캐릭터와 Lv30 이 같은 레벨 · 장비 · 체력 규칙으로 붙고, 스킬은 자기가 찍은 것이 남는다', () => {
+    const own = veteran()
+    own.build!.s = [3, 0, 2, 1]
+    own.build!.m3[0] = 2
+    const s = arena([evenSheet(own, 'chim'), evenSheet(undefined, 'uwon')])
+    const [a, b] = s.players
+    expect([a.level, b.level]).toEqual([30, 30])
+    expect(a.equip.map((it) => [it!.slot, it!.rarity, it!.ilvl, it!.aff])).toEqual(b.equip.map((it) => [it!.slot, it!.rarity, it!.ilvl, it!.aff]))
+    expect(a.build).toMatchObject({ r: own.build!.r, s: [3, 0, 2, 1] })
+    expect(a.build.m3[0]).toBe(2)
+    expect(spentPoints(b.build)).toBe(29 + NORMAL_SP)
+    expect([freePoints(30, a.build, a.spBonus), freePoints(30, b.build, b.spBonus)]).toEqual([0, 0])
+    expect([a.bag.length, a.stash.length]).toEqual([0, 0])
+    // 다시 하기로 한 번 더 거쳐도 같다
+    expect(evenSheet(playerSheet(a), 'chim')).toEqual(evenSheet(own, 'chim'))
+  })
+
+  it('판 끝 · 나가기 · 새로 고침 · 다시 하기 · 난입 · 리싱크 어느 길로도 세이브가 바뀌지 않는다', async () => {
+    const save = await import('../src/game/save')
+    mem.clear()
+    const mine = { ...veteran(), level: 12, xp: 345, gold: 678 }
+    mine.build = defaultBuild()
+    const seedState = arena([sanitizeSheet(mine), undefined])
+    save.commitSheet(seedState.players[0])
+    const before = JSON.stringify([...mem])
+    expect(save.sheetOf('chim')).toMatchObject({ level: 12, gold: 678 })
+
+    const raw = save.sheetOf('chim')
+    const s = arena([evenSheet(raw, 'chim'), evenSheet(undefined, 'uwon')])
+    const p = s.players[0]
+    p.gold += 9999
+    p.stats.kills += 50
+    // 세이브를 쓰는 곳은 commitSheet 하나다 (session saveMine — 판 끝 · 나가기 · pagehide · 30초 · 다시 하기가 모두 이것)
+    save.commitSheet(p)
+    // 다시 하기: 판 상태에서 기록을 만들어 새 판으로
+    const again = arena([evenSheet(playerSheet(p), 'chim'), evenSheet(playerSheet(s.players[1]), 'uwon')])
+    save.commitSheet(again.players[0])
+    // 레벨 맞춤을 거치지 않고 그 기록이 그대로 새 판에 들어가도(길이 하나 빠져도) 표가 따라간다
+    save.commitSheet(arena([playerSheet(p), undefined]).players[0])
+    // 리싱크 · 난입한 사람은 판을 JSON 으로 받는다
+    save.commitSheet(JSON.parse(JSON.stringify(snapshot(s))).players[0])
+    joinPlayer(s, yard, 1, 'chim', 1, evenSheet(raw, 'chim'))
+    save.commitSheet(s.players[1])
+    expect(JSON.stringify([...mem])).toBe(before)
+    // 보통 판은 그대로 저장된다
+    seedState.players[0].gold = 700
+    save.commitSheet(seedState.players[0])
+    expect(save.sheetOf('chim').gold).toBe(700)
+  })
+
+  it('방 메시지로 온 기록이 표를 달고 와도 지워진다 · 세이브를 쓰는 곳은 commitSheet 뿐이다', async () => {
+    expect('even' in sanitizeSheet({ ...emptySheet(), even: 1 })).toBe(false)
+    const { readFileSync } = await import('node:fs')
+    const session = readFileSync('src/game/session.ts', 'utf8')
+    expect(session.match(/commitSheet\(/g)?.length).toBe(1)
+    expect(session).not.toMatch(/brpg\.save/)
   })
 })
