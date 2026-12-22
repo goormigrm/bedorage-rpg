@@ -361,7 +361,7 @@ npm run build      # tsc --noEmit + vite build → dist/
   - **이펙트를 새로 만들 때 도형 · 재질을 매번 만들지 말 것** — 모아 두었다가 다시 쓰거나(ringPool · lightPool · impactPool), 같이 쓰고(dropRes · zoneDisc), 물체마다 만든 재질은 지울 때 dispose. 예전 새는 곳이 총구 섬광 · 고리 · 떨어진 것 · 장판이었다(`gl.info.memory.geometries` 가 싸움 중 계속 늘면 새는 것).
   - 파편은 `spawnParticle`(인스턴스 하나). 순간 빛은 `takeLight` → flashes. 점광원은 16 개 상한(LIGHT_BUDGET) — 넘치면 먼 것부터 꺼진다.
   - 시야 마스크는 `Vision.update`(광선) + `Vision.draw(gl)`(렌더 타깃). 캔버스로 되돌리지 말 것(복사 한 번에 GPU 10ms).
-  - 새 실사 모델은 `tools/pack-monsters.py` 의 SPECS 에 `tris`(졸개 3천 안팎 · 보스 5~6천)를 적는다 — 면 줄이기는 tools/simplify.py.
+  - 새 모형의 면 수는 `tools/art/*.json` 의 `faces` — 면 줄이기는 `tools/art/pack.mjs`.
   - 자동 화질은 `session.autoQuality`(상태 `__bd.gfx()`). 가려진 탭 · 미리보기 창에서는 rAF 가 느려 저절로 가장 낮은 단계로 내려간다 — 확인할 때는 설정에서 높게로.
   - 소리: 음원은 `finish()` 로 끝나면 줄을 끊는다. 새 소리를 만들면 반드시 거친다. 끊김은 `__session.sfx.ctx.playbackStats.underrunEvents` 로 센다(크롬).
   - 영상 소리(v0.67.0): 효과음은 CPU 수만큼 시간 조각으로 나눠 동시에 · 배경음과 보스 대사는 따로 한 판 · 마지막에 더해서 압축 한 번(`tools/trailer.js renderAudio`). 조각 앞 2.5초는 가짜 소리판(`dummyAudio`)으로 제한만 맞춘다. 확인만 할 때 `t.start({ noSave: true })`.

@@ -39,7 +39,7 @@ def save(a, p, q):
 def loud(a, win=0.4):
     """K 가중에 가까운 크기(dB) — 가장 큰 win 초"""
     from scipy.signal import butter, sosfilt
-    m = sosfilt(butter(2, 100, 'high', fs=SR, output='sos'), a.mean(1)); e = np.convolve(m * m, np.ones(n := max(1, min(len(m), int(SR * win)))) / n, 'valid'); return 10 * np.log10(e.max() + 1e-12)
+    m = sosfilt(butter(2, 100, 'high', fs=SR, output='sos'), a.mean(1)); n = max(1, min(len(m), int(SR * win))); c = np.concatenate([[0], np.cumsum(m * m)]); e = (c[n:] - c[:-n]) / n; return 10 * np.log10(e.max() + 1e-12)
 
 
 _clap = None
@@ -75,9 +75,15 @@ def loop(a, x):
 
 
 def solid(a):
-    """앞뒤의 조용한 곳(서서히 커짐 · 사라짐)을 뺀 몸통"""
-    n = SR // 2; e = np.array([np.sqrt((a[i:i + n] ** 2).mean()) for i in range(0, len(a) - n, n)]); on = np.nonzero(e > np.median(e) * 0.45)[0]; return a[on[0] * n:(on[-1] + 1) * n]
-
+    """앞뒤의 조용한 곳(서서히 커짐 · 사라짐)을 빼고, 가운데가 0.5초 넘게 비면 0.3초로 줄인다 → (몸통, 비어 있던 초)"""
+    n = SR // 2; e = np.array([np.sqrt((a[i:i + n] ** 2).mean()) for i in range(0, len(a) - n, n)]); on = np.nonzero(e > np.median(e) * 0.45)[0]; a = a[on[0] * n:(on[-1] + 1) * n]
+    n = SR // 10; e = np.array([np.sqrt((a[i:i + n] ** 2).mean()) for i in range(0, len(a) - n + 1, n)]); q = e < np.median(e) * 0.056; keep = np.ones(len(q), bool); i = 0
+    while i < len(q):
+        j = i
+        while j < len(q) and q[j]: j += 1
+        if j - i > 5: keep[i + 3:j] = False
+        i = j + 1
+    return np.concatenate([a[k * n:(k + 1) * n] for k in range(len(q)) if keep[k]]), float((~keep).sum()) / 10
 
 ALL = [(k, n, v) for k in ('music', 'sfx', 'loop') for n, v in J[k].items()]
 mode = sys.argv[1]; names = [a for i, a in enumerate(sys.argv[2:], 2) if not a.startswith('--') and sys.argv[i - 1] != '--takes']; takes = int(sys.argv[sys.argv.index('--takes') + 1]) if '--takes' in sys.argv else 3
@@ -92,8 +98,9 @@ for kind, n, v in todo:
         if not fs: continue
         sc = score(fs, v[0])
         if kind == 'sfx' and n.startswith(('g_', 'boom', 'impact', 'casing', 'swipe', 'drum', 'anvil')): sc = [c + punch(load(f, 1), n.startswith('g_')) for c, f in zip(sc, fs)]
+        if kind == 'music': sc = [c - 0.03 * solid(load(f))[1] for c, f in zip(sc, fs)]
         order = sorted(range(len(fs)), key=lambda i: -sc[i]); print(n, [f'{fs[i].rsplit("_", 1)[1][:-5]}:{sc[i]:.2f}' for i in order], flush=True)
-        if kind == 'music': a = solid(load(fs[order[0]])); a = loop(a, 5); a *= 10 ** ((-19 - loud(a, 3)) / 20); save(np.clip(a, -0.98, 0.98), f'{ROOT}/public/music/{n}.ogg', 3)
-        elif kind == 'loop': a = loop(load(fs[order[0]]), 3); a *= 10 ** ((-26 - loud(a, 3)) / 20); save(np.clip(a, -0.98, 0.98), f'{ROOT}/public/sfx/{n}_0.ogg', 2)
+        if kind == 'music': a = loop(solid(load(fs[order[0]]))[0], 5); a *= 10 ** ((-19 - loud(a, 3)) / 20); save(np.clip(a, -0.98, 0.98), f'{ROOT}/public/music/{n}.ogg', 3)
+        elif kind == 'loop': from scipy.signal import butter, sosfilt; a = loop(sosfilt(butter(2, 110, 'high', fs=SR, output='sos'), load(fs[order[0]]), axis=0), 3); a *= 10 ** ((-26 - loud(a, 3)) / 20); save(np.clip(a, -0.98, 0.98), f'{ROOT}/public/sfx/{n}_0.ogg', 2)
         else:
             for k, i in enumerate(order[:v[2]]): a = trim(load(fs[i], 1))[:int(SR * v[1] * 1.3)]; a[-400:] *= np.linspace(1, 0, min(400, len(a)))[:, None]; a *= min(10 ** ((-14 - loud(a, 0.1)) / 20), 0.95 / (np.abs(a).max() + 1e-9)); save(a, f'{ROOT}/public/sfx/{n}_{k}.ogg', 3)

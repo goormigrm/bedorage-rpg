@@ -61,13 +61,13 @@ This Stability AI Model is licensed under the Stability AI Community License, Co
 ## 밝은 분위기 괴물 뼈대 · 동작 (CC0 — 2026-10-06)
 
 - Quaternius **"Ultimate Monsters"** — CC0 1.0. https://quaternius.com/packs/ultimatemonsters.html
-  - "☀ 철면수심전용" 분위기의 괴물 16종(말랑 슬라임 · 가시 선인장 · 술래 버섯왕 · 여왕벌 · 파티 드래곤 …). `tools/pack-cute.py` 가 쓰는 동작만 남겨 묶는다. 원본은 `art-src/cute-monsters/`(저장소 밖).
+  - "☀ 철면수심전용" 분위기의 괴물 16종(말랑 슬라임 · 가시 선인장 · 술래 버섯왕 · 여왕벌 · 파티 드래곤 …). 뼈대 원본은 `art-src/rig/`(저장소 밖).
 
 ## 효과음 일부 (CC0 — 2026-10-08)
 
 - Kenney **"Impact Sounds"** · **"RPG Audio"** · **"Interface Sounds"** — CC0 1.0 (www.kenney.nl). 표기 의무는 없지만 적어 둔다.
   - 근접 타격(퍽 · 베기 · 쇠판) · 내 총알이 박히는 소리 · 발소리(돌바닥 · 풀) · 금화 · 가죽 주머니 · 장착 · 떨어뜨리기 · 상자 삐걱 · 항아리 · 책 펴고 덮기(창) · 단추 · 막기 · 보스 경직 종 · 부서지는 나무.
-  - `public/sfx/` 45개 435 KB (묶음 이름_번호.ogg). 총소리 · 음악 · 괴물 소리는 그대로 코드로 만든다. 원본 묶음은 저장소 밖.
+  - `public/sfx/` 45개 435 KB (묶음 이름_번호.ogg). 2026-12-23 부터 총 · 폭발 · 괴물 소리와 음악은 위 "만드는 데 쓴 것"으로 새로 만들었다. 원본 묶음은 저장소 밖.
 
 ## 보스 대사 목소리 (2026-09-24)
 
@@ -76,7 +76,7 @@ This Stability AI Model is licensed under the Stability AI Community License, Co
 ## 동작 (CC0 — 표기 의무는 없지만 적어 둔다)
 
 - Quaternius "Universal Animation Library" (Standard) — CC0 1.0. https://quaternius.itch.io/universal-animation-library
-  - 좀비 · 해골 모델에 없던 동작을 옮겨 붙였다(`tools/retarget.mjs`, 2026-09-19).
+  - 좀비 · 해골 모델에 없던 동작을 옮겨 붙였다(2026-09-19).
   - 좀비: 죽음 · 맞음 · 공격 셋(검 휘두르기 · 마법 쏘기 · 겨누기). 해골: 대기 · 걷기 · 맞음 · 죽음 · 공격 넷(검 휘두르기 · 마법 쏘기 · 겨누기 · 주먹).
   - 도살자 · 관리인(2026-09-23): 대기 · 걷기 · 맞음 · 검 휘두르기 · 죽음(도살자는 주먹도). 심연의 군주는 네발이라 옮기지 않고 원본의 동작 하나를 걷기 · 공격으로 나눠 쓴다.
   - 2차 졸개(2026-09-24): 고블린(대기 · 뛰기 · 맞음 · 죽음) · 방패병(대기 · 걷기 · 맞음 · 죽음 — 칼 휘두르기는 원본 Slash) · 강령술사(대기 · 걷기 · 주문 · 맞음 · 죽음) · 그림자(대기 · 할퀴기 · 맞음 · 죽음 — 달리기는 원본). 마녀(주술사)는 원본 동작 그대로 · 산성 토사꾼은 원본의 기어가기(Mixamo 동작 — 모델에 들어 있던 것을 게임 안에서만 쓴다).
