@@ -1660,8 +1660,9 @@ export class Session {
     }
     // 나가면 곧 자리를 비운다. 비어야 남들이 **난입**으로 들어올 수 있다.
     // (락스텝은 이미 그 사람 입력을 빈 입력으로 채우므로 경기는 멈추지 않는다)
+    const botBack = this.lentBots.has(idx)
     this.dropSeat(idx)
-    this.message = `${this.names[idx]} 나감 · 빈 자리는 난입으로 채워집니다`
+    this.message = `${this.names[idx]} 나감 · ${botBack ? '봇이 이어받습니다' : '빈 자리는 난입으로 채워집니다'}`
     setTimeout(() => {
       if (this.message.startsWith(this.names[idx])) this.message = ''
     }, 4000)

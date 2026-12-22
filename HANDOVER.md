@@ -10,12 +10,17 @@
 > **같은 폴더에서 세션 둘이 동시에 고치지 말 것** — 커밋 안 된 변경이 있으면 누가 만든 것인지(`ListAgents`) 먼저 보고 사용자에게 누가 이어받을지 묻는다.
 > 정리 전 원문(지난 세션 인계 · 플레이 피드백 · 계측 · 옛 할 일)은 [docs/HANDOVER-지난기록.md](docs/HANDOVER-지난기록.md) — 2026-10-17 정리.
 
-## 🔖 기능별 개선 검토 · 제안 (2026-12-22 · 게임은 v1.10.46 그대로 — 아직 아무것도 고치지 않았다)
+## 🔖 기능별 검토 → 제안한 것 모두 넣음 (2026-12-22 · 원격 개발 PC — v1.11.0 배포)
 
-> 사용자: "최신 git 상태인지 확인하고 … 더 좋은 게임으로 만들기 위한 개선 가능한 사항 검토 · 각 기능별로 검토 진행해서 제안해줘". → **`docs/개선-검토-2026-12.md`**(A ~ I · 추천 순서 셋). **사용자 답을 기다린다** — 답이 오면 그 문서의 번호로 진행하고 끝난 것에 ✅ 와 판 번호를 단다.
+> 사용자: "최신 git 상태인지 확인하고 … 더 좋은 게임으로 만들기 위한 개선 가능한 사항 검토 · 각 기능별로 검토 진행해서 제안해줘" → 제안 문서 `docs/개선-검토-2026-12.md`(A ~ I) → 사용자: **"너의 권고대로 다 진행해"** → [결정] 항목까지 모두 넣었다. 무엇이 어떻게 됐는지는 CHANGELOG v1.11.0.
 
-- 가장 먼저 볼 것: A1 기본값으로 혼자 시작하면 4인용 괴물에 바로 죽는다(빈 자리 봇이 꺼져 있다) · B1 포인트를 넣어도 효과 없는 스킬 칸 29 · B2 악몽 스킬 포인트 -8 · C1 중계기가 끊겼다 붙으면 방이 안 보인다 · C2 손님끼리만 안 붙으면 방이 멈춘다 · D1 미니맵 글 잘림(v1.10.41 에서 생김) · D3 3인칭 흰 하트.
-- 3인칭 헤드샷(v1.10.46 에서 못 잰 것)은 재서 맞는 것을 확인했다(`.frames/r1222_head3.mjs`).
+- **규칙이 바뀐 것(사용자가 알아야 할 것)**: 던전 방은 처음부터 빈 자리 봇 · 봇 자리에도 난입 · 악몽 ×2.1 / 지옥 ×2.7 피해 · 지역 레벨 24 ~ 40 / 34 ~ 50 · 다른 막 괴물 40% · 투기장 레벨 맞춤이 처음엔 켜짐(이 판은 저장 안 됨) · 저격 던전 피해 +15% 뺌 · 집중 무기마다 · 도박 · 상인 값이 난이도를 따름 · 물감 9초 · 합창 같은 말 5분.
+- **되돌리려면**: 악몽이 너무 아프면 `monsters.ts TIERS` 의 `pow`(2.1 · 2.7) · 섞기 `world.ts GUEST_PACKS` · 집중 `weapons.ts focus` · 봇 기본값 `lobby.ts botsPref` · 레벨 맞춤 기본값 `lobby.ts evenArena` · 투기장 맞춤 배율 `state.ts CHAR_EVEN`.
+- **멀티 구조가 바뀐 것**: 손님끼리 안 붙으면 방장이 되받는다(`lockstep.ts` 자리 패킷 0xFE — 방장 것만 믿는다) · 나간 사람을 비우는 틱은 방장이 정한다(`drop(idx, from)`) · 끊김 판단은 `game/peergone.ts`(시험 있음) · 난입/다시 들어가기 설정은 `game/resume.ts` 하나 · 중계기는 `net/relay.ts` 목록 여덟(죽으면 목록만 바꾼다).
+- **세이브에 안 적는 칸 둘**: `Sheet.spx`(다른 난이도 포인트) · `Sheet.even`(레벨 맞춤) — `sanitizeSheet` 가 옮기지 않는다. 새 칸을 만들 때 헷갈리지 말 것.
+- **사용자가 확인해 줄 것**: 악몽 · 지옥이 손에 맞는지(봇 수치뿐 — 사람은 더 아플 수 있다) · 서로 다른 집 인터넷의 4인(이 PC 안에서 연결을 막아 흉내만 냈다) · 실제 치지직 방송의 후원 이어 받기 · 합창 · 소리.
+- **남은 것**: 지역을 옮길 때마다 도형 38개가 남는 것(렉은 아니다) · 손님이 갑자기 사라지고 일부만 마지막 입력을 못 받으면 리싱크 한 번 · 1280×720 에서 투기장 만들기 창은 굴려야 "만들기"가 보인다.
+- 계측 · 사진(이 PC 에만): `~/store/data/bedorage-rpg/frames/wt-rules` · `wt-net` · `.frames/net1222/`(멀티 재현 도구 — `botjoin` · `comeback` · `mesh3` · `arena2` · `nmseat`, 개발 서버 5173).
 
 ## 🔖 원격 PC 디스크 규칙 — 영상 · 검토 사진은 D: 에 (2026-12-04 · 게임은 v1.10.46 그대로)
 
@@ -73,7 +78,7 @@
   - 업데이트 공지(맨 위 "5 · 6차 합침")는 **사용자가 "패치 배포 완료" 라고 할 때까지** 그 하나에 더한다(아직 그 말 없음).
   - 아래 "다음 할 일"(사람 3 · 4막 플레이 · 다른 PC 4인 P2P · 치지직 실제 방송 확인 등)은 그대로. 알려진 한계: 방장이 나가면 방이 닫히고 손님은 각자 혼자 이어 한다.
 - **영상 다시 뽑기**: 개발 서버 5173 을 띄우고 2편 · 패치 영상은 먼저 `node tools/splitcap.mjs`(4분할 사진 `.frames/split` · 약 2분) → `export PATH=$HOME/work/node/bin:$PATH; timeout 1200 env MODE=patch24 REL=1|2|3 node tools/patchvideo.mjs`(트레일러) 또는 `MODE=patch24 TPPV=1`(패치 영상). 괴물 배치가 판마다 달라 장면을 보고 다시 뽑을 수 있다. 점검 도구(로컬만): `.frames/vidcheck.mjs`(장면 사진) · `.frames/loud.mjs`(소리 크기) · `.frames/tojpg.mjs`.
-- **주의**: 푸시 = 배포 — 푸시 전 이 PC 에서 `npx tsc --noEmit` · `npx vitest run`(505개) · `node tools/uicheck.mjs`(모든 크기 0건) · `npm run build` · `node tools/uitest.mjs`(preview 4173). 게임이 바뀌면 판 번호(package.json 4줄 · package-lock.json 3 · 9줄 · CHANGELOG 맨 위)를 올리고, 도구 · 문서만이면 안 올린다. 커밋 끝은 Co-Authored-By 줄 · 모델 이름은 커밋 · 문서에 넣지 않는다. 영상에 보스 등장 장면 · 경직 · 즉사기 금지(보스는 잠든 채만) · 공지에도 그 말 금지. `patch_1024_play*` · `patch_1024_modes*` 영상은 손대지 않는다. 치지직 Client Secret · 토큰은 다루거나 출력하지 않는다. prettier 돌리지 않는다. 창 크기 키우기 제안 금지(글씨만). 원격 PC 메모리 — OWMS · BTMP 컨테이너가 떠 있으면 브라우저 여러 개 띄우기 전 `free -g` 확인.
+- **주의**: 푸시 = 배포 — 푸시 전 이 PC 에서 `npx tsc --noEmit` · `npx vitest run`(563개) · `node tools/uicheck.mjs`(모든 크기 0건) · `npm run build` · `node tools/uitest.mjs`(preview 4173). 게임이 바뀌면 판 번호(package.json 4줄 · package-lock.json 3 · 9줄 · CHANGELOG 맨 위)를 올리고, 도구 · 문서만이면 안 올린다. 커밋 끝은 Co-Authored-By 줄 · 모델 이름은 커밋 · 문서에 넣지 않는다. 영상에 보스 등장 장면 · 경직 · 즉사기 금지(보스는 잠든 채만) · 공지에도 그 말 금지. `patch_1024_play*` · `patch_1024_modes*` 영상은 손대지 않는다. 치지직 Client Secret · 토큰은 다루거나 출력하지 않는다. prettier 돌리지 않는다. 창 크기 키우기 제안 금지(글씨만). 원격 PC 메모리 — OWMS · BTMP 컨테이너가 떠 있으면 브라우저 여러 개 띄우기 전 `free -g` 확인.
 - **관련 파일**: `tools/trailer.js`(REL · `seq*` 장면 부품 · 준비 기다림은 진짜 시계) · `tools/patchvideo.mjs` · `tools/splitcap.mjs` · `docs/공지글-모음.md` · `CHANGELOG.md` · 멀티 코드 `src/core/sim.ts` · `src/net/room.ts` · `src/ui/lobby.ts` · `src/game/session.ts` · 시험 `tests/partylead.test.ts` · `tests/arenastart.test.ts`. 윈도우즈 경로: `\\wsl.localhost\Ubuntu-24.04\home\dev\work\bedorage-rpg\`.
 
 ## 🔖 타격감 · 아이템 · 대장장이 모루 · 3인칭 · 무기 모양 · 설정 정리 · 패치 플레이 영상 (2026-10-24 ~ 25 · 원격 개발 PC — v1.10.8 ~ v1.10.40 배포)
@@ -282,7 +287,7 @@ npm test           # vitest
 npm run build      # tsc --noEmit + vite build → dist/
 ```
 
-## 현재 상태 (2026-11-13 확인 · v1.10.46 배포)
+## 현재 상태 (2026-12-22 확인 · v1.11.0 배포)
 
 > 판 번호마다의 변경은 [CHANGELOG.md](CHANGELOG.md) 가 정본이다(예전에 여기 한 줄로 길게 적던 판 번호 이력은 CHANGELOG 와 겹쳐 지웠다 — 원문은 지난 기록).
 
