@@ -29,10 +29,11 @@ describe('채팅 합창', () => {
   })
   it('일어난 뒤에는 쉰다 — 채팅이 빠른 방송에서 화면이 합창으로 덮이지 않게', () => {
     const c = new Chorus()
-    const sing = (t: number) => ['가', '나', '다', '라'].map((n, i) => c.add(n, 'ㅋㅋ', t + i)).pop()
-    expect(sing(0)).not.toBeNull()
-    expect(sing(1000)).toBeNull()
-    expect(sing(CHORUS_COOL + 100)).not.toBeNull()
+    // 다른 말이라도 20초는 쉰다 (같은 말은 5분 — 2026-12-22 · fix1222.test.ts)
+    const sing = (t: number, text: string) => ['가', '나', '다', '라'].map((n, i) => c.add(n, text, t + i)).pop()
+    expect(sing(0, 'ㅋㅋ')).not.toBeNull()
+    expect(sing(1000, '가즈아')).toBeNull()
+    expect(sing(CHORUS_COOL + 100, '가즈아')).not.toBeNull()
   })
   it('일어난 직후(2초) 같은 말을 친 사람은 끼어든다 — 모두 여덟까지 · 같은 사람 · 다른 말 · 늦은 사람은 아니다', () => {
     const c = new Chorus()

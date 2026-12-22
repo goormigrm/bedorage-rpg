@@ -102,6 +102,8 @@ export class BonfireScene {
     private frame?: () => SceneFrame,
     /** 이름패 둘째 줄 (레벨 등) */
     sub?: (id: CharacterId) => string,
+    /** 이 캐릭터로 깬 난이도 (0 ~ 3 — 이름패에 ★) */
+    cleared?: (id: CharacterId) => number,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false })
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
@@ -210,7 +212,7 @@ export class BonfireScene {
       this.scene.add(rig.root)
 
       // 이름패: 앞 단은 발판 앞면, 뒤 단은 머리 위 (뒤 단 발판 앞면은 앞 단 사람에게 가린다)
-      const tex = plateTexture(CHARACTERS[id].name, sub?.(id) ?? '')
+      const tex = plateTexture(CHARACTERS[id].name, sub?.(id) ?? '', cleared?.(id) ?? 0)
       this.textures.push(tex)
       // 이름표는 늘 맨 위에 (2026-09-19 사용자 — 앞줄 이름표가 옆 받침대 · 모닥불 돌에 가렸다)
       const plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, opacity: 0.75 }))
@@ -486,14 +488,15 @@ function pedestal(h: number, tall: boolean, stone: THREE.Material, cap: THREE.Ma
 }
 
 /** 이름패: 금빛 이름 + 작은 둘째 줄 (레벨) */
-function plateTexture(name: string, sub: string): THREE.CanvasTexture {
+function plateTexture(name: string, sub: string, stars = 0): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = 256
   c.height = 80
   const g = c.getContext('2d')!
   g.fillStyle = 'rgba(8,6,4,0.72)'
-  g.strokeStyle = 'rgba(201,162,74,0.7)'
-  g.lineWidth = 2
+  // 끝까지 간 캐릭터는 이름패가 금빛 테 + ★ (2026-12-22 검토 H2)
+  g.strokeStyle = stars > 0 ? '#ffd86a' : 'rgba(201,162,74,0.7)'
+  g.lineWidth = stars > 0 ? 4 : 2
   g.beginPath()
   g.roundRect(8, 6, 240, 68, 8)
   g.fill()
@@ -505,7 +508,9 @@ function plateTexture(name: string, sub: string): THREE.CanvasTexture {
   if (sub) {
     g.fillStyle = '#b8a67e'
     g.font = '600 18px "IBM Plex Sans KR", sans-serif'
-    g.fillText(sub, 128, 64)
+    const line = stars > 0 ? `${'★'.repeat(stars)} ${sub}` : sub
+    if (stars > 0) g.fillStyle = '#ffd86a'
+    g.fillText(line, 128, 64)
   }
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace

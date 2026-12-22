@@ -290,6 +290,8 @@ export function drawJoiner(pool: Joiner[], winners: Map<string, number>, now: nu
 export const CHORUS_MIN = 4
 export const CHORUS_WINDOW = 6000
 export const CHORUS_COOL = 20_000
+/** 같은 말은 이만큼 쉰다 — 빠른 방송(분당 300)에서는 한 시간 162번 중 155번이 "ㅋ" 이라 같은 장면만 되풀이됐다 (2026-12-22 검토 F1) */
+export const CHORUS_SAME = 5 * 60_000
 /** 합창에 이름이 나오는 시청자 수(= 한꺼번에 말하는 괴물 · 화면을 가로지르는 줄 수)의 끝 */
 export const CHORUS_VOICES = 8
 
@@ -301,6 +303,8 @@ export class Chorus {
   private coolUntil = 0
   /** 방금 일어난 합창: 무슨 말 · 누가 이미 나왔나 · 언제까지 끼어들 수 있나 */
   private live: { key: string; nicks: string[]; until: number } | null = null
+  /** 말마다 마지막으로 합창한 때 (CHORUS_SAME) */
+  private sung = new Map<string, number>()
 
   /**
    * 채팅 한 줄(가릴 말을 가린 뒤의 글). 합창이 이뤄졌으면 외칠 글과 같이 친 시청자들(먼저 친 차례), 아니면 null.
@@ -315,6 +319,7 @@ export class Chorus {
       l.nicks.push(nick)
       return { text, nicks: [nick], more: true }
     }
+    if (now - (this.sung.get(key) ?? -CHORUS_SAME) < CHORUS_SAME) return null
     this.lines = this.lines.filter((l) => now - l.at < CHORUS_WINDOW && !(l.key === key && l.nick === nick))
     this.lines.push({ key, nick, at: now })
     // 빠른 방송에서도 들고 있는 줄은 이만큼까지 (오래된 것부터 버린다)
@@ -322,6 +327,8 @@ export class Chorus {
     const nicks = this.lines.filter((l) => l.key === key).map((l) => l.nick)
     if (nicks.length < CHORUS_MIN) return null
     this.lines = []
+    for (const [k, at] of this.sung) if (now - at >= CHORUS_SAME) this.sung.delete(k)
+    this.sung.set(key, now)
     this.coolUntil = now + CHORUS_COOL
     this.live = { key, nicks, until: now + CHORUS_JOIN }
     return { text, nicks: [...nicks] }
@@ -368,6 +375,16 @@ export function cleanTomb(raw: unknown, clean: (s: string) => string): Tomb | nu
 
 type Fn<T> = (v: T) => void
 
+/** 아직 판에서 안 일어난 후원 이벤트 (금액은 들고 있지 않다) */
+export interface DonWait {
+  ev: number
+  nick: string
+  text: string
+}
+const RELOAD_KEY = 'brpg.don.wait'
+/** 새로 고친 뒤 이만큼 안에 돌아와야 이어진다 (복원된 옛 탭에서 갑자기 쏟아지지 않게) */
+const RELOAD_KEEP_MS = 15 * 60_000
+
 /**
  * 게임 밖(로비 · 불러오는 중)에서 받은 후원 · 게임을 나갈 때 남은 후원을 들고 있는 한도.
  * 30 → 200 (2026-09-27 — 분당 2 ~ 3건이면 로비에서 10분만 있어도 30건을 넘어 오래된 것부터 버려졌다 · 게임 대기열 상한과 같게)
@@ -392,7 +409,7 @@ class StreamHub {
   private donFns = new Set<Fn<StreamDonation>>()
   /** 받을 세션이 없을 때 온 후원 (다음 판이 가져간다) */
   private held: StreamDonation[] = []
-  private kept: { ev: number; nick: string; text: string }[] = []
+  private kept: DonWait[] = []
 
   /** 표 · 말풍선을 쓸 때인가 (연결됐거나 시험 중) */
   get live(): boolean {
@@ -469,14 +486,53 @@ class StreamHub {
    * 게임이 끝날 때(로비로 · 방이 닫힘) 아직 판에 못 넣은 후원 이벤트를 맡긴다 — 다음 게임에서 먼저 일어난다
    * (2026-09-27 — 예전에는 게임을 나가면 기다리던 후원이 사라졌다). 금액은 들고 있지 않다 — 고른 이벤트 번호 · 이름 · 글만
    */
-  keep(list: { ev: number; nick: string; text: string }[]): void {
+  keep(list: DonWait[]): void {
     this.kept.push(...list)
     if (this.kept.length > HELD_MAX) this.kept.splice(0, this.kept.length - HELD_MAX)
   }
 
   /** 맡겨 둔 후원 이벤트를 모두 꺼낸다 (새 게임이 시작할 때 — 받은 차례대로) */
-  takeKept(): { ev: number; nick: string; text: string }[] {
+  takeKept(): DonWait[] {
     return this.kept.splice(0)
+  }
+
+  /** 게임(세션)이 넣는다: 지금 판에서 아직 못 일어난 후원 이벤트 (새로 고칠 때 적어 둔다) */
+  pendingDonations: (() => DonWait[]) | null = null
+
+  /**
+   * 새로 고침(F5 · 새 판 알림)에서 기다리던 후원을 잃지 않게 이 탭에 적어 둔다 (2026-12-22 검토 F2 — 돈을 낸 후원이 사라졌다).
+   * 이벤트 번호 · 이름 · 글만 — 금액 · 개수는 적지 않는다. 탭을 닫으면 같이 사라지고, 오래된 것(RELOAD_KEEP_MS)은 버린다
+   */
+  saveForReload(store: Storage = sessionStorage, now = Date.now()): void {
+    const lobby = this.held.flatMap((d) => {
+      const e = eventForAmount(d.amount)
+      return e ? [{ ev: e.id, nick: d.nick, text: d.text }] : []
+    })
+    const list = [...this.kept, ...(this.pendingDonations?.() ?? []), ...lobby].slice(-HELD_MAX)
+    try {
+      if (list.length > 0) store.setItem(RELOAD_KEY, JSON.stringify({ at: now, list }))
+      else store.removeItem(RELOAD_KEY)
+    } catch {
+      /* 저장소가 막혀 있으면 예전처럼 이번 탭에서만 */
+    }
+  }
+
+  /** 새로 고치기 전에 적어 둔 것을 되찾는다 — 꺼내면서 지운다(두 번 일어나지 않게) */
+  loadFromReload(store: Storage = sessionStorage, now = Date.now()): void {
+    try {
+      const raw = store.getItem(RELOAD_KEY)
+      if (!raw) return
+      store.removeItem(RELOAD_KEY)
+      const d = JSON.parse(raw) as { at?: number; list?: unknown[] }
+      if (!Array.isArray(d.list) || !(now - (d.at ?? 0) < RELOAD_KEEP_MS)) return
+      const ok = d.list.flatMap((x) => {
+        const q = x as Partial<DonWait>
+        return typeof q.ev === 'number' && DONATE_EVENTS.some((e) => e.id === q.ev) && typeof q.nick === 'string' ? [{ ev: q.ev, nick: q.nick.slice(0, 40), text: String(q.text ?? '').slice(0, 200) }] : []
+      })
+      this.keep(ok)
+    } catch {
+      /* 깨진 것은 버린다 */
+    }
   }
 
   // ---- 시험 (설정 창) ----
@@ -512,3 +568,7 @@ class StreamHub {
 }
 
 export const stream = new StreamHub()
+if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+  stream.loadFromReload()
+  window.addEventListener('pagehide', () => stream.saveForReload())
+}

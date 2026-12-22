@@ -139,7 +139,7 @@ export class Tutor {
     const html: Record<Step, string> = {
       move: `${k('up')}${k('left')}${k('down')}${k('right')} 로 움직인다 · ${k('sprint')} 달리기`,
       talk: `느낌표(!)가 뜬 <b>${elder}</b> 곁에서 ${k('use')} — 할 일을 알려 준다 · 출구로 나가면 들판`,
-      shoot: `마우스로 조준 · <b class="kc">왼쪽 버튼</b>을 꾹 — 쏘기 (재장전 없음) · 금색 조준선 = 약점`,
+      shoot: `마우스로 조준 · <b class="kc">왼쪽 버튼</b>을 꾹 — 쏘기 (재장전 없음) · <b>머리</b>를 겨눠 조준선이 금색이면 치명타`,
       skill: `${`<b class="kc">${skillKeyLabel(0)}</b><b class="kc">${skillKeyLabel(1)}</b>`} 스킬 · <b class="kc">${skillKeyLabel(2)}</b> 궁극기 — 집중(오른쪽 파란 구슬)을 쓴다`,
       dash: `${k('dash')} 구르기 — 구르는 동안 맞지 않는다 (두 번까지 모아 둔다)`,
       loot: `떨어진 것 곁에서 ${k('use')} — 줍기 · 빛기둥이 높을수록 좋은 것`,

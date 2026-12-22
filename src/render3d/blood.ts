@@ -15,6 +15,9 @@ const CELL = 128
 export const BLOOD_MAX = 160
 /** 남는 시간(초) — 끝 3초 동안 줄어들며 사라진다 */
 export const BLOOD_LIFE = 30
+/** ☀ 물감: 원색이라 떨어진 아이템 · 회복 구슬과 섞여 싸움 뒤 바닥이 어지러웠다 → 옅게 · 빨리 스러지게 (2026-12-22 검토 D6) */
+const PAINT_LIFE = 9
+const PAINT_ALPHA = 0.42
 
 export const SPLAT_POOL = [0, 1, 2]
 export const SPLAT_SPRAY = [3, 4, 5]
@@ -202,7 +205,7 @@ export class BloodDecals {
     const i = this.next
     this.next = (this.next + 1) % BLOOD_MAX
     const r = ang === undefined ? Math.random() * Math.PI * 2 : -ang + (Math.random() - 0.5) * 0.5
-    this.data[i] = { x, z, s: size * 2.6 * (0.85 + Math.random() * 0.35), r, life: BLOOD_LIFE, age: 0 }
+    this.data[i] = { x, z, s: size * 2.6 * (0.85 + Math.random() * 0.35), r, life: isBright() ? PAINT_LIFE : BLOOD_LIFE, age: 0 }
     this.tile.setX(i, kinds[Math.floor(Math.random() * kinds.length)])
     this.tile.needsUpdate = true
     if (isBright()) {
@@ -219,6 +222,7 @@ export class BloodDecals {
 
   update(dt: number): void {
     const o = this.o
+    ;(this.mesh.material as THREE.MeshBasicMaterial).opacity = isBright() ? PAINT_ALPHA : 0.85
     for (let i = 0; i < this.mesh.count; i++) {
       const d = this.data[i]
       if (!d) continue

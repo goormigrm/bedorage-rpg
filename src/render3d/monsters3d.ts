@@ -133,6 +133,8 @@ const BRIGHT_BADGE: Record<number, { shape: 0 | 1 | 2; color: number }> = {
   18: { shape: 1, color: 0xffc21f },
   19: { shape: 1, color: 0xa77bff },
 }
+/** 3인칭 기호 크기 (카메라 거리 칸 → 배율): 3칸 안 0 · 9칸부터 1 */
+export const badgeScale = (d: number): number => (d <= 3 ? 0 : Math.min(1, d / 9) * Math.min(1, (d - 3) / 1.5))
 const badgeGeos: THREE.BufferGeometry[] = []
 /** 기호 모양 (0 = ♡ · 1 = ☆ · 2 = ◇) — 너비 약 0.34, 바닥에 눕혀 위를 본다(위쪽 끝이 화면 위) */
 function badgeGeometry(shape: 0 | 1 | 2): THREE.BufferGeometry {
@@ -1340,7 +1342,7 @@ export class MonsterView {
         const meshes = baked.parts.map((p) => {
           p.geo.setAttribute('aFrame', frame)
           frameShader(p.mat)
-          addNearFade(p.mat)
+          addNearFade(p.mat, !!MONSTER_LIST[kind].boss)
           const mesh = new THREE.InstancedMesh(p.geo, p.mat, CAP) as InstancedMesh
           mesh.frustumCulled = false
           // 그림자 맵에는 보스만 (떼는 발밑 그림자 — blob)
@@ -1947,7 +1949,10 @@ export class MonsterView {
         // 세우면 몸만 한 크기(위에서 보라고 크게 만든 것)가 얼굴을 다 가린다 → 절반 아래로
         if (this.faceCam) {
           this.fq.setFromEuler(this.fe.set(Math.PI / 2, Math.atan2(this.faceCam.x - this.fp.x, this.faceCam.z - this.fp.z), 0, 'YXZ'))
-          this.fs.multiplyScalar(0.42)
+          // 가까우면 커다란 흰 판이 되어 화면을 가렸다(3막 진행요원 무리 — 2026-12-22 검토 D3) → 9칸 안에서는 화면 크기가 더 커지지 않게
+          // 거리만큼 줄이고, 3칸 안(곁 · 카메라 앞)에서는 없앤다
+          const bd = Math.hypot(this.faceCam.x - this.fp.x, this.faceCam.z - this.fp.z)
+          this.fs.multiplyScalar(0.42 * badgeScale(bd))
         } else this.fq.identity()
         this.tmp.compose(this.fp, this.fq, this.fs)
       }

@@ -22,7 +22,7 @@ const TIER_DESC = [
 ]
 import { CHAR_SKILLS, SKILLS, TREE_ACTIVE } from '../core/skills'
 import { sanitizeSheet } from '../core/items'
-import { SAVE_SLOTS, activeSlot, backupNag, clearSlot, exportSave, importSave, levelOf, setActiveSlot, sheetOf, slotSummary } from '../game/save'
+import { SAVE_SLOTS, activeSlot, askPersist, backupNag, clearSlot, clearedTier, exportSave, importSave, levelOf, restorable, restoreOld, setActiveSlot, sheetOf, slotSummary } from '../game/save'
 import { WEAPONS } from '../core/weapons'
 import {
   CtlMessage, LV_LIMITS, LobbyLink, Member, ROOM_MODE_LABEL, RoomInfo, RoomLink, RoomMode, arenaStartBlock, levelBlock, seatTeam,
@@ -34,7 +34,8 @@ import { BonfireScene, SceneFrame } from './bonfire'
 import { drawMapPreview } from '../render/minimap'
 import { isTouchDevice } from '../game/touch'
 import { ChatBox, cleanChat } from './chat'
-import { Skin, asSkin, bt, loadSkinPref, saveSkinPref, setSkin } from '../game/skin'
+import { SKIN_ICON, SKIN_LABEL, Skin, asSkin, bt, loadSkinPref, saveSkinPref, setSkin } from '../game/skin'
+import { keyLabel } from '../game/keymap'
 import '../game/skinText'
 import '../game/skinThemes'
 import { StreamBadge, openStreamPanel } from './streamPanel'
@@ -65,6 +66,26 @@ const krWrap = (t: string): string => t.replace(/ (?=[+\-−]?\d)/g, '\u00a0').r
 function esc(t: string): string {
   return t.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] ?? ch)
 }
+
+const BOTS_KEY = 'brpg.bots'
+/** 던전 빈 자리를 봇으로 채울까 (처음에는 켬 · 끈 사람은 다음에도 끔) */
+function botsPref(): boolean {
+  try {
+    return localStorage.getItem(BOTS_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+function saveBotsPref(on: boolean): void {
+  try {
+    localStorage.setItem(BOTS_KEY, on ? '1' : '0')
+  } catch {
+    /* 저장소가 막혀 있으면 이번 방만 */
+  }
+}
+
+/** 깬 난이도 표식: 보통 ★ · 악몽 ★★ · 지옥 ★★★ */
+const clearStars = (t: number): string => '★'.repeat(t)
 
 export class Lobby {
   private char: CharacterId = 'cheolmyeon'
@@ -152,6 +173,7 @@ export class Lobby {
    */
   private slotsHtml(): string {
     const cur = activeSlot()
+    const old = restorable(cur)
     const btns = Array.from({ length: SAVE_SLOTS }, (_, i) => {
       const n = i + 1
       const sm = slotSummary(n)
@@ -159,7 +181,17 @@ export class Lobby {
       return `<button type="button" class="slot${n === cur ? ' on' : ''}" data-slot="${n}" title="세이브 칸 ${n} — 캐릭터 열둘 · 보관함이 칸마다 따로입니다"><b>칸 ${n}</b><small>${sub}</small></button>`
     }).join('')
     return `<div class="save-slots" id="save-slots"><div class="sl-row">${btns}</div>
-      <div class="sl-foot"><span></span><button type="button" class="lnk sl-clear" id="slot-clear">${this.slotClearArm ? `한 번 더 누르면 칸 ${cur}을 비웁니다` : `칸 ${cur} 비우기`}</button></div></div>`
+      <div class="sl-foot">${old ? `<button type="button" class="lnk" id="slot-undo" title="비우거나 가져오기로 덮어쓰기 전 것으로 — 지금 것과 맞바꿉니다">↩ 되살리기 — ${old.top} ${old.level}${old.count > 1 ? ` 외 ${old.count - 1}` : ''}</button>` : '<span></span>'}<button type="button" class="lnk sl-clear" id="slot-clear">${this.slotClearArm ? `한 번 더 누르면 칸 ${cur}을 비웁니다` : `칸 ${cur} 비우기`}</button></div></div>`
+  }
+
+  /**
+   * 크루 완주 (2026-12-22 검토 H2): 열둘 가운데 몇 명으로 최종 보스까지 갔나 — 다른 캐릭터로 다시 할 까닭이 어디에도 안 보였다.
+   * 한 명도 없으면 아무것도 안 보인다(처음 온 사람에게는 뜻이 없다)
+   */
+  private crewHtml(): string {
+    const n = PLAYABLE.filter((id) => clearedTier(id) > 0).length
+    if (n === 0) return ''
+    return ` · <b class="crew" title="그 캐릭터로 최종 보스를 쓰러뜨리면 이름표에 ★ (악몽 ★★ · 지옥 ★★★)">${n === PLAYABLE.length ? '👑 크루 전원 완주' : `★ 크루 완주 ${n} / ${PLAYABLE.length}`}</b>`
   }
 
   private bindSlots(h: HTMLElement): void {
@@ -176,6 +208,18 @@ export class Lobby {
         this.status(sm ? `세이브 칸 ${n} — ${sm.top} ${sm.level}레벨${sm.count > 1 ? ` 외 ${sm.count - 1}명` : ''}` : `세이브 칸 ${n} — 빈 칸, 모든 캐릭터가 1레벨부터`, 'ok')
       }
     })
+    const undo = h.querySelector<HTMLButtonElement>('#slot-undo')
+    if (undo)
+      undo.onclick = () => {
+        if (this.link) return this.status('방 안에서는 세이브 칸을 바꿀 수 없습니다 — 방에서 나와서 바꾸세요', 'bad')
+        const n = activeSlot()
+        restoreOld(n)
+        this.slotClearArm = false
+        this.render()
+        this.mountLobbyChat()
+        const sm = slotSummary(n)
+        this.status(`세이브 칸 ${n}을 되살렸습니다${sm ? ` — ${sm.top} ${sm.level}레벨` : ''}`, 'ok')
+      }
     const clr = h.querySelector<HTMLButtonElement>('#slot-clear')
     if (clr)
       clr.onclick = () => {
@@ -190,7 +234,7 @@ export class Lobby {
         clearSlot(cur)
         this.render()
         this.mountLobbyChat()
-        this.status(`세이브 칸 ${cur}을 비웠습니다 — 모든 캐릭터가 1레벨부터 (바로 앞 세이브는 한 벌 남아 있습니다)`, 'ok')
+        this.status(`세이브 칸 ${cur}을 비웠습니다 — 모든 캐릭터가 1레벨부터 (잘못 비웠으면 "되살리기")`, 'ok')
       }
   }
 
@@ -202,7 +246,7 @@ export class Lobby {
         <div class="czdock" id="czdock"></div>
         <div class="d2-title">
           <h1><span class="t1">배도라지</span><span class="egg">알</span><span class="t2">PG</span></h1>
-          <p class="tag">MT 공포체험에서 길을 잃은 배도라지 크루 · 최대 ${MAX_PLAYERS}인 협동 · 서버 없는 P2P · 비공식 팬게임</p>
+          <p class="tag">MT 공포체험에서 길을 잃은 배도라지 크루 · 최대 ${MAX_PLAYERS}인 협동 · 서버 없는 P2P · 비공식 팬게임${this.crewHtml()}</p>
         </div>
         <div class="d2-char" id="my-char">
           <button class="arrow" id="char-prev" title="이전 캐릭터">◀</button>
@@ -218,8 +262,8 @@ export class Lobby {
             <button class="btn main lg" id="btn-host">게임 만들기</button>
             <div class="tools">
               <button class="tool t-set" id="btn-settings" title="소리 · 화질 · 실사 괴물 · 조작 안내 · 키 설정 · 자동 줍기">⚙️ 설정</button>
-              <button class="tool t-exp" id="btn-export" title="세이브를 파일로 받아 둡니다 — 다른 PC 로 옮기거나 백업">💾 세이브 내보내기</button>
-              <label class="tool t-imp" title="받아 둔 세이브 파일을 불러옵니다 (지금 고른 세이브 칸을 덮어씁니다)">📂 세이브 가져오기<input type="file" id="file-import" accept=".json,application/json" hidden></label>
+              <button class="tool t-exp" id="btn-export" title="세 칸을 모두 한 파일로 받아 둡니다 — 다른 PC 로 옮기거나 백업">💾 세이브 내보내기</button>
+              <label class="tool t-imp" title="받아 둔 세이브 파일을 불러옵니다 (파일에 든 칸을 덮어씁니다 · 바로 앞 것은 되살릴 수 있습니다)">📂 세이브 가져오기<input type="file" id="file-import" accept=".json,application/json" hidden></label>
             </div>
             ${this.slotsHtml()}
             ${(() => {
@@ -300,6 +344,16 @@ export class Lobby {
           </div>
         </div>
 
+        <div class="dlg" id="dlg-mood" hidden>
+          <div class="dbox moodbox">
+            <h3>어떤 분위기로 할까요?</h3>
+            <div class="moods">${(['bright', 'dark'] as Skin[])
+              .map((k) => `<button type="button" class="mood" data-mood="${k}"><span class="mpic" data-pic="mood/${k}.jpg"></span><b>${SKIN_ICON[k]} ${SKIN_LABEL[k]}</b><small>${k === 'bright' ? '파스텔 놀이터 · 귀여운 괴물' : '어두운 던전 · 실사 괴물'}</small></button>`)
+              .join('')}</div>
+            <p class="cardp">게임 중에 <b>${keyLabel('skin')}</b> 키로 언제든 바꿉니다.</p>
+          </div>
+        </div>
+
         <div class="dlg" id="dlg-cz" hidden>
           <div class="dbox">
             <h3>치지직 방송 연동</h3>
@@ -337,7 +391,7 @@ export class Lobby {
       this.closeDlg()
       this.openCz()
     }
-    this.askCzOnce()
+    if (!this.askMoodOnce()) this.askCzOnce()
 
     const chars = h.querySelector('#chars') as HTMLElement
     for (const id of PLAYABLE) {
@@ -433,10 +487,10 @@ export class Lobby {
       const f = fileEl.files?.[0]
       if (!f) return
       try {
-        const n = await importSave(f)
-        this.status(`세이브를 불러왔습니다 — 캐릭터 ${n}명`, 'ok')
+        const r = await importSave(f)
         this.render()
         this.mountLobbyChat()
+        this.status(`세이브를 불러왔습니다 — 칸 ${r.slots.join(' · ')} · 캐릭터 ${r.chars}명 (덮어쓴 것은 "되살리기"로 돌아옵니다)`, 'ok')
       } catch (e) {
         this.status(`세이브를 불러오지 못했습니다: ${(e as Error).message}`, 'bad')
       }
@@ -449,6 +503,7 @@ export class Lobby {
       (id) => this.selectChar(id),
       () => this.sceneFrame(),
       (id) => `레벨 ${levelOf(id)}`,
+      (id) => clearedTier(id),
     )
     this.bonfire.select(this.char)
     const step = (d: number) => {
@@ -559,7 +614,7 @@ export class Lobby {
     const extra = (TREE_ACTIVE[c.id] ?? []).filter((sid) => !own.includes(sid))
     const cd = (sid: keyof typeof SKILLS) => `${Math.round(SKILLS[sid].cd / 60)}초`
     const role = ROLE_INFO[c.role]
-    el.innerHTML = `<div class="ch-l"><b class="cn">${c.name}<span class="role-chip" style="--rc:${role.color}" title="${role.desc}">${role.name}</span></b><span class="cl">레벨 ${levelOf(c.id)} · ${WEAPONS[c.weapon].name}</span>
+    el.innerHTML = `<div class="ch-l"><b class="cn">${c.name}<span class="role-chip" style="--rc:${role.color}" title="${role.desc}">${role.name}</span></b><span class="cl">${clearedTier(c.id) ? `<b class="stars" title="최종 보스를 쓰러뜨렸습니다 — ${TIER_LABEL[clearedTier(c.id) - 1]}">${clearStars(clearedTier(c.id))}</b> ` : ''}레벨 ${levelOf(c.id)} · ${WEAPONS[c.weapon].name}</span>
       <div class="cp"><i>${c.passiveName}</i> ${krWrap(c.passiveDesc)}</div></div>
       <div class="ch-r"><div class="skd">${own
         .map(
@@ -913,9 +968,13 @@ export class Lobby {
     if (isTouchDevice()) return // 버튼이 막혀 있지만 혹시 몰라 한 번 더
     this.closeLink()
     const code = makeRoomCode()
+    askPersist()
     this.role = 'host'
     this.link = openRoom(code, 'host')
     this.hostId = this.link.selfId
+    // 던전은 처음부터 빈 자리를 모두 봇으로 (2026-12-22 검토 A1): 괴물 체력은 자리 수 기준(GUIDE "기준은 꽉 찬 방")인데 꺼져 있어,
+    // 처음 온 사람이 혼자 4인용 괴물을 맞고 첫 들판에서 10초 만에 죽었다. 끈 사람은 다음에도 꺼진 채(혼자 도전)
+    this.botCount = this.kind === 'arena' || !botsPref() ? 0 : this.roomSize
     this.myReady = false
     this.myTeam = 0
     this.members = [{ id: this.link.selfId, char: this.char, ready: false, team: 0, name: this.nick, sheet: sheetOf(this.char) }]
@@ -1559,7 +1618,11 @@ export class Lobby {
       this.maybeStart() // 이미 준비한 채로 넣었으면 바로
     }
     const chk = this.host.querySelector('#chk-bots') as HTMLInputElement | null
-    if (chk) chk.onchange = () => setBots(chk.checked ? this.roomSize : 0)
+    if (chk)
+      chk.onchange = () => {
+        if (this.kind !== 'arena') saveBotsPref(chk.checked)
+        setBots(chk.checked ? this.roomSize : 0)
+      }
     this.host.querySelectorAll<HTMLButtonElement>('[data-botadd]').forEach((b) => (b.onclick = () => setBots(this.botSeats() + 1)))
     this.host.querySelectorAll<HTMLButtonElement>('[data-botdel]').forEach((b) => (b.onclick = () => setBots(this.botSeats() - 1)))
     this.host.querySelectorAll<HTMLButtonElement>('#seg-botdiff button').forEach((b) => {
@@ -1675,6 +1738,33 @@ export class Lobby {
     this.myTeam = 0
     this.role = null
     this.starting = false
+  }
+
+  /**
+   * 처음 온 사람에게 한 번 — 분위기를 고르게 한다 (2026-12-22 검토 D7): 홍보 영상은 ☀ 로 시작하는데 처음 켜면 늘 🌙 였다.
+   * 이미 고른 적이 있거나(G 키 포함) 키우던 세이브가 있으면 묻지 않는다. 고르면 이어서 치지직을 묻는다
+   */
+  private askMoodOnce(): boolean {
+    try {
+      if (localStorage.getItem('brpg.skin') || localStorage.getItem('brpg.save.v1') || location.search.includes('shot=1') || isTouchDevice()) return false
+    } catch {
+      return false
+    }
+    const d = this.host.querySelector('#dlg-mood') as HTMLElement | null
+    if (!d) return false
+    d.querySelectorAll<HTMLElement>('[data-pic]').forEach((e) => (e.style.backgroundImage = `url(${import.meta.env.BASE_URL}${e.dataset.pic})`))
+    d.querySelectorAll<HTMLButtonElement>('[data-mood]').forEach((b) => {
+      b.onclick = () => {
+        const s = asSkin(b.dataset.mood)
+        saveSkinPref(s)
+        this.skin = s
+        setSkin(s)
+        this.render()
+        this.mountLobbyChat()
+      }
+    })
+    d.hidden = false
+    return true
   }
 
   /**

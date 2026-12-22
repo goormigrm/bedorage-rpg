@@ -77,7 +77,8 @@ describe('봇 파티 긴 판', () => {
       // 싸우긴 했다 (보스 방 · 빈 지역이 아니면)
       if (AREAS[area].kind !== 'boss') expect(a.s.players.reduce((n, p) => n + p.shots, 0)).toBeGreaterThan(0)
     }
-  })
+    // 3초쯤 걸린다 — 같은 PC 에서 다른 작업이 돌면 기본 5초를 넘겨 가끔 떨어졌다
+  }, 30_000)
 
   it('보스 방 넷: 보스와 2000틱 — 불변식 · 예외 없음', () => {
     for (let act = 0; act < 4; act++) {

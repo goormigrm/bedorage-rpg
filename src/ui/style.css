@@ -1667,3 +1667,15 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 .wpp-lead small { font-size: 12px; color: #e8d7a8; font-weight: 500; }
 .wpp-lead:hover:not([disabled]) { filter: brightness(1.15); }
 .wpp-lead[disabled] { opacity: 0.45; cursor: default; }
+
+/* 처음 온 사람의 분위기 고르기 (2026-12-22 검토 D7) — 그림 두 장을 눌러 고른다 */
+.dbox.moodbox { width: min(820px, calc(100vw - 40px)); max-width: none; }
+.moods { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 6px 0 12px; }
+.mood { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 0 0 12px; border: 2px solid rgba(201,162,74,.35); border-radius: 10px; background: rgba(12,10,8,.7); color: #e8dcc0; cursor: pointer; overflow: hidden; text-align: center; font: inherit; }
+.mood:hover, .mood:focus-visible { border-color: #ffd86a; box-shadow: 0 0 22px rgba(255,216,106,.28); }
+.mood .mpic { aspect-ratio: 16 / 9; background: #1a1612 center / cover no-repeat; margin-bottom: 4px; }
+.mood b { font-size: 18px; }
+.mood small { font-size: 14px; color: #b8a67e; }
+/* 크루 완주 · 깬 난이도 별 (H2) */
+.crew { color: #ffd86a; font-weight: 700; }
+.stars { color: #ffd86a; letter-spacing: 1px; }

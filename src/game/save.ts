@@ -7,6 +7,7 @@
 import { CharacterId, CHARACTERS } from '../core/characters'
 import { Sheet, emptySheet, sanitizeSheet } from '../core/items'
 import { PlayerState } from '../core/state'
+import { bossBit } from '../core/stats'
 
 /** 세이브 칸 수 */
 export const SAVE_SLOTS = 3
@@ -15,6 +16,8 @@ const SLOT_KEY = 'brpg.save.slot'
 /** 칸의 열쇠 — 칸 1 은 예전 열쇠 그대로 (옛 세이브가 칸 1 이 된다) */
 const keyOf = (slot: number): string => (slot === 1 ? 'brpg.save.v1' : `brpg.save.v1.s${slot}`)
 const backupOf = (slot: number): string => `${keyOf(slot)}.bak`
+/** 비우거나 가져오기로 덮어쓴 바로 앞 세이브 (되살리기용 — .bak 은 다음 자동 저장이 덮어 버린다) */
+const oldOf = (slot: number): string => `${keyOf(slot)}.old`
 
 /** 지금 고른 세이브 칸 (1 ~ SAVE_SLOTS) */
 export function activeSlot(): number {
@@ -164,7 +167,12 @@ export function loadSave(slot = activeSlot()): SaveData {
   return read(keyOf(slot)) ?? read(backupOf(slot)) ?? { v: 1, chars: {}, updated: 0 }
 }
 
+let failed = false
+/** 마지막 저장이 브라우저에 적히지 않았나 (저장소가 막힘 · 가득 참) — 예전에는 아무 말이 없었다 (2026-12-22 검토 G1) */
+export const saveFailed = (): boolean => failed
+
 function write(d: SaveData, slot = activeSlot()): void {
+  failed = true
   try {
     const key = keyOf(slot)
     const prev = localStorage.getItem(key)
@@ -173,14 +181,49 @@ function write(d: SaveData, slot = activeSlot()): void {
     const json = JSON.stringify(d)
     mirrorPut(json, key)
     localStorage.setItem(key, json)
+    failed = false
   } catch {
     /* 저장소가 막혀 있으면(시크릿 창 등) 이번 판만 남는다 — IndexedDB 거울은 먼저 적어 두었다 */
   }
 }
 
+/** 비우거나 덮어쓰기 전에 지금 것을 따로 둔다 (빈 칸이면 앞서 둔 것을 지우지 않는다) */
+function keepOld(slot: number): void {
+  if (!summaryOf(loadSave(slot))) return
+  try {
+    localStorage.setItem(oldOf(slot), JSON.stringify(loadSave(slot)))
+  } catch {
+    /* 자리가 없으면 .bak 한 벌만 */
+  }
+}
+
+/** 되살릴 수 있는 바로 앞 세이브의 요약 (없으면 null) */
+export function restorable(slot: number): { top: string; level: number; count: number } | null {
+  const d = read(oldOf(slot))
+  return d ? summaryOf(d) : null
+}
+
+/** 바로 앞 세이브를 되살린다 — 지금 것과 맞바꾼다(잘못 눌러도 다시 돌아온다) */
+export function restoreOld(slot: number): boolean {
+  const old = read(oldOf(slot))
+  if (!old) return false
+  const cur = loadSave(slot)
+  write(old, slot)
+  try {
+    if (summaryOf(cur)) localStorage.setItem(oldOf(slot), JSON.stringify(cur))
+    else localStorage.removeItem(oldOf(slot))
+  } catch {
+    /* 무시 */
+  }
+  return true
+}
+
 /** 로비의 칸 단추에 쓰는 한 줄: 가장 높은 캐릭터 · 키운 캐릭터 수 (빈 칸이면 null) */
 export function slotSummary(slot: number): { top: string; level: number; count: number } | null {
-  const d = loadSave(slot)
+  return summaryOf(loadSave(slot))
+}
+
+function summaryOf(d: SaveData): { top: string; level: number; count: number } | null {
   let top: CharacterId | null = null
   let level = 0
   let count = 0
@@ -197,11 +240,9 @@ export function slotSummary(slot: number): { top: string; level: number; count: 
   return top ? { top: CHARACTERS[top].name, level, count } : null
 }
 
-/**
- * 세이브 칸을 비운다 (캐릭터 열둘 · 보관함 — 다시 1레벨부터). 바로 앞 세이브는 백업 열쇠에 한 벌 남는다
- * (write 가 덮어쓰기 전에 옮겨 둔다 — 실수로 비웠으면 가져오기 파일이나 백업으로)
- */
+/** 세이브 칸을 비운다 (캐릭터 열둘 · 보관함 — 다시 1레벨부터). 바로 앞 세이브는 되살리기(restoreOld)로 돌아온다 */
 export function clearSlot(slot: number): void {
+  keepOld(slot)
   write({ v: 1, chars: {}, updated: 0 }, slot)
 }
 
@@ -258,14 +299,21 @@ export function levelOf(char: CharacterId): number {
   return sheetOf(char).level
 }
 
+/**
+ * 파일 한 벌: 키운 칸을 **모두** 담는다 (2026-12-22 검토 G1 — 고른 칸 하나만 받는데 백업 알림은 세 칸이 같이 꺼졌다).
+ * 맨 위의 chars · stash 는 고른 칸 — 옛 판에서 열어도 그 칸은 읽힌다
+ */
+export function exportData(): SaveData & { slots: (SaveData | null)[] } {
+  return { ...loadSave(), slots: Array.from({ length: SAVE_SLOTS }, (_, i) => (summaryOf(loadSave(i + 1)) ? loadSave(i + 1) : null)) }
+}
+
 /** 세이브를 파일로 내려받는다 */
 export function exportSave(): void {
-  const d = loadSave()
-  const blob = new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })
+  const blob = new Blob([JSON.stringify(exportData(), null, 1)], { type: 'application/json' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   const t = new Date()
-  a.download = `bedorage-rpg-save${activeSlot() > 1 ? `-slot${activeSlot()}` : ''}-${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}.json`
+  a.download = `bedorage-rpg-save-${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   try {
@@ -275,23 +323,51 @@ export function exportSave(): void {
   }
 }
 
-/** 파일에서 세이브를 가져온다. 캐릭터마다 검사해서 말이 되는 것만 받는다. 반환 = 받은 캐릭터 수 */
-export async function importSave(file: File): Promise<number> {
-  const text = await file.text()
-  const raw = JSON.parse(text) as Partial<SaveData>
-  if (!raw || typeof raw.chars !== 'object' || raw.chars === null) throw new Error('세이브 파일이 아닙니다')
+/** 받은 한 칸을 검사해서 말이 되는 것만 (캐릭터가 하나도 없으면 null) */
+function cleanData(raw: Partial<SaveData> | null | undefined): SaveData | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.chars !== 'object' || raw.chars === null) return null
   const d: SaveData = { v: 1, chars: {}, updated: Date.now() }
-  let n = 0
   for (const [id, sh] of Object.entries(raw.chars)) {
     if (!(id in CHARACTERS)) continue
     d.chars[id as CharacterId] = sanitizeSheet(sh)
     delete d.chars[id as CharacterId]!.stash
     delete d.chars[id as CharacterId]!.stashMax
-    n++
   }
   const shared = sanitizeSheet({ stash: raw.stash, stashMax: raw.stashMax })
   d.stash = shared.stash
   d.stashMax = shared.stashMax
-  write(d)
-  return n
+  return d
+}
+
+/**
+ * 파일에서 세이브를 가져온다. 여러 칸이 든 파일이면 든 칸마다 제자리에, 옛 파일(한 칸)이면 고른 칸에.
+ * 덮어쓴 칸은 되살리기로 돌아온다. 반환 = 받은 캐릭터 수 · 덮어쓴 칸들
+ */
+export async function importSave(file: File): Promise<{ chars: number; slots: number[] }> {
+  const raw = JSON.parse(await file.text()) as Partial<SaveData> & { slots?: (Partial<SaveData> | null)[] }
+  const many = Array.isArray(raw?.slots) ? raw.slots.slice(0, SAVE_SLOTS).map(cleanData) : []
+  const list: [number, SaveData][] = many.flatMap((d, i) => (d ? [[i + 1, d] as [number, SaveData]] : []))
+  if (list.length === 0) {
+    const one = cleanData(raw)
+    if (!one) throw new Error('세이브 파일이 아닙니다')
+    list.push([activeSlot(), one])
+  }
+  for (const [slot, d] of list) {
+    keepOld(slot)
+    write(d, slot)
+  }
+  if (failed) throw new Error('브라우저 저장소에 적지 못했습니다')
+  return { chars: list.reduce((n, [, d]) => n + Object.keys(d.chars).length, 0), slots: list.map(([s]) => s) }
+}
+
+/** 브라우저가 저장소를 스스로 비우지 않게 청한다 (방을 만들 때 — 키운 캐릭터가 있을 때만 · 크롬은 묻지 않는다) */
+export function askPersist(): void {
+  if (!Array.from({ length: SAVE_SLOTS }, (_, i) => slotSummary(i + 1)).some(Boolean)) return
+  void navigator.storage?.persist?.().catch(() => false)
+}
+
+/** 이 칸의 캐릭터로 최종 보스를 쓰러뜨린 가장 높은 난이도 (0 = 아직 · 1 보통 · 2 악몽 · 3 지옥) */
+export function clearedTier(char: CharacterId): number {
+  const b = sheetOf(char).stats?.bosses ?? 0
+  return ([2, 1, 0].find((t) => (b & bossBit(3, t)) !== 0) ?? -1) + 1
 }

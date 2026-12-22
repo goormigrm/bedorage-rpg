@@ -81,6 +81,12 @@ const VIS_U = {
   visOn: { value: 0 },
   /** 3인칭: 카메라에서 이 거리(칸) 안의 벽 · 나무 · 풀은 점무늬로 비운다 (0 = 끔 — 쿼터뷰 · 정조준) */
   visNear: { value: 0 },
+  /** ☀ 쿼터뷰: 거대한 보스 몸에 뚫는 구멍 — 화면(px) 가운데 x · y · 반지름 · 나의 화면 깊이(그보다 앞의 조각만). 반지름 0 = 끔 */
+  visHole: { value: new THREE.Vector4(0, 0, 0, 1) },
+}
+/** 거대한 보스가 나를 가릴 때 내 둘레를 점무늬로 비운다 (renderer3d — ☀ 쿼터뷰만 · 🌙 는 그대로 둔다는 규칙) */
+export const setBossHole = (x: number, y: number, r: number, depth: number): void => {
+  VIS_U.visHole.value.set(x, y, r, depth)
 }
 /** 3인칭 카메라 코앞 비우기 거리 (renderer — 3인칭이면 1.3 · 아니면 0) */
 export const setNearFade = (d: number): void => {
@@ -152,13 +158,14 @@ function addVisFog(mat: THREE.Material): void {
  * 괴물 재질에 3인칭 카메라 코앞 점무늬만 붙인다 (시야 안개는 아니다 — 괴물은 시야 끝에서 따로 어둡게 녹인다 · MonsterView.edgeShade).
  * 3인칭은 카메라가 캐릭터 뒤라 뒤에서 쫓아온 괴물 · 거대한 보스가 카메라와 나 사이를 덮었다 (2026-10-25 검토). 첫 컴파일 전에 붙인다
  */
-export function addNearFade(mat: THREE.Material): void {
+export function addNearFade(mat: THREE.Material, hole = false): void {
   if (!mat || mat.userData.nearFade || mat.userData.visFog || (mat as THREE.ShaderMaterial).isShaderMaterial) return
   mat.userData.nearFade = true
   const prev = mat.onBeforeCompile
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r)
     sh.uniforms.visNear = VIS_U.visNear
+    if (hole) sh.uniforms.visHole = VIS_U.visHole
     sh.vertexShader = 'varying vec3 vNearW;\n' + sh.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -171,6 +178,7 @@ export function addNearFade(mat: THREE.Material): void {
       }`,
     )
     sh.fragmentShader =
+      (hole ? 'uniform vec4 visHole;\nfloat vhBayer( vec2 a ) { a = floor( a ); return fract( a.x / 2.0 + a.y * a.y * 0.75 ); }\n' : '') +
       'uniform float visNear; varying vec3 vNearW;\n' +
       sh.fragmentShader.replace(
         '#include <dithering_fragment>',
@@ -179,11 +187,20 @@ export function addNearFade(mat: THREE.Material): void {
         float vnd = distance( vNearW, cameraPosition ) / visNear;
         vec2 vnc = mod( floor( gl_FragCoord.xy ), 2.0 );
         if ( vnd < ( vnc.x * 2.0 + vnc.y + 0.5 ) / 4.0 ) discard;
+      }${
+        // 가운데는 다 비우고 가장자리로 갈수록 촘촘해진다 (4×4 순서 점무늬 — 2×2 는 고리 셋으로 층이 져 보였다)
+        hole
+          ? `
+      if ( visHole.z > 0.0 && gl_FragCoord.z < visHole.w ) {
+        float vhd = distance( gl_FragCoord.xy, visHole.xy ) / visHole.z;
+        if ( ( 1.0 - vhd ) * 1.7 > vhBayer( 0.5 * gl_FragCoord.xy ) * 0.25 + vhBayer( gl_FragCoord.xy ) ) discard;
+      }`
+          : ''
       }`,
       )
   }
   const key = mat.customProgramCacheKey.bind(mat)
-  mat.customProgramCacheKey = () => `${key()}|nearfade`
+  mat.customProgramCacheKey = () => `${key()}|nearfade${hole ? '|hole' : ''}`
 }
 
 /** 벽 끝을 부드럽게: 광선 끝에서 바깥으로 이만큼(타일) 흐려지는 띠 — 예전 캔버스 흐림(0.35 타일)을 대신한다 */

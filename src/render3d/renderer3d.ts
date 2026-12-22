@@ -55,7 +55,8 @@ import { CharacterRig, buildCharacter, buildGun, enableXray, facesOf, setRigDisp
 import { Face, bodyTexture } from './faceTexture'
 import { gunMat } from './weapon3d'
 import { Bake } from './bake'
-import { VIEW_RADIUS_TILES, Viewer, Vision, canSee, fogStructures, setNearFade } from './vision'
+import { VIEW_RADIUS_TILES, Viewer, Vision, canSee, fogStructures, setBossHole, setNearFade } from './vision'
+import { fitMiniLabel } from '../render/miniLabel'
 import { Sky } from './sky'
 import { NEAR_GRAIN, U, World3D, buildWorld, paintFloorSteps } from './world3d'
 import { buildNpc } from './npc3d'
@@ -2969,6 +2970,13 @@ export class Renderer3D {
     this.updateCamera(curr, pos, dt, opts)
     // 3인칭(정조준 아님)만 카메라 코앞의 벽 · 나무 · 풀을 점무늬로 비운다
     setNearFade(this.fpsCam && !this.fpsFirst ? 1.3 : 0)
+    // ☀ 쿼터뷰: 거대한 보스가 나를 덮으면 내 둘레를 비워 나와 바닥 예고가 보이게 (2026-12-22 검토 D4 · 🌙 쿼터뷰는 그대로)
+    const holeAt = opts.localPlayer >= 0 && isBright() && !this.fpsCam && !this.bossCut && curr.monsters.some((m) => m.hp > 0 && isGiant(m)) ? pos[opts.localPlayer] : undefined
+    if (holeAt) {
+      const v = this.w2s.set(holeAt.x, 0.8, holeAt.z).project(this.camera)
+      const sz = this.gl.getDrawingBufferSize(this.tmpV2)
+      setBossHole(((v.x + 1) / 2) * sz.x, ((v.y + 1) / 2) * sz.y, sz.y * 0.17, (v.z + 1) / 2)
+    } else setBossHole(0, 0, 0, 1)
     // 3인칭: 카메라 코앞의 연기 · 빛 알갱이 · 기호도 옅게 (화면을 덮지 않게 — spritefx SPRITE_NEAR · skillfx nearCam)
     SPRITE_NEAR.value = this.fpsCam && !this.fpsFirst ? 3 : 0
     if (this.bossTip && this.t - this.bossIntroAt > 3.7) {
@@ -3863,15 +3871,18 @@ export class Renderer3D {
     ctx.fill()
     ctx.restore()
     // 글: 화살표 안쪽으로 (창 밖으로 안 나가게)
-    const label = `퀘스트 · ${t.label}`
-    const hw = ctx.measureText(label).width / 2 + 4
+    const lines = fitMiniLabel(t.label, S - 8, (q) => ctx.measureText(q).width)
+    const hw = Math.max(...lines.map((q) => ctx.measureText(q).width)) / 2 + 4
+    const lh = 13
     const lx = Math.max(x + hw, Math.min(x + S - hw, ex - Math.cos(a) * 16))
-    const ly = Math.max(y + 12, Math.min(y + S - 4, ey - Math.sin(a) * 14 + 3))
+    const ly = Math.max(y + 12, Math.min(y + S - 4 - lh * (lines.length - 1), ey - Math.sin(a) * 14 + 3))
     ctx.lineWidth = 3
     ctx.strokeStyle = 'rgba(0,0,0,0.85)'
-    ctx.strokeText(label, lx, ly)
     ctx.fillStyle = GOLD
-    ctx.fillText(label, lx, ly)
+    lines.forEach((q, i) => {
+      ctx.strokeText(q, lx, ly + lh * i)
+      ctx.fillText(q, lx, ly + lh * i)
+    })
     ctx.restore()
   }
 

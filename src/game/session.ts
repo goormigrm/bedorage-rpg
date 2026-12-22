@@ -34,7 +34,7 @@ import { PvpBotMemory, makePvpBot, pvpBotInput } from '../core/pvpbot'
 import { Sheet, gearScore, sanitizeSheet } from '../core/items'
 import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, realMonstersOn, settingsHtml, toggleFullscreen } from '../ui/settings'
 
-import { activeSlot, commitSheet, playerSheet } from './save'
+import { activeSlot, commitSheet, playerSheet, saveFailed } from './save'
 import { Inventory } from '../ui/inventory'
 import { WEAPONS } from '../core/weapons'
 import { drawPortrait } from '../render/character'
@@ -524,7 +524,15 @@ export class Session {
     this.donTable.hidden = true
     ;(this.stage.querySelector('.game-ui') as HTMLElement).appendChild(this.donTable)
     // 앞 게임에서 못 넣고 나간 후원이 먼저 (받은 차례대로) — 그다음 로비에 있는 동안 받은 후원 (listen 이 넘긴다)
-    for (const d of stream.takeKept()) this.donPending.push(d)
+    // 새로 고치기 전 로비에서 받은 것은 아직 거르지 않은 글이라 여기서도 가린다 (이미 가린 글은 그대로다)
+    const keepCfg = loadStreamCfg()
+    for (const d of stream.takeKept()) this.donPending.push({ ev: d.ev, nick: maskText(cleanChat(d.nick).slice(0, 20), keepCfg) || '익명의 후원자', text: maskText(squeezeRepeats(cleanChat(d.text)), keepCfg) })
+    // 새로 고칠 때: 줄에 선 것 + 예고 중인 것 (이미 판에 넣은 것은 빼고)
+    stream.pendingDonations = () => {
+      const s = this.donSending
+      const n = s ? this.donNames.get(`${this.cfg.localPlayer}:${s.seq}`) : undefined
+      return [...(s && n ? [{ ev: s.ev, nick: n.nick, text: n.text ?? '' }] : []), ...this.donPending]
+    }
     this.unlistenStream = stream.listen(
       (c) => this.onStreamChat(c),
       (d) => this.onStreamDonation(d),
@@ -1018,6 +1026,8 @@ export class Session {
     if (!this.disposed && this.state.phase !== 'over') this.saveMine(false)
   }
 
+  /** 저장 실패는 한 번만 알린다 */
+  private saveWarned = false
   private saveMine(final: boolean): void {
     const me = this.state.players[this.cfg.localPlayer]
     if (!me || me.vacant || this.joiningIn) return
@@ -1027,6 +1037,10 @@ export class Session {
     commitSheet(me, this.state.tier ?? 0, this.played.map((sec, act) => ({ act, sec })).filter((x) => x.sec > 0), this.saveSlot)
     this.played = [0, 0, 0, 0]
     this.lastSave = performance.now()
+    if (saveFailed() && !this.saveWarned) {
+      this.saveWarned = true
+      this.renderer.hud.notice('브라우저에 저장하지 못했습니다 — 로비로 나가 "세이브 내보내기"로 파일을 받아 두세요', '#ff9a8a', 12)
+    }
   }
 
   /** 지난번부터 흐른 시간을 지금 내가 있는 막에 더한다 (창이 숨겨져 멈춘 시간·10초 넘는 틈은 빼고) */
@@ -3469,6 +3483,7 @@ export class Session {
     this.unlistenStream = null
     // 아직 판에 못 넣은 후원은 버리지 않고 맡긴다 — 다음 게임에서 먼저 일어난다 (2026-09-27)
     if (this.donPending.length > 0) stream.keep(this.donPending.splice(0))
+    stream.pendingDonations = null
     if (stream.sayBlock) stream.sayBlock = null
     stream.testBlock = null
     for (const f of this.unlistenCz) f()
