@@ -27,13 +27,22 @@ async function strip(url: string, srgb: boolean): Promise<THREE.DataArrayTexture
   return t
 }
 
-/** 재질 묶음 받기 (한 번 받으면 그대로 둔다) */
+const KEEP = 3 // 지금 · 바로 앞 · 짓는 중 — 한 벌이 그래픽 메모리 약 44MB 라 다 붙들면 1.4GB 까지 갔다
+
+/** 재질 묶음 받기 (최근 KEEP 벌만 둔다 — 버린 것은 브라우저 캐시에서 다시 받는다) */
 export function groundSet(key: string): Promise<[THREE.DataArrayTexture, THREE.DataArrayTexture]> {
   let p = cache.get(key)
   if (!p) {
     const url = `${import.meta.env.BASE_URL}hd/ground/${key}`
     p = Promise.all([strip(`${url}_c.webp`, true), strip(`${url}_n.webp`, false)])
-    cache.set(key, p)
+  }
+  // 다시 쓴 것을 맨 뒤로 — 맨 앞이 가장 오래된 것
+  cache.delete(key)
+  cache.set(key, p)
+  for (const [k, old] of cache) {
+    if (cache.size <= KEEP) break
+    cache.delete(k)
+    void old.then((ts) => ts.forEach((t) => t.dispose())).catch(() => {})
   }
   return p
 }
