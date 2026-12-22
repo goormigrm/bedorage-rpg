@@ -712,6 +712,8 @@ export type Sheet = {
   quests?: number[]
   /** 악몽 · 지옥의 퀘스트 상태 (tq[1] 악몽 · tq[2] 지옥 — 0 은 비워 둔다) */
   tq?: number[][]
+  /** 다른 난이도의 퀘스트로 받은 스킬 포인트 — 판에 들어갈 때만 싣는다(world.ts tierSheet). 세이브 · 방 메시지에는 없다(sanitizeSheet 가 옮기지 않는다) */
+  spx?: number
   /** 악몽 · 지옥의 웨이포인트 (twps[1] · twps[2]) */
   twps?: number[]
   /** 플레이 시간(초) 막마다 — 보통 난이도 한 바퀴 시간을 실제 기록으로 맞추려고 (D7 · GUIDE 7장) */

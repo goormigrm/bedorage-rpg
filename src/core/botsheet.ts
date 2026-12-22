@@ -11,6 +11,7 @@ import { Item, LEVEL_CAP, MASTERY_CAP, SLOT_COUNT, Sheet, attrFree, emptySheet, 
 import { CMD_ATTR, CMD_SKILL_UP } from './input'
 import { makeRng } from './rng'
 import { Build, MAX_RANK, ULT_NODE, defaultBuild, freePoints } from './skills'
+import { questPoints } from './world'
 
 /** 그 레벨짜리 한 벌 (마법 등급 이상 — 사람도 이쯤이면 주워 갈아입는다) · 게임 중 봇 · 용병이 처지면 다시 굴린다(sim gainXp) */
 export function gear(char: CharacterId, level: number, seed: number): (Item | null)[] {
@@ -88,7 +89,7 @@ export function gearLevelOf(s: { level: number; equip: (Item | null)[] } | undef
 export function botSheet(char: CharacterId, level: number, ilvl: number, seed: number, quests: number[] = [], questBonus = 0, mlv = 0): Sheet {
   const lv = Math.max(1, Math.floor(level))
   const m = lv >= LEVEL_CAP ? Math.max(0, Math.floor(mlv)) : 0
-  return { ...emptySheet(), level: lv, equip: gear(char, Math.max(1, Math.floor(ilvl)), seed), build: build(lv, questBonus), attr: attrOf(char, lv), quests: [...quests], mlv: m, mst: masteryOf(m) }
+  return { ...emptySheet(), level: lv, equip: gear(char, Math.max(1, Math.floor(ilvl)), seed), build: build(lv, questBonus), attr: attrOf(char, lv), quests: [...quests], spx: Math.max(0, questBonus - questPoints(quests)), mlv: m, mst: masteryOf(m) }
 }
 
 /**

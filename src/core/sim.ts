@@ -864,8 +864,9 @@ export function legFor(p: { char: PlayerState['char']; weapon: PlayerState['weap
 /** 이룬 퀘스트의 보상 (전설은 slot 부위 — -1 이면 무작위) */
 function questReward(state: GameState, p: PlayerState, i: number, slot: number): void {
   p.quests[i] = 3
-  p.spBonus = questPoints(p.quests)
   const qd = QUESTS[i]
+  // 더한다 — 다른 난이도에서 받은 몫(tierSheet)이 이미 들어 있다
+  p.spBonus += qd.sp ?? 0
   if (qd.legend) {
     // 전설 하나 (가방이 차 있으면 발밑에)
     const it = rollItem(state.rng, state.nextItemUid++, Math.max(p.level, areaDef(QUESTS[i].area).level + tierOf(state.tier).lvl), p.weapon, 'boss', tierOf(state.tier).loot, 3, slot, legFor(p))
@@ -924,7 +925,7 @@ function hireCommand(state: GameState, p: PlayerState, arg: number): void {
   if (!seat) return
   p.gold -= g
   const idx = seat.id
-  const sheet = botSheet(char, p.level, gearLevelOf(p), (state.seed ^ Math.imul(state.tick + 1, 0x9e3779b1) ^ idx) >>> 0, p.quests, questPoints(p.quests), p.mlv)
+  const sheet = botSheet(char, p.level, gearLevelOf(p), (state.seed ^ Math.imul(state.tick + 1, 0x9e3779b1) ^ idx) >>> 0, p.quests, p.spBonus, p.mlv)
   Object.assign(seat, makePlayer(idx, char, 0, sheet))
   seat.merc = p.id
   seat.follow = p.id
@@ -1567,7 +1568,7 @@ function makePlayer(id: number, char: CharacterId, team: number, sheet?: Sheet):
     dashCharges: 2,
     carpetDmg: 0,
     build: sanitizeBuild(sh.build),
-    spBonus: questPoints(sh.quests ?? []),
+    spBonus: questPoints(sh.quests ?? []) + (sh.spx ?? 0),
     quests: Array.from({ length: QUESTS.length }, (_, i) => Math.max(0, Math.min(3, sh.quests?.[i] ?? 0))),
     merc: -1,
   }

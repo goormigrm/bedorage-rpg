@@ -7,6 +7,7 @@
 import { GameMap, TILE, TILE_CRATE, TILE_FLOOR, buildMap, walkField } from './map'
 import { MAPS, MapId } from './maps'
 import { tierOf } from './monsters'
+import type { Sheet } from './items'
 
 /** 무리 틀: 원형 [종류, 최소, 최대(포함)] 묶음. w = 뽑힐 비중 (틀 목록 안에서 합 1) */
 export interface PackDef {
@@ -552,6 +553,16 @@ export function tierOpen(sheet: { quests?: number[]; tq?: number[][] }, t: numbe
 /** 난이도 t 의 퀘스트 상태 (보통은 quests, 악몽·지옥은 tq[t]) */
 export function tierQuests(sheet: { quests?: number[]; tq?: number[][] }, t: number): number[] {
   return (t <= 0 ? sheet.quests : sheet.tq?.[t]) ?? []
+}
+
+/**
+ * 이 난이도 판에 실을 기록: 퀘스트 · 웨이포인트는 그 난이도 것(따로 진행한다 — 디아블로 2)으로 바꾸고, **다른 난이도의 퀘스트로 받은 스킬 포인트**(spx)를
+ * 함께 싣는다. 2026-12-22 검토: 그 난이도 퀘스트만 세서, 보통을 다 깬 사람이 악몽에 들어가면 "남은 포인트 -8" 이 되고 악몽 보상으로도 못 찍고
+ * 악몽 마을에서 재분배하면 8점을 잃었다. 이미 그렇게 된 세이브는 판에 들어가기만 하면 낫는다(찍은 랭크는 세이브에 그대로 있다).
+ */
+export function tierSheet(s: Sheet, tier: number): Sheet {
+  const other = [0, 1, 2].reduce((a, t) => a + (t === tier ? 0 : questPoints(tierQuests(s, t))), 0)
+  return { ...s, quests: tierQuests(s, tier), wps: tier > 0 ? (s.twps?.[tier] ?? 0) : s.wps, spx: s.spx ?? other }
 }
 
 /** 이 캐릭터가 갈 수 있는 가장 뒤 막: 앞 막의 보스를 쓰러뜨렸으면 (퀘스트 이룸 이상) 다음 막이 열린다 */

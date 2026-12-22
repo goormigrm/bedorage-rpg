@@ -13,7 +13,7 @@ import { StreamBadge, openStreamPanel } from '../ui/streamPanel'
 import { buildMap } from '../core/map'
 import { DEFAULT_MAP, MAPS, MapId, MapScale, scaleForPlayers } from '../core/maps'
 import { SUMMON_CAP, areaView, createState, dropPlayer, hashState, interpSnapshot, joinPlayer, joinSeat, partyLeader, snapshot, step, syncSandbags } from '../core/sim'
-import { ACTS, NPC_RANGE, actReached, areaDef, areaLayout, buildAreaMap, isTown, npcNear, questPoints, townNpcs, tierQuests, WAYPOINTS, wpBit } from '../core/world'
+import { ACTS, NPC_RANGE, actReached, areaDef, areaLayout, buildAreaMap, isTown, npcNear, questPoints, tierSheet, townNpcs, WAYPOINTS, wpBit } from '../core/world'
 import { GameMap } from '../core/map'
 import { WaypointPanel } from '../ui/waypoints'
 import { QuestLog, TownPanel } from '../ui/town'
@@ -992,15 +992,16 @@ export class Session {
     // 방장 = 0번 자리. 아직 안 왔으면 자리 순서로 처음 있는 사람 (모두가 같은 답을 낸다)
     const host = sheets?.[0] ?? sheets?.find((s) => s)
     const hostLvl = host?.level ?? 1
-    const hostQuests = host ? tierQuests(host, tier) : []
-    const hostBonus = questPoints(hostQuests)
+    const hostAt = host ? tierSheet(host, tier) : undefined
+    const hostQuests = hostAt?.quests ?? []
+    const hostBonus = questPoints(hostQuests) + (hostAt?.spx ?? 0)
     // 템 수준도 방장에 맞춘다 (레벨만 보면 장비를 안 갈아입은 방장 곁에 봇만 번쩍인다)
     const hostIlvl = gearLevelOf(host)
     const hostMlv = host?.mlv ?? 0
     return this.cfg.chars.map((c, i) => {
       const s = sheets?.[i]
       // 퀘스트·웨이포인트는 이 판의 난이도 것으로 (악몽·지옥은 따로 진행한다 — 디아블로 2)
-      if (s) return { ...s, quests: tierQuests(s, tier), wps: tier > 0 ? (s.twps?.[tier] ?? 0) : s.wps }
+      if (s) return tierSheet(s, tier)
       const botSeat = this.cfg.mode === 'solo' || this.cfg.bots?.[i]
       return botSeat ? botSheet(c, hostLvl, hostIlvl, this.cfg.seed + i * 977, hostQuests, hostBonus, hostMlv) : undefined
     })
@@ -3352,7 +3353,7 @@ export class Session {
       if (j.tick <= t) {
         const js = j.sheet ? sanitizeSheet(j.sheet) : undefined
         const jt = this.state.tier ?? 0
-        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, js ? { ...js, quests: tierQuests(js, jt), wps: jt > 0 ? (js.twps?.[jt] ?? 0) : js.wps } : undefined)
+        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, js ? tierSheet(js, jt) : undefined)
         this.cfg.chars[j.p] = j.char
         if (this.cfg.names) this.cfg.names[j.p] = j.name
         if (this.cfg.teams) this.cfg.teams[j.p] = j.team

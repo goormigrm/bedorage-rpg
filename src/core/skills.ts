@@ -278,9 +278,9 @@ export function spentPoints(b: Build): number {
   return b.r.reduce((a, v) => a + v, 0) - 3
 }
 
-/** 쓸 수 있는 포인트: 레벨마다 하나 + 퀘스트 보상 */
+/** 쓸 수 있는 포인트: 레벨마다 하나 + 퀘스트 보상(세 난이도 합). 모두 합치면 53점이라 트리(47점)를 넘는다 — 찍을 칸이 남은 만큼만 센다 */
 export function freePoints(level: number, b: Build, bonus = 0): number {
-  return level - 1 + bonus - spentPoints(b)
+  return Math.min(level - 1 + bonus - spentPoints(b), TREE_SIZE * MAX_RANK - 3 - spentPoints(b))
 }
 
 /** 칸의 위력 배율 · 재사용 배율 · 집중 비용 배율 */
