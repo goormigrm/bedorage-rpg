@@ -144,6 +144,8 @@ void hdTap( float l, vec2 uv, vec2 dx, vec2 dy, float k, out vec3 c, out vec3 n 
       hdRgh = mix( hdRgh, 0.7, wet * step( 0.6, hdGlow ) );
     } else c *= mix( 1.0, 0.42, max( wet, mk.g * 0.6 ) );
     hdAo = mk.r * mk.a; hdEm *= mk.a;
+    // 흰 바닥이 햇빛에 1을 넘으면 번짐이 위에 선 캐릭터까지 허옇게 덮는다 — 밝은 색만 눌러 둔다
+    c *= mix( 1.0, 0.66, smoothstep( 0.3, 0.85, dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );
     diffuseColor.rgb *= c * mix( 0.55, 1.0, mk.r ) * mk.a;
   }`,
         )

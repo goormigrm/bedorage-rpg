@@ -25,7 +25,7 @@ interface Look {
 const FLAT = Math.PI / 2
 const LOOK: Record<WeaponDef['id'], Look> = {
   rifle: { kit: 'w_rifle', z: [-43, 99], y: 1.2 },
-  crossbow: { kit: 'w_crossbow', z: [-39, 99], y: 1, roll: FLAT },
+  crossbow: { kit: 'w_crossbow', z: [-39, 99], y: 1 },
   smg: { kit: 'w_smg', z: [-38, 88], y: 1 },
   flamer: { kit: 'w_flamer', z: [-22, 88], y: 0 },
   shotgun: { kit: 'w_shotgun', z: [-46, 94], y: 2 },

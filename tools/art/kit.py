@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """소품 모형을 목록대로 만든다: 그림 → 3D → 줄이기 → public/hd/kit/<이름>.glb + src/render3d/hd/kitSizes.ts
   kit.py [이름…] [--img]   (--img = 그림까지만 — 고르기 전에 본다). 이미 있는 것은 건너뛴다. 다시 만들려면 D: 의 그 파일을 지운다
-목록은 kit.json: {"이름": {"p": 글, "h"|"w": 칸, "faces": n, "tex": n, "seed": n, "yaw": 도, "raw": 1 = 글을 그대로}} · 이름 앞 d_ 어두움 · b_ 밝음 · w_ 손에 드는 무기(길이 1)
+목록은 kit.json: {"이름": {"p": 글, "h"|"w": 칸, "faces": n, "tex": n, "seed": n, "yaw": 도, "turn": 1 = 그린 뒤 왼쪽으로 눕힘, "raw": 1 = 글을 그대로}} · 이름 앞 d_ 어두움 · b_ 밝음 · w_ 손에 드는 무기(길이 1)
 """
 import json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +21,8 @@ for n in names:
     k = kit[n]; png, raw, glb = f'{SRC}/{n}.png', f'{SRC}/{n}.glb', f'{OUT}/{n}.glb'
     if not os.path.exists(png):
         subprocess.run([sys.executable, f'{HERE}/art.py', 'img', png, k['p'] if k.get('raw') else STYLE[n[0]].format(k['p']), '--seed', str(k.get('seed', 1))], check=True)
+        if k.get('turn'):  # 세워야 제 모양으로 그려지는 것 (바이올린) — 그린 뒤 눕힌다
+            os.rename(png, png + '.up'); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'image2', '-i', png + '.up', '-vf', 'transpose=2', png], check=True); os.remove(png + '.up')
     if '--img' in sys.argv: continue
     if not os.path.exists(raw):
         subprocess.run([sys.executable, f'{HERE}/art.py', 'mesh', png, raw, '--faces', str(k.get('faces', 4000)), '--tex', '2048', '--res', str(k.get('res', 1024))])

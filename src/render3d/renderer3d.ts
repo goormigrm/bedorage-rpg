@@ -2994,7 +2994,7 @@ export class Renderer3D {
     }
     this.skillFx.nearCam = this.fpsCam && !this.fpsFirst ? this.camera.position : null
     NEAR_GRAIN.value = this.fpsCam ? 1 : 0
-    this.updateViewGun(opts.localPlayer >= 0 ? curr.players[opts.localPlayer] : undefined)
+    this.updateViewGun(opts.localPlayer >= 0 ? curr.players[opts.localPlayer] : undefined, this.vis[opts.localPlayer]?.swing ?? 0)
     this.world.update(this.t, this.lightRef.x, this.lightRef.z)
     // 떠다니는 것: 던전만 (투기장은 끈다) · 지역이 바뀌면 그 막 · 분위기의 종류로
     const amb = curr.mode === 'dungeon' && curr.curArea >= 0
@@ -5584,7 +5584,7 @@ export class Renderer3D {
   /**
    * 몬스터 머리 위 체력 바 (최근 3초 안에 맞은 것만) + 궁수 조준선(예고 동안 붉은 선 — 피할 때라는 신호)
    */
-  /** 1인칭 손에 든 무기 (뷰모델 — 2026-10-24): 내 몸은 숨기니 무기만 카메라 오른쪽 아래에. 근접 무기는 모양이 어색해 띄우지 않는다 */
+  /** 1인칭 손에 든 무기 (뷰모델 — 2026-10-24): 내 몸은 숨기니 무기만 카메라 오른쪽 아래에. 근접 무기는 세워 들고 휘두른다 */
   private viewGun: { id: string; group: THREE.Group } | null = null
   private flipY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
   private dropViewGun(): void {
@@ -5599,20 +5599,21 @@ export class Renderer3D {
     )
     this.viewGun = null
   }
-  private updateViewGun(p: PlayerState | undefined): void {
+  private updateViewGun(p: PlayerState | undefined, k: number): void {
     const w = p ? WEAPONS[p.weapon] : undefined
-    if (!this.fpsCam || !this.fpsFirst || !p || !p.alive || !w || w.melee) {
+    if (!this.fpsCam || !this.fpsFirst || !p || !p.alive || !w) {
       if (this.viewGun) this.viewGun.group.visible = false
       return
     }
-    const vid = `${p.weapon}:${p.equip?.[0]?.rarity ?? 0}`
+    const meat = w.family === 'violin' ? meatOf(p.equip?.[0]) : 0
+    const vid = `${p.weapon}:${meat}:${p.equip?.[0]?.rarity ?? 0}`
     if (this.viewGun?.id !== vid) {
       this.dropViewGun()
-      const group = buildGun(w, 0.42, 0, p.equip?.[0]?.rarity ?? 0).group
+      const group = buildGun(w, 0.42, meat, p.equip?.[0]?.rarity ?? 0).group
       group.traverse((o) => (o.castShadow = o.receiveShadow = false))
       // 몸에 들린 크기 그대로면 눈앞에서 화면 아래를 다 가렸다. 0.6 → 0.3 · 자리도 절반(화면에 보이는 크기 · 자리는 같다):
       // 앞 0.46 + 총 길이가 몸 반지름(0.44칸)을 넘어 벽에 붙으면 총구가 벽 속에 박혔다 (2026-10-25 검토)
-      group.scale.setScalar(0.3)
+      group.scale.setScalar(w.melee ? 0.21 : 0.3)
       this.scene.add(group)
       this.viewGun = { id: vid, group }
     }
@@ -5620,8 +5621,13 @@ export class Renderer3D {
     g.visible = true
     // 카메라 기준 오른쪽 0.1 · 아래 0.085 · 앞 0.23 — 쏘면 반동만큼 뒤로 · 총의 앞(+z)을 카메라 앞(-z)으로 돌린다
     const kick = Math.min(0.03, p.recoil * 0.0015)
-    g.position.copy(this.tmpV3.set(0.1, -0.085, -0.23 + kick).applyQuaternion(this.camera.quaternion).add(this.camera.position))
+    g.position.copy((w.melee ? this.tmpV3.set(0.125, -0.115, -0.25) : this.tmpV3.set(0.1, -0.085, -0.23 + kick)).applyQuaternion(this.camera.quaternion).add(this.camera.position))
     g.quaternion.copy(this.camera.quaternion).multiply(this.flipY)
+    if (w.melee) {
+      // 비스듬히 세워 들었다가 오른쪽 위 → 왼쪽 아래로 (몸이 휘두르는 때와 같다)
+      const s = k > 0 ? Math.sin((1 - k) * Math.PI) : 0
+      g.rotateY(0.1 + s * 0.85).rotateX(-0.95 + s * 0.8)
+    }
   }
 
   /** 맞은 쪽 (화면 기준 각도 — HUD 가장자리 호). 1인칭은 시선이 화면 위 — 쿼터뷰의 고정 각도(worldDirToScreen)로는 엉뚱한 쪽을 가리켰다 */

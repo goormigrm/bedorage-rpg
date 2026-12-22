@@ -351,7 +351,7 @@
   "faces": 2200
  },
  "b_flower": {
-  "p": "a dense clump of big cute stylized tulips and daisies, pink, yellow and white, with green leaves",
+  "p": "a low toy flower patch: six big chunky clay daisies with thick rounded petals, two pink, two yellow, two white, short stems, growing out of a flat rosette of fat rounded light green leaves lying on the ground, no pot, no mound, no base",
   "h": 0.5,
   "faces": 2200
  },
@@ -672,14 +672,14 @@
   "p": "Side view of a very compact short submachine gun pointing to the right, small boxy receiver, very short barrel with a fat perforated shroud, long thin straight vertical magazine, folded wire stock, matte black and gunmetal. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
   "w": 1,
   "faces": 5000,
-  "yaw": -90,
+  "yaw": 180,
   "raw": 1
  },
  "w_flamer": {
   "p": "Side view of a flamethrower weapon pointing to the right, wide flared scorched steel nozzle, a big glossy red fuel tank under the body, brass valves, a pressure gauge on top, black hoses, pistol grip. No fire, no flame, no smoke. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
   "w": 1,
   "faces": 6000,
-  "yaw": -90,
+  "yaw": 0,
   "raw": 1
  },
  "w_shotgun": {
@@ -705,7 +705,7 @@
   "p": "a futuristic railgun with two long parallel rails, glowing cyan energy core and coil rings, dark gunmetal armored housing, glowing cyan side panels",
   "w": 1,
   "faces": 5000,
-  "yaw": -90
+  "yaw": 90
  },
  "w_mg": {
   "p": "Side view of a huge belt-fed heavy machine gun pointing to the right, long thick perforated barrel jacket, big rectangular ammunition box hanging under the middle with a brass cartridge belt feeding in, top carry handle, folded bipod under the front, solid stock, dark steel. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
@@ -725,43 +725,50 @@
   "p": "a heavy cast iron frying pan with a riveted dark wood handle, brass hanging ring, seen from directly above, handle on the left, round pan on the right",
   "w": 1,
   "faces": 3500,
-  "yaw": -90
+  "yaw": 180
  },
  "w_wok": {
   "p": "a big hammered steel wok with a long wooden handle, slightly scorched rim, seen from directly above, handle on the left, round wok on the right",
   "w": 1,
   "faces": 3500,
-  "yaw": -90
+  "yaw": 180
  },
  "w_violin": {
-  "p": "a violin sculpted out of frozen marbled raw beef meat, bone neck and pegs, white fat streaks, frost crystals, strings, seen from the front lying horizontally, neck on the left, body on the right",
+  "p": "Single isolated game weapon asset: a violin whose body is carved from marbled raw red beef with white fat streaks and frost, dark fingerboard, bone colored neck and pegs. Straight front view of the violin standing perfectly upright, one single slim neck with scroll and tuning pegs at the top, rounded violin body with f-holes and tailpiece at the bottom, correct real violin anatomy, no bow. AAA action game weapon model, realistic materials, readable shapes. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
   "w": 1,
   "faces": 5000,
-  "yaw": -90
+  "yaw": -90,
+  "raw": 1,
+  "turn": 1
  },
  "w_violin_c": {
-  "p": "a violin sculpted out of golden crispy fried chicken with crunchy batter, a chicken drumstick bone as the neck, strings, seen from the front lying horizontally, bone neck on the left, body on the right",
+  "p": "Single isolated game weapon asset: a violin whose body is made of golden crispy fried chicken with crunchy batter, dark fingerboard, the neck is a white chicken bone. Straight front view of the violin standing perfectly upright, one single slim neck with scroll and tuning pegs at the top, rounded violin body with f-holes and tailpiece at the bottom, correct real violin anatomy, no bow. AAA action game weapon model, realistic materials, readable shapes. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
   "w": 1,
   "faces": 5000,
-  "yaw": -90
+  "yaw": -90,
+  "raw": 1,
+  "turn": 1
  },
  "w_violin_d": {
-  "p": "a violin sculpted out of glossy dark roasted peking duck with orange glaze stripes, a bone neck and pegs, strings, seen from the front lying horizontally, neck on the left, body on the right",
+  "p": "Single isolated game weapon asset: a violin whose body is glossy dark roasted peking duck skin with orange glaze stripes, dark fingerboard, bone colored neck and pegs. Straight front view of the violin standing perfectly upright, one single slim neck with scroll and tuning pegs at the top, rounded violin body with f-holes and tailpiece at the bottom, correct real violin anatomy, no bow. AAA action game weapon model, realistic materials, readable shapes. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
   "w": 1,
   "faces": 5000,
-  "yaw": -90
+  "yaw": 0,
+  "raw": 1,
+  "turn": 1,
+  "seed": 4
  },
  "w_rapier": {
   "p": "an elegant long thin steel sword with an ornate golden swept hilt guard, dark blue leather grip, blade pointing to the right",
   "w": 1,
   "faces": 5000,
-  "yaw": -90
+  "yaw": 90
  },
  "w_katana": {
   "p": "a long curved japanese katana with a gleaming tempered blade, round engraved golden guard, dark red wrapped handle, blade pointing to the right",
   "w": 1,
   "faces": 5000,
-  "yaw": -90
+  "yaw": 90
  },
  "w_bow": {
   "p": "a dark twisted bone and black wood war bow with iron tips and taut bowstring, bow standing vertically upright",
@@ -784,13 +791,13 @@
   "p": "a chunky toy water sprayer gun with a wide flower-shaped yellow shower nozzle, glossy pink and white plastic body, transparent water tank",
   "w": 1,
   "faces": 5000,
-  "yaw": -90
+  "yaw": 0
  },
  "w_watersmg": {
   "p": "a chunky compact toy water blaster gun with a round transparent yellow water drum, glossy orange and white plastic body, blue nozzle",
   "w": 1,
   "faces": 5000,
-  "yaw": -90
+  "yaw": 90
  },
  "w_watersniper": {
   "p": "a very long toy water blaster gun with a big toy scope, glossy purple and white plastic body, transparent lilac water tank, yellow nozzle",
