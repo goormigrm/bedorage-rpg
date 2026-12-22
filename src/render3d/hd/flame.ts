@@ -23,7 +23,9 @@ export function buildFlames(list: Flame[], time: { value: number }): THREE.Mesh 
   g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4))
   g.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 4))
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false,
+    // 빛처럼 더하되 불꽃 몸은 뒤를 가린다 — 그냥 더하기는 밝은 바닥 위에서 불꽃이 사라졌다
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { uT: time },
     vertexShader: `attribute vec4 aAt; attribute vec4 aTint; varying vec2 vU; varying vec4 vC;
 void main() { vU = uv; vC = aTint;
@@ -45,7 +47,7 @@ void main() {
   float core = pow( body, 2.2 ) * smoothstep( 0.75, 0.1, y );
   vec3 col = vC.rgb * ( body * 1.9 + halo ) + mix( vC.rgb, vec3( 1.0, 0.92, 0.7 ), 0.75 ) * core * 1.8;
   float edge = smoothstep( 0.0, 0.12, vU.x ) * smoothstep( 1.0, 0.88, vU.x ) * smoothstep( 0.0, 0.06, y );
-  gl_FragColor = vec4( col * edge, 1.0 );
+  gl_FragColor = vec4( col * edge, min( 1.0, body * 1.3 ) * edge * 0.85 );
   #include <colorspace_fragment>
 }`,
   })

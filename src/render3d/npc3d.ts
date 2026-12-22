@@ -157,9 +157,11 @@ function trialGate(f: THREE.Group, bright: boolean): void {
 }
 
 /** HD 마을 사람: 모형 하나가 몸 · 머리 · 옷이다 — 발 · 곁의 물건만 붙인다 */
-function hdNpc(f: THREE.Group, id: NpcId, key: string): void {
+function hdNpc(f: THREE.Group, id: NpcId, key: string, bright: boolean): void {
   const [w] = CHAR_SIZE[key].s
   const part = charPart(key, 0xf2dcc0)
+  // 밤 마을: 흰 수염 · 얼굴이 등불을 곧장 받아 하얗게 타 번졌다
+  part.mat.color.setScalar(bright ? 1 : 0.55)
   const egg = mesh(part.geo, part.mat, 0, 0.09, 0)
   egg.receiveShadow = true
   f.add(egg)
@@ -202,7 +204,7 @@ export function buildNpc(id: NpcId, bright: boolean): THREE.Group {
   }
   const key = id === 'elder' && bright ? 'npc_momo' : `npc_${id}`
   if (CHAR_SIZE[key]) {
-    hdNpc(f, id, key)
+    hdNpc(f, id, key, bright)
     return f
   }
   if (id === 'stash' && KIT_SIZE[`${sk}stash`]) {

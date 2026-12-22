@@ -102,7 +102,7 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
       const [cx, cz] = w >= d ? [b.x0 + w * along, b.y0 + d / 2] : [b.x0 + w / 2, b.y0 + d * along]
       // 정면은 마을 한가운데 쪽
       const rot = Math.abs(g.w / 2 - cx) > Math.abs(g.h / 2 - cz) ? (cx < g.w / 2 ? Math.PI / 2 : -Math.PI / 2) : cz < g.h / 2 ? 0 : Math.PI
-      add(0, p, cx, cz, 560, rot, (Math.min(w, d) / Math.max(pw, pd)) * 1.12)
+      add(0, p, cx, cz, 560, rot, (Math.min(w, d) / Math.max(pw, pd)) * (n > 1 ? 1 : 1.12))
     }
   })
   for (const [tx, ty] of g.crates) {
@@ -115,7 +115,10 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
     for (const p of look.prop) {
       if (p.wall && !side) continue
       if ((r -= p.p) > 0) continue
-      add(0, p, tx + 0.2 + hash(tx, ty, 551) * 0.6, ty + 0.2 + hash(tx, ty, 552) * 0.6, 553, p.face ? (hash(tx, ty, 554) - 0.5) * 0.9 + Math.PI / 4 : undefined)
+      // 벽에 기대는 등은 벽에서 떨어진 쪽에 — 집 처마 속에 박혀 지붕만 환했다
+      const o = p.wall ? open(tx, ty) : undefined
+      if (o !== undefined) add(0, p, tx + 0.5 + Math.sin(o) * 0.25, ty + 0.5 + Math.cos(o) * 0.25, 553)
+      else add(0, p, tx + 0.2 + hash(tx, ty, 551) * 0.6, ty + 0.2 + hash(tx, ty, 552) * 0.6, 553, p.face ? (hash(tx, ty, 554) - 0.5) * 0.9 + Math.PI / 4 : undefined)
       break
     }
   }

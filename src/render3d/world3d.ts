@@ -834,8 +834,8 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
       for (let k = 0; k < lights.length; k++) {
         const big = lights[k].userData.fire
         const fade = Math.min(1, Math.max(0, (time - lights[k].userData.t0) / 0.3))
-        // 모닥불은 마을 한가운데를 넓게 밝힌다 (2026-09-19 — 마을이 어둡다는 점검)
-        lights[k].intensity = (big ? 32 : 7) * fade * (1 + Math.sin(time * 13 + k * 2.1) * 0.08 + Math.sin(time * 7.7 + k) * 0.06)
+        // 모닥불은 마을 한가운데를 넓게 밝힌다 (2026-09-19 — 마을이 어둡다는 점검) · 한낮(☀)에는 곁만 — 풀밭이 누렇게 물들었다
+        lights[k].intensity = (big ? 32 : 7) * (bright ? 0.25 : 1) * fade * (1 + Math.sin(time * 13 + k * 2.1) * 0.08 + Math.sin(time * 7.7 + k) * 0.06)
         lights[k].distance = big ? 20 : 9
       }
     },
