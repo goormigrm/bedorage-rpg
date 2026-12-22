@@ -10,7 +10,7 @@
 
 import { bt, isBright } from '../game/skin'
 import { CHARACTERS, CharacterDef, ROLE_INFO } from '../core/characters'
-import { focusCost, nodeCd, nodeSkill, slotNode } from '../core/skills'
+import { focusCost, nodeCd, variantKind, nodeSkill, slotNode } from '../core/skills'
 import { FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_PARTYDR, FX_SNIPE, FX_SWIFT, FX_WHIRL, SKILLS, SkillId } from '../core/skills'
 import { keyLabel, skillKeyLabel } from '../game/keymap'
 import { CURSE_WAVES, DEATH_RULE_LABEL, GameState, OBJ_CURSED, PlayerState, isTeamMatch, teamKills } from '../core/state'
@@ -475,7 +475,7 @@ export class D4Hud {
       }
       const id = nodeSkill(me, node)
       const def = SKILLS[id]
-      const cdTotal = def.cd * nodeCd(me.build, node)
+      const cdTotal = def.cd * nodeCd(me.build, node, variantKind(id))
       const cdK = (me.cd[k] ?? 0) / cdTotal
       const cost = focusCost(def, me.build, node)
       const poor = !def.ult && me.focus < cost

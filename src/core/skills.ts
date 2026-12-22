@@ -193,8 +193,8 @@ export function baseSkill(id: SkillId): BaseSkillId {
 /** 캐릭터별 [Q, E, X]. 1차 6명 밖의 캐릭터는 무기가 같은 1차 캐릭터 것을 빌린다(M7 에서 제 것을 준다) */
 /**
  * 스킬 트리 (GUIDE 8장 — D4). 캐릭터마다 10칸: 0~4 액티브(자기 Q·E + 그 캐릭터만의 트리 스킬 셋 — TREE_SKILLS) · 5 궁극기 · 6~9 패시브.
- * 랭크 1~5 — 레벨마다 포인트 하나. 액티브·궁극기는 랭크마다 위력 +15% · 재사용 -4%.
- * 3랭크에서 [위력 +25% | 재사용 -20%], 5랭크에서 [위력 +25% | 집중 -35%] 중 하나를 고른다.
+ * 랭크 1~5 — 레벨마다 포인트 하나. 액티브·궁극기는 랭크마다 위력 +15%(강화 · 조종 스킬은 지속 +8% — DUR_SKILLS) · 재사용 -4%.
+ * 3랭크에서 [위력(지속) +25% | 재사용 -20%], 5랭크에서 갈래마다 둘(VARIANT_NAMES) 중 하나를 고른다.
  */
 export const TREE_ACTIVE: Record<string, SkillId[]> = {
   cheolmyeon: ['ironwall', 'barrage', 'cm_bulldoze', 'cm_mortar', 'cm_steel'],
@@ -219,33 +219,64 @@ export const PASSIVES: { name: string; desc: string }[] = [
 export const TREE_SIZE = 10
 export const ULT_NODE = 5
 export const MAX_RANK = 5
-export const MOD_NAMES = [['위력 (+25%)', '신속 (재사용 -20%)'], ['극대화 (+25%)', '절약 (집중 -35%)']]
 
 /**
  * 랭크 5 변형의 갈래 (2026-10-08 퀄리티 2차 6단계 D1 — 전에는 모든 스킬이 "+25% | 집중 -35%" 숫자만):
  *  blast 범위 공격 = ① 여진(0.6초 뒤 같은 자리에 한 번 더 · 50%) ② 불바다(3초 불타는 바닥)
  *  buff 강화 = ① 연장(이 스킬이 건 효과의 지속 +50%) ② 나눔(6칸 안 동료도 그 효과를 절반 시간)
  *  heal 회복 = ① 더 많이(회복 +40%) ② 보호(회복받은 동료 4초 받는 피해 -30%)
- *  shot 사격 · 조종 = 예전 그대로 ① 극대화(+25%) ② 절약(집중 -35%)
+ *  shot 사격 = 예전 그대로 ① 극대화(+25%) ② 절약(집중 -35%) — 궁극기는 집중이 안 들어 ② 가 "자주"(재사용 -15%)
+ *  mark 드러내기 · 도발(2026-12-22) = ① 급소(괴물이 받는 피해 +10% 더) ② 절약
+ * 2026-12-22 검토: 이름만 있고 아무 일도 없는 칸이 21개였다(생중계의 "극대화" · 관통탄의 둘 다 · 궁극기의 "절약" · 응급 처치의 "보호" — 이미 들어 있는 효과) →
+ * 칸마다 실제로 하는 일을 이름에 적는다(FIFTH_OF).
  * 효과는 sim 이 시전 동안의 범위 피해 · 강화 · 회복을 적어 두었다가 덧붙인다(castSkill) — 투기장은 쓰지 않는다
  */
-export type VariantKind = 'blast' | 'buff' | 'heal' | 'shot'
+export type VariantKind = 'blast' | 'buff' | 'heal' | 'shot' | 'mark'
 const VARIANT_KIND: Partial<Record<string, VariantKind>> = {
   roar: 'blast', grenade: 'blast', flame: 'blast', oil: 'blast', flash: 'blast', supernova: 'blast', shout: 'blast', cluck: 'blast',
   bladewind: 'blast', trap: 'blast', flashbulb: 'blast', curtain: 'blast',
   ironwall: 'buff', barrage: 'buff', pierce: 'buff', composure: 'buff', pancharge: 'buff', catstep: 'buff', ninelives: 'buff', mirror: 'buff',
   overdrive: 'buff', kingrage: 'buff', kenwang: 'buff', catwalk: 'buff', encore: 'buff', kitchen: 'buff', redcarpet: 'buff',
   firstaid: 'heal', surgery: 'heal', snack: 'heal',
+  broadcast: 'mark', advice: 'mark',
 }
 export const VARIANT_NAMES: Record<VariantKind, [string, string]> = {
   blast: ['여진 (0.6초 뒤 한 번 더 · 50%)', '불바다 (3초 불타는 바닥)'],
   buff: ['연장 (지속 +50%)', '나눔 (6칸 안 동료도 절반만큼)'],
   heal: ['더 많이 (회복 +40%)', '보호 (회복받은 동료 4초 받는 피해 -30%)'],
   shot: ['극대화 (+25%)', '절약 (집중 -35%)'],
+  mark: ['급소 (괴물이 받는 피해 +10% 더)', '절약 (집중 -35%)'],
 }
+/** 갈래와 다르게 듣는 스킬의 5랭크 이름 — 효과는 sim castSkill 이 같은 곳에서 가른다 */
+const FIFTH_OF: Partial<Record<BaseSkillId, [string, string]>> = {
+  pierce: ['연발 (발 수 +50%)', '나눔 (6칸 안 동료도 절반 발)'],
+  surgery: ['연장 (무적 · 보호 지속 +50%)', '보호 (회복받은 동료 4초 받는 피해 -30%)'],
+  firstaid: ['더 많이 (회복 +40%)', '빠른 발 (회복받은 동료 4초 이동 +40%)'],
+  snack: ['더 많이 (회복 +40%)', '빠른 발 (회복받은 동료 4초 이동 +40%)'],
+  spotlight: ['극대화 (+25%)', '자주 (재사용 -15%)'],
+  angelshot: ['극대화 (+25%)', '자주 (재사용 -15%)'],
+}
+/**
+ * 랭크가 **지속**으로 가는 스킬 (2026-12-22 사용자 "너의 권고대로 다 진행해" — B4): 피해도 회복도 없는 강화 · 조종 스킬 22칸과 대수술은
+ * 네 점을 더 넣어도 재사용 -16% 뿐이었다 → 랭크마다 지속 +8% · 3랭크의 "위력" 자리는 "오래"(지속 +25%). 관통탄은 지속 대신 발 수.
+ * 피해나 회복이 있는 강화 스킬(달군 후라이팬 · 고양이 걸음 · 후광 · 레드카펫 · 주방 대참사 …)은 예전처럼 위력이 오른다
+ */
+const DUR_SKILLS: ReadonlySet<string> = new Set<BaseSkillId>(['ironwall', 'barrage', 'pierce', 'composure', 'ninelives', 'overdrive', 'kingrage', 'kenwang', 'encore', 'broadcast', 'advice', 'surgery'])
+export const durSkill = (id: SkillId): boolean => DUR_SKILLS.has(baseSkill(id))
+/** 받는 피해 감소는 늘어난 몫이 재사용 대기의 이만큼을 넘지 않는다 — 랭크 · 오래 · 연장을 겹쳐도 끊김 없이 이어지지 않게 (처음 지속보다 짧아지지는 않는다) */
+export const GUARD_UPTIME = 0.7
 export const variantKind = (id: SkillId): VariantKind => VARIANT_KIND[baseSkill(id)] ?? 'shot'
 /** 칸의 변형 이름 (tier 0 = 3랭크 · 1 = 5랭크) */
-export const modNames = (id: SkillId, tier: number): [string, string] => (tier === 0 ? (MOD_NAMES[0] as [string, string]) : VARIANT_NAMES[variantKind(id)])
+export function modNames(id: SkillId, tier: number): [string, string] {
+  const base = baseSkill(id)
+  if (tier === 1) return FIFTH_OF[base] ?? VARIANT_NAMES[variantKind(id)]
+  return [base === 'pierce' ? '더 많이 (발 수 +25%)' : durSkill(id) ? '오래 (지속 +25%)' : variantKind(id) === 'heal' ? '위력 (회복 +25%)' : '위력 (+25%)', '신속 (재사용 -20%)']
+}
+/** 랭크 하나가 올려 주는 것 (스킬 창) */
+export function rankText(id: SkillId): string {
+  const what = baseSkill(id) === 'pierce' ? '발 수 +8%' : durSkill(id) ? '지속 +8%' : variantKind(id) === 'heal' ? '회복 +15%' : '위력 +15%'
+  return `랭크마다 ${what} · 재사용 -4%`
+}
 
 /** 스킬 빌드 (세이브 · 판에 들어간다): 칸별 랭크 · 3·5랭크 변형(0 안 고름, 1·2) · 스킬 칸 Q·E·1·2 에 건 칸 번호 */
 export type Build = { r: number[]; m3: number[]; m5: number[]; s: number[] }
@@ -287,13 +318,17 @@ export function freePoints(level: number, b: Build, bonus = 0): number {
 export function nodePow(b: Build, n: number, kind: VariantKind = 'shot'): number {
   return 1 + 0.15 * Math.max(0, b.r[n] - 1) + (b.m3[n] === 1 ? 0.25 : 0) + (b.m5[n] === 1 && kind === 'shot' ? 0.25 : 0)
 }
-export function nodeCd(b: Build, n: number): number {
-  return (1 - 0.04 * Math.max(0, b.r[n] - 1)) * (b.m3[n] === 2 ? 0.8 : 1)
+/** 지속 배율 (DUR_SKILLS — 던전): 랭크마다 +8% · 3랭크 "오래" +25%. 5랭크 "연장" +50% 는 sim 이 더한다(전설 "긴 여운" 과 같은 자리) */
+export function nodeDur(b: Build, n: number): number {
+  return 1 + 0.08 * Math.max(0, b.r[n] - 1) + (b.m3[n] === 1 ? 0.25 : 0)
+}
+export function nodeCd(b: Build, n: number, kind: VariantKind = 'buff'): number {
+  return (1 - 0.04 * Math.max(0, b.r[n] - 1)) * (b.m3[n] === 2 ? 0.8 : 1) * (n === ULT_NODE && kind === 'shot' && b.m5[n] === 2 ? 0.85 : 1)
 }
 export function focusCost(def: SkillDef, b: Build, n: number): number {
   if (def.ult) return 0
   const base = Math.max(15, Math.min(40, Math.round((def.cd / 60) * 2.5)))
-  return Math.round(base * (b.m5[n] === 2 && variantKind(def.id) === 'shot' ? 0.65 : 1))
+  return Math.round(base * (b.m5[n] === 2 && (variantKind(def.id) === 'shot' || variantKind(def.id) === 'mark') ? 0.65 : 1))
 }
 
 /** 스킬 칸(0 Q · 1 E · 2 R · 3 [1] · 4 [2]) → 트리 칸 번호 (배우지 않았으면 -1) */

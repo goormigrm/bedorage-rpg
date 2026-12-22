@@ -1,10 +1,16 @@
 // 2026-12-22 규칙 · 밸런스 (docs/개선-검토-2026-12.md B · E · H · I)
 import { describe, expect, it } from 'vitest'
-import { CMD_QUEST, CMD_RESPEC, Input } from '../src/core/input'
+import { BTN_FIRE, BTN_SKILL1, BTN_ULT, CMD_QUEST, CMD_RESPEC, Input } from '../src/core/input'
+import { CharacterId, PLAYABLE } from '../src/core/characters'
+import { makeMonster } from '../src/core/dungeon'
+import { buildMap } from '../src/core/map'
+import { GameState, MS_CHASE } from '../src/core/state'
 import { botSheet } from '../src/core/botsheet'
-import { QUEST_ALL, Sheet, emptySheet, sanitizeSheet } from '../src/core/items'
+import { QUEST_ALL, ST_CDR, Sheet, emptySheet, sanitizeSheet } from '../src/core/items'
 import { createState, joinPlayer, step } from '../src/core/sim'
-import { MAX_RANK, TREE_SIZE, defaultBuild, freePoints, spentPoints } from '../src/core/skills'
+import {
+  FX_GUARD, FX_WHIRL, GUARD_UPTIME, MAX_RANK, TREE_SIZE, ULT_NODE, defaultBuild, focusCost, freePoints, modNames, nodeSkill, rankText, spentPoints, SKILLS,
+} from '../src/core/skills'
 import { QUESTS, buildAreaMap, questPoints, tierSheet, townNpcs } from '../src/core/world'
 import { playerSheet } from '../src/game/save'
 
@@ -68,5 +74,120 @@ describe('B2 퀘스트 스킬 포인트는 세 난이도의 합', () => {
     const full = defaultBuild()
     full.r = full.r.map(() => MAX_RANK)
     expect(freePoints(30, full, NORMAL_SP * 3)).toBe(0)
+  })
+})
+
+/** 맵은 하나를 같이 쓴다 — 시전마다 만들면 이 파일만 1분이 걸린다 */
+const crypt = buildMap('crypt', 1, 17)
+
+/** 괴물 여섯에 둘러싸인 둘 (둘째 = 총 든 동료) — 스킬 한 번 쓰고 n 틱 */
+function cast(char: CharacterId, node: number, b: { r?: number; m3?: number; m5?: number }, n = 80, tweak?: (s: GameState) => void) {
+  const map = crypt
+  const build = defaultBuild()
+  build.r[node] = b.r ?? 1
+  build.m3[node] = b.m3 ?? 0
+  build.m5[node] = b.m5 ?? 0
+  if (node !== ULT_NODE) build.s = [node, ...[0, 1, 2, 3, 4].filter((k) => k !== node).slice(0, 3)]
+  const s = createState({ seed: 17, chars: [char, 'uwon'], area: 4, noMonsters: true, sheets: [{ ...emptySheet(), level: 30, build }, { ...emptySheet(), level: 30 }] }, map)
+  const p = s.players[0]
+  s.players[1].x = p.x + 40
+  s.players[1].y = p.y
+  s.monsters = Array.from({ length: 6 }, (_, i) => {
+    const m = makeMonster(s, 0, p.x + [50, 70, 40, -50, 0, 60][i], p.y + [0, 25, -30, 0, 55, -50][i], 950, 500)
+    m.st = MS_CHASE
+    m.cd = 9999
+    m.elite = i === 0 ? 1 : 0
+    return m
+  })
+  for (const q of s.players) q.hp = Math.round(q.maxHp * 0.3)
+  p.cd = [0, 0, 0, 0, 0]
+  p.focus = 100
+  tweak?.(s)
+  const hp0 = s.monsters.reduce((a, m) => a + m.hp, 0)
+  const trail: number[] = []
+  let cd = 0
+  for (let t = 0; t < n; t++) {
+    step(s, map, [{ ...idle(), aimDist: 12, buttons: (t === 0 ? (node === ULT_NODE ? BTN_ULT : BTN_SKILL1) : 0) | BTN_FIRE }, idle()])
+    if (t === 0) cd = p.cd[node === ULT_NODE ? 2 : 0]
+    let h = 0
+    for (const m of s.monsters) h += m.hp * 7 + m.vuln * m.vulnPct + m.taunt * 3 + m.mark + m.slow + m.stun
+    for (const q of s.players) h += q.hp * 11 + q.pierceShots * 101 + q.carpetDmg * 17 + q.invuln * 13 + q.fx.reduce((a, v, i) => a + v * (i + 2), 0)
+    trail.push(Math.round(h * 1000))
+  }
+  return { s, p, trail: trail.join(), cd, dmg: hp0 - s.monsters.reduce((a, m) => a + m.hp, 0), cost: focusCost(SKILLS[nodeSkill(p, node)], build, node) }
+}
+
+describe('B1 · B4 스킬 칸 72개 — 찍은 것은 무언가를 바꾼다', () => {
+  it('랭크 · 3랭크 첫째 · 5랭크 둘 모두 효과가 있다 (재사용만 줄던 29칸 · 이름뿐이던 변형 21개)', () => {
+    const dead: string[] = []
+    for (const c of PLAYABLE)
+      for (let n = 0; n <= ULT_NODE; n++) {
+        const id = nodeSkill({ char: c }, n)
+        const r1 = cast(c, n, { r: 1 })
+        const r5 = cast(c, n, { r: 5 })
+        const say = (what: string) => dead.push(`${c} ${SKILLS[id].name} ${what}`)
+        if (r1.trail === r5.trail) say('랭크')
+        if (cast(c, n, { r: 5, m3: 1 }).trail === r5.trail) say(modNames(id, 0)[0])
+        for (const v of [1, 2]) {
+          const x = cast(c, n, { r: 5, m5: v })
+          if (x.trail === r5.trail && x.cd === r5.cd && x.cost === r5.cost) say(modNames(id, 1)[v - 1])
+        }
+      }
+    expect(dead).toEqual([])
+  })
+
+  it('공격 스킬 일곱은 랭크만큼 위력이 오른다: 수류탄 · 관통 저격 · 주방 대참사 (5랭크 = 1.6배)', () => {
+    const only = (c: CharacterId, n: number, r: number, ticks: number) => {
+      // 사격을 빼고 스킬만 — 무기 피해가 섞이지 않게 멀리 쏘지 않는다
+      const map = crypt
+      const build = defaultBuild()
+      build.r[n] = r
+      const s = createState({ seed: 17, chars: [c], area: 4, noMonsters: true, sheets: [{ ...emptySheet(), level: 30, build }] }, map)
+      const p = s.players[0]
+      const m = makeMonster(s, 0, p.x + 50, p.y, 950, 500)
+      m.st = MS_CHASE
+      m.cd = 9999
+      s.monsters = [m]
+      p.cd = [0, 0, 0, 0, 0]
+      p.focus = 100
+      const hp = m.hp
+      for (let t = 0; t < ticks; t++) {
+        m.x = p.x + 50
+        m.y = p.y
+        step(s, map, [{ ...idle(), aimDist: 12, buttons: t === 0 ? (n === ULT_NODE ? BTN_ULT : n === 0 ? BTN_SKILL1 : 1 << 8) : 0 }])
+      }
+      return hp - m.hp
+    }
+    for (const [c, n, t] of [['chim', 1, 60], ['oknyang', 1, 20], ['seungwoo', ULT_NODE, 40]] as [CharacterId, number, number][]) {
+      const lo = only(c, n, 1, t)
+      expect(lo).toBeGreaterThan(0)
+      expect(only(c, n, 5, t) / lo).toBeCloseTo(1.6, 1)
+    }
+  })
+
+  it('받는 피해 감소는 다 겹쳐도 재사용의 70% 까지 — 처음 지속보다 짧아지지는 않는다', () => {
+    const max = { r: 5, m3: 1, m5: 1 }
+    const plain = cast('cheolmyeon', 0, max, 1)
+    expect(plain.p.fx[FX_GUARD]).toBeGreaterThan(240)
+    for (const cdr of [0, 40, 70]) {
+      const x = cast('cheolmyeon', 0, max, 1, (s) => (s.players[0].st[ST_CDR] = cdr))
+      expect(x.p.fx[FX_GUARD]).toBeLessThanOrEqual(Math.max(240, Math.round(x.cd * GUARD_UPTIME) + 1))
+      expect(x.p.fx[FX_GUARD]).toBeGreaterThanOrEqual(240)
+    }
+  })
+
+  it('나눔: 주방 대참사를 나눠 받은 동료의 회전도 피해가 있다 (0 피해이던 것)', () => {
+    const { s } = cast('seungwoo', ULT_NODE, { r: 5, m5: 2 }, 1)
+    expect(s.players[1].fx[FX_WHIRL]).toBeGreaterThan(0)
+    expect(s.players[1].carpetDmg).toBeGreaterThan(0)
+  })
+
+  it('스킬 창 글: 강화 · 조종은 "오래", 공격은 "위력" — 랭크 설명도 같다', () => {
+    expect(modNames('ironwall', 0)[0]).toMatch(/지속/)
+    expect(rankText('ironwall')).toMatch(/지속/)
+    expect(modNames('grenade', 0)[0]).toMatch(/위력/)
+    expect(rankText('grenade')).toMatch(/위력/)
+    expect(rankText('chim_mark')).toMatch(/지속/)
+    expect(rankText('firstaid')).toMatch(/회복/)
   })
 })

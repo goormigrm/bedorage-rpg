@@ -35,7 +35,7 @@ import { Grid, flowField, flowStep } from './flow'
 import { inZone } from './bosszone'
 import { variantKind,
   CHAR_SKILLS, baseSkill, FX_CARPET, FX_CHARGE, FX_COUNT, FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_KING, FX_PARTYDR, FX_RATE, FX_REFLECT, FX_KENWANG, FX_SNIPE, FX_SWIFT, FX_WHIRL,
-  MAX_RANK, SKILLS, SkillId, ULT_NODE, ULT_START_FRAC, focusCost, freePoints, nodeCd, nodePow, nodeSkill, sanitizeBuild, slotNode,
+  MAX_RANK, SKILLS, SkillId, ULT_NODE, ULT_START_FRAC, focusCost, freePoints, durSkill, GUARD_UPTIME, nodeCd, nodeDur, nodePow, nodeSkill, sanitizeBuild, slotNode,
 } from './skills'
 import {
   AreaState, BLEED_TICKS, BLOCK_CHANCE, BLOCK_COST, BLOCK_LOCK_TICKS, Bullet, CHICKEN_HEAL, CHICKEN_MAXHP_CAP, CHICKEN_MAXHP_PER_KILL,
@@ -2167,7 +2167,7 @@ function stepPlayer(state: GameState, map: GameMap, p: PlayerState, input: Input
   // 회전 공격(주방 대참사): 0.25초마다 주변을 친다
   if (p.fx[FX_WHIRL] > 0 && p.fx[FX_WHIRL] % 15 === 0) {
     const dun = state.mode === 'dungeon'
-    aoe(state, map, p, p.x, p.y, (dun ? 3 : 2.4) * TILE, dun ? 65 : 35, { knock: 3, id: 'kitchen', quiet: true })
+    aoe(state, map, p, p.x, p.y, (dun ? 3 : 2.4) * TILE, p.carpetDmg, { knock: 3, id: 'kitchen', quiet: true })
   }
 
   // 줍기: 내 전리품·버려진 것 위를 지나가면 줍는다 (디아블로처럼 한 번 클릭 대신 — 슈터는 손이 바쁘다)
@@ -2450,7 +2450,7 @@ function hurtPvp(state: GameState, shooter: PlayerState, victim: PlayerState, dm
   victim.hp = 0
   die(state, victim, shooter.id)
   if (hasLeg(shooter, LEG_FRENZY)) buffRate(shooter, 180, 1.25)
-  if (hasLeg(shooter, LEG_AMMO)) shooter.pierceShots = Math.min(6, shooter.pierceShots + 3)
+  if (hasLeg(shooter, LEG_AMMO)) shooter.pierceShots = Math.max(shooter.pierceShots, Math.min(6, shooter.pierceShots + 3))
   shooter.kills++
   shooter.killStreak++
   if (shooter.killStreak > shooter.bestStreak) shooter.bestStreak = shooter.killStreak
@@ -2785,12 +2785,22 @@ function buffPow(p: PlayerState, ticks: number, mul: number): void {
 
 /** 지금 쓰는 스킬의 위력 배율 (aoe 가 피해에 곱한다) */
 let skillPow = 1
+/** 지금 쓰는 스킬의 지속 배율 (강화 · 조종 스킬의 랭크 — skills.ts DUR_SKILLS · 던전만) · 받는 피해 감소가 늘 수 있는 상한 틱 · 고른 5랭크 변형 */
+let skillDur = 1
+let guardCap = 0
+let castM5 = 0
+/** 이 스킬이 거는 효과의 틱 */
+const D = (ticks: number) => Math.round(ticks * skillDur)
+/** 받는 피해 감소 · 도발의 틱: 늘어난 몫이 재사용의 GUARD_UPTIME 을 넘지 않는다 */
+const DG = (ticks: number) => Math.min(D(ticks), Math.max(ticks, guardCap))
+/** 받는 피해를 줄이는 효과들 (연장 · 긴 여운도 상한을 본다) */
+const GUARD_FX: readonly number[] = [FX_GUARD, FX_WHIRL, FX_PARTYDR, FX_REFLECT, FX_KENWANG]
 
 function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number): void {
   const node = slotNode(p, slot)
   const id: SkillId = nodeSkill(p, node < 0 ? 0 : node)
   const def = SKILLS[id]
-  p.cd[slot] = Math.round(def.cd * (1 - p.st[ST_CDR] / 100) * (node >= 0 ? nodeCd(p.build, node) : 1))
+  p.cd[slot] = Math.round(def.cd * (1 - p.st[ST_CDR] / 100) * (node >= 0 ? nodeCd(p.build, node, variantKind(id)) : 1))
   if (state.mode === 'dungeon' && node >= 0) p.focus = Math.max(0, p.focus - focusCost(def, p.build, node))
   const kind = variantKind(id)
   skillPow = (node >= 0 ? nodePow(p.build, node, kind) : 1) * (1 + p.st[ST_SKILLPOW] / 100)
@@ -2805,6 +2815,11 @@ function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number)
   const hp0 = vm && kind === 'heal' ? state.players.map((q) => q.hp) : null
   if (vm && kind === 'blast') aoeLog = []
   castV5 = kind === 'blast' ? vm : 0
+  castM5 = v5
+  // 강화 · 조종 스킬은 랭크가 지속으로 간다 (B4 — 투기장은 예전 그대로). "연장" · 긴 여운 +50% 도 여기에 더한다
+  const dur = dun && node >= 0 && durSkill(id)
+  skillDur = dur ? nodeDur(p.build, node) + ((kind === 'buff' && vm & 1) || (kind === 'heal' && v5 === 1) ? 0.5 : 0) : 1
+  guardCap = Math.round(p.cd[slot] * GUARD_UPTIME)
   try {
     castSkillBody(state, map, p, slot, id, def)
     if (state.mode === 'dungeon') treeTwist(state, map, p, id, def)
@@ -2817,19 +2832,31 @@ function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number)
         for (const q of share) {
           if (i === FX_RATE) buffRate(q, Math.round(inc * 0.5), p.rateMul)
           else q.fx[i] = Math.max(q.fx[i], Math.round(inc * 0.5))
+          // 레드카펫 · 주방 대참사는 한 번 피해를 사람이 들고 있다 — 빠뜨려 나눠 받은 동료는 0 피해였다 (2026-12-22)
+          if (i === FX_WHIRL || i === FX_CARPET) q.carpetDmg = Math.max(q.carpetDmg, p.carpetDmg)
         }
-        if (vm & 1) p.fx[i] = fx0[i] + Math.round(inc * 1.5)
+        // 랭크가 지속으로 가는 스킬은 D · DG 가 이미 늘렸다
+        if (vm & 1 && !dur) p.fx[i] = fx0[i] + Math.round(GUARD_FX.includes(i) ? Math.min(inc * 1.5, Math.max(inc, guardCap)) : inc * 1.5)
       }
+      // 관통탄 갈래의 나눔: 지속이 아니라 발 수라 위에서 안 잡힌다 — 총을 든 동료에게 절반 발
+      if (vm & 2 && baseSkill(id) === 'pierce') for (const q of share) if (!WEAPONS[q.weapon].melee) q.pierceShots = Math.max(q.pierceShots, Math.round(p.pierceShots / 2))
     }
     if (hp0)
       for (const q of state.players) {
         const d = q.hp - (hp0[q.id] ?? q.hp)
         if (d <= 0 || !q.alive) continue
         if (vm & 1) healPlayer(state, q, d * 0.4)
-        if (vm & 2) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], 240)
+        // 응급 처치 · 치킨 나눔은 받는 피해 -30% 4초가 이미 들어 있다 — "빠른 발"(이동 +40% 4초). 대수술은 "보호"
+        if (vm & 2) {
+          const f = dur ? FX_PARTYDR : FX_SWIFT
+          q.fx[f] = Math.max(q.fx[f], 240)
+        }
       }
   } finally {
     skillPow = 1
+    skillDur = 1
+    guardCap = 0
+    castM5 = 0
     aoeLog = null
     castV5 = 0
   }
@@ -2847,11 +2874,11 @@ function treeTwist(state: GameState, map: GameMap, p: PlayerState, id: SkillId, 
       tauntNear(state, p, 6 * T, 180)
       break
     case 'chim_mark': // 침착란(정밀): 정예 · 우두머리를 더 아프게
-      for (const m of state.monsters) if (m.hp > 0 && m.elite && len(m.x - p.x, m.y - p.y) <= 18 * T) m.vulnPct = Math.max(m.vulnPct, 50)
+      for (const m of state.monsters) if (m.hp > 0 && m.elite && len(m.x - p.x, m.y - p.y) <= 18 * T) m.vulnPct = Math.max(m.vulnPct, 50 + (castM5 === 1 ? 10 : 0))
       break
     case 'dg_replay': // 단군란(소음기 권총): 더 많이 · 잠깐 모두 치명타
-      p.pierceShots = 10
-      p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], 120)
+      p.pierceShots = D(10)
+      p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], D(120))
       break
     case 'mg_flask': {
       // 매직란(힐러): 약병이 떨어질 자리의 동료도 고친다
@@ -2882,7 +2909,7 @@ function treeTwist(state: GameState, map: GameMap, p: PlayerState, id: SkillId, 
       aoe(state, map, p, p.x, p.y, 3 * T, 0, { stun: 60, id: 'pancharge', quiet: true })
       break
     case 'td_crow': // 통천란(힐러 · 닭): 새벽 울음에 동료가 빨라진다
-      for (const q of alliesFx(state, p, 8 * T)) buffRate(q, 240, 1.3)
+      for (const q of alliesFx(state, p, 8 * T)) buffRate(q, D(240), 1.3)
       break
     case 'jw_turn': // 우재란(런웨이): 칼바람을 타고 빠르게
       p.fx[FX_SWIFT] = Math.max(p.fx[FX_SWIFT], 180)
@@ -2919,13 +2946,13 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
   switch (id) {
     // ---- 철면란
     case 'ironwall': {
-      p.fx[FX_GUARD] = 240
-      tauntNear(state, p, 7 * T, 240)
+      p.fx[FX_GUARD] = DG(240)
+      tauntNear(state, p, 7 * T, DG(240))
       break
     }
     case 'barrage':
-      buffRate(p, 240, 2)
-      p.fx[FX_FREEAMMO] = 240
+      buffRate(p, D(240), 2)
+      p.fx[FX_FREEAMMO] = D(240)
       break
     case 'roar': {
       aoe(state, map, p, p.x, p.y, (dun ? 6 : 5) * T, dun ? 220 : 120, { stun: dun ? 180 : 120, knock: dun ? 10 : 8, id })
@@ -2935,25 +2962,25 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     }
     // ---- 침착란
     case 'pierce':
-      p.pierceShots = 6
+      p.pierceShots = D(6)
       break
     case 'grenade':
-      state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: tx, y: ty, t: 42, max: 42, v5: castV5 || undefined })
+      state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: tx, y: ty, t: 42, max: 42, v5: castV5 || undefined, pw: skillPow })
       break
     case 'composure':
-      p.fx[FX_CRIT] = dun ? 480 : 360
-      buffRate(p, dun ? 480 : 360, dun ? 2 : 1.5)
+      p.fx[FX_CRIT] = dun ? D(480) : 360
+      buffRate(p, dun ? D(480) : 360, dun ? 2 : 1.5)
       break
     // ---- 단군란
     case 'broadcast': {
       for (const m of state.monsters) {
         if (m.hp <= 0 || len(m.x - p.x, m.y - p.y) > 18 * T) continue
-        m.mark = 480
-        m.vuln = 480
-        m.vulnPct = Math.max(m.vulnPct, 25)
+        m.mark = D(480)
+        m.vuln = D(480)
+        m.vulnPct = Math.max(m.vulnPct, 25 + (castM5 === 1 ? 10 : 0))
       }
       // 카메라 앞이라 괴물이 몸을 사린다: 던전에서 8초간 나와 곁의 동료가 받는 피해 -30% (포효의 가호와 같은 효과)
-      if (state.mode === 'dungeon') for (const q of alliesFx(state, p, 8 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], 480)
+      if (state.mode === 'dungeon') for (const q of alliesFx(state, p, 8 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], DG(480))
       break
     }
     case 'fanfire': {
@@ -2994,16 +3021,16 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'surgery': {
       // 던전: 12칸 · 그 뒤 8초간 받는 피해 -50%
-      if (dun) for (const q of alliesNear(state, p, 12 * T)) q.fx[FX_GUARD] = Math.max(q.fx[FX_GUARD], 480)
+      if (dun) for (const q of alliesNear(state, p, 12 * T)) q.fx[FX_GUARD] = Math.max(q.fx[FX_GUARD], DG(480))
       for (const q of alliesFx(state, p, (dun ? 12 : 8) * T, true)) {
         if (q.downed) {
-          raise(state, q, q.maxHp, 180)
+          raise(state, q, q.maxHp, D(180))
           p.revives++
           state.events.push({ type: 'revive', p: q.id, by: p.id, x: q.x, y: q.y })
         } else {
           const amount = q.maxHp - q.hp
           q.hp = q.maxHp
-          q.invuln = Math.max(q.invuln, 180)
+          q.invuln = Math.max(q.invuln, D(180))
           if (amount > 0) state.events.push({ type: 'heal', p: q.id, x: q.x, y: q.y, amount: Math.round(amount) })
         }
       }
@@ -3028,6 +3055,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'kitchen':
       p.fx[FX_WHIRL] = dun ? 420 : 300
+      p.carpetDmg = Math.round((dun ? 65 : 35) * skillPow)
       break
     // ---- 옥냥란
     case 'catstep':
@@ -3043,18 +3071,18 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'railshot': {
       const { x: mx, y: my } = muzzle(map, p)
-      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: state.mode === 'dungeon' ? 260 : 200, life: 50, pierce: 99, breaker: state.mode === 'dungeon', headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
+      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round((state.mode === 'dungeon' ? 260 : 200) * skillPow), life: 50, pierce: 99, breaker: state.mode === 'dungeon', headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
       p.shots++
       state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
       break
     }
     case 'ninelives':
-      p.fx[FX_SNIPE] = 480
-      buffRate(p, 480, 3)
+      p.fx[FX_SNIPE] = D(480)
+      buffRate(p, D(480), 3)
       // 던전: 그동안 받는 피해 -30% · 모든 탄이 치명타
       if (dun) {
-        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], 480)
-        p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], 480)
+        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], DG(480))
+        p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], D(480))
       }
       break
     // ---- 주펄란
@@ -3114,7 +3142,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     // ---- 기열란
     case 'overdrive':
       p.streak = Math.max(p.streak, GIYEOL.maxStacks)
-      buffRate(p, 300, 1.3)
+      buffRate(p, D(300), 1.3)
       break
     case 'shout': {
       // 던전 (기열란 딜러 — 2026-09-19 탱커에서 바뀜): 앞 6칸 · 120 피해, 맞힌 괴물 하나마다 뇌절 한 칸
@@ -3123,8 +3151,8 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     }
     case 'kingrage':
-      p.fx[FX_KING] = dun ? 600 : 480
-      if (dun) buffRate(p, 600, 1.5)
+      p.fx[FX_KING] = dun ? D(600) : 480
+      if (dun) buffRate(p, D(600), 1.5)
       break
     // ---- 풍월란
     // 우재란 트리 스킬 "칼바람" (옛 돌풍)
@@ -3134,11 +3162,11 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     // ---- 풍월란 (2026-09-20 탱커: 바람 셋 → 훈수 · 꼬꼬꼬 · 켠왕)
     case 'advice':
       // 훈수: 채팅창의 훈수가 쏟아진다 — 끌어모으고 약하게 만든다
-      tauntNear(state, p, (dun ? 10 : 8) * T, dun ? 360 : 300)
+      tauntNear(state, p, (dun ? 10 : 8) * T, dun ? D(360) : 300)
       for (const m of state.monsters) {
         if (m.hp <= 0 || len(m.x - p.x, m.y - p.y) > (dun ? 10 : 8) * T) continue
-        m.vuln = Math.max(m.vuln, dun ? 360 : 300)
-        m.vulnPct = Math.max(m.vulnPct, 25)
+        m.vuln = Math.max(m.vuln, dun ? D(360) : 300)
+        m.vulnPct = Math.max(m.vulnPct, 25 + (castM5 === 1 ? 10 : 0))
       }
       break
     case 'cluck': {
@@ -3149,9 +3177,9 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     }
     case 'kenwang':
       // 켠왕: 깰 때까지 안 끈다 — 버티고 끌어모은다
-      p.fx[FX_KENWANG] = dun ? 720 : 600
+      p.fx[FX_KENWANG] = dun ? DG(720) : 600
       tauntNear(state, p, 8 * T, 120)
-      for (const q of alliesFx(state, p, 6 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], dun ? 720 : 600)
+      for (const q of alliesFx(state, p, 6 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], dun ? DG(720) : 600)
       break
     // ---- 통천란
     case 'snack': {
@@ -3170,7 +3198,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'angelshot': {
       const { x: mx, y: my } = muzzle(map, p)
-      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: 400, life: 60, pierce: 99, breaker: dun, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
+      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round(400 * skillPow), life: 60, pierce: 99, breaker: dun, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
       p.shots++
       state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
       // 던전: 빛의 기둥 — 조준 방향 18칸 줄 위의 모든 괴물에 900 피해 · 2초 기절 (한 마리 400 은 70초 궁극기로 너무 약했다)
@@ -3213,11 +3241,11 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     case 'encore':
       for (let k = 0; k < p.cd.length; k++) if (k !== slot) p.cd[k] = 0
       p.focus = 100
-      buffRate(p, 360, dun ? 2 : 1.5)
+      buffRate(p, D(360), dun ? 2 : 1.5)
       // 던전: 8칸 안 동료도 6초간 연사 +50%, 나는 받는 피해 -30%
       if (dun) {
-        for (const q of alliesFx(state, p, 8 * T)) if (q !== p) buffRate(q, 360, 1.5)
-        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], 360)
+        for (const q of alliesFx(state, p, 8 * T)) if (q !== p) buffRate(q, D(360), 1.5)
+        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], DG(360))
       }
       break
   }
@@ -3347,8 +3375,9 @@ function stepThrows(state: GameState, map: GameMap, grid: Grid): void {
     }
     const owner = state.players[t.owner]
     if (owner) {
-      aoe(state, map, owner, t.x, t.y, 3 * TILE, 80, { stun: 60, knock: 4, id: 'grenade' })
-      if (t.v5) blastVariant(state, owner, { x: t.x, y: t.y, r: 3 * TILE, dmg: 80 }, t.v5)
+      const dmg = 80 * (t.pw ?? 1)
+      aoe(state, map, owner, t.x, t.y, 3 * TILE, dmg, { stun: 60, knock: 4, id: 'grenade' })
+      if (t.v5) blastVariant(state, owner, { x: t.x, y: t.y, r: 3 * TILE, dmg }, t.v5)
     }
   }
   state.throws.length = write
@@ -3729,7 +3758,7 @@ function killMonster(state: GameState, m: Monster, by: number, suicide: boolean)
       if (killer.st[ST_LIFEKILL] > 0 && isActive(killer)) killer.hp = Math.min(killer.maxHp, killer.hp + killer.st[ST_LIFEKILL])
       if (hasLeg(killer, LEG_CORPSE) && rand(state.rng) < 0.25) booms.push({ x: m.x, y: m.y, r: 70, dmg: Math.round(m.maxHp * 0.3), by: killer.id, safe: true })
       if (hasLeg(killer, LEG_FRENZY)) buffRate(killer, 180, 1.25)
-      if (hasLeg(killer, LEG_AMMO)) killer.pierceShots = Math.min(6, killer.pierceShots + 3)
+      if (hasLeg(killer, LEG_AMMO)) killer.pierceShots = Math.max(killer.pierceShots, Math.min(6, killer.pierceShots + 3))
     }
     reward(state, m, def)
     // 체력 구슬: 졸개는 종류별 확률 ×1.5 · 정예는 하나 확정 · 우두머리·보스는 둘 (물약을 없앤 몫 — GLOBE_DROP_MUL)

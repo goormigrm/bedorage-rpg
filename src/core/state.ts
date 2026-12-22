@@ -278,7 +278,7 @@ export interface PlayerState {
   focus: number
   /** 구르기 충전 (던전 — 최대 2, dashCooldown 이 다시 차는 시간) */
   dashCharges: number
-  /** 레드카펫 한 번 피해 (시전 때의 스킬 위력으로 정한다) */
+  /** 레드카펫 · 주방 대참사 한 번 피해 (시전 때의 스킬 위력으로 정한다) */
   carpetDmg: number
   /** 스킬 트리 빌드 */
   build: { r: number[]; m3: number[]; m5: number[]; s: number[] }
@@ -630,6 +630,8 @@ export interface Throw {
   owner: number
   /** 던진 스킬의 랭크 5 변형 (1 여진 · 2 불바다 — 터질 때 덧붙인다) */
   v5?: number
+  /** 던질 때의 스킬 위력 배율 (랭크 · 변형 · 스킬 위력 능력치) — 터질 때는 시전이 끝나 배율이 1 로 돌아가 있다 (2026-12-22) */
+  pw?: number
   x0: number
   y0: number
   x: number
