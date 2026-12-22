@@ -763,6 +763,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   const hemi = new THREE.HemisphereLight(t.ambientColor, darken(t.floor, bright ? 0.7 : 0.5), t.dark ? t.dark.hemi : 0.9)
   group.add(hemi)
   const sun = hd ? makeSun(hd.sun.color, hd.sun.k) : makeSun(t.sunColor, t.dark ? t.dark.sun : 2.2)
+  disposables.push(sun) // 그림자 그림(2048 · 16MB)
   group.add(sun, sun.target)
 
   // 큰 소품 묶음은 구역으로 나눠 화면 밖을 거른다 — 칸 번호로 붙잡는 모래주머니 · 던전 구조물은 그대로
@@ -1446,6 +1447,7 @@ function buildClassic(map: GameMap): World3D {
     },
     update() {},
     dispose() {
+      sun.dispose()
       floorTex.dispose()
       wallGeo.dispose()
       crateGeo.dispose()

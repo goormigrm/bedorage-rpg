@@ -41,6 +41,7 @@ const blank = (rgb: string, srgb: boolean): THREE.Texture => {
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.flipY = false
   t.anisotropy = 4
+  t.userData.shared = true // 지역을 떠나도 남는다 (renderer3d markGone)
   t.needsUpdate = true
   return t
 }

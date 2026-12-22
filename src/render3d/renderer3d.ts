@@ -962,6 +962,20 @@ export class Renderer3D {
     this.scene.environment = this.warmScene.environment = envFor(this.gl, airOf(map.id, isBright()))
   }
 
+  /** 장면에서 빼고 제 도형 · 제가 그린 그림을 지운다 (같이 쓰는 것은 userData.sharedGeo · 재질은 셰이더가 지워지지 않게 둔다) */
+  private drop(o: THREE.Object3D): void {
+    this.scene.remove(o)
+    this.markGone(o)
+    this.afterCompiles(() =>
+      o.traverse((c) => {
+        if (!(c instanceof THREE.Mesh)) return
+        if (!c.userData.sharedGeo) c.geometry.dispose()
+        const map = (c.material as THREE.MeshBasicMaterial).map
+        if (map instanceof THREE.CanvasTexture) map.dispose()
+      }),
+    )
+  }
+
   /** 새 판(새 맵)으로 교체 */
   setMap(map: GameMap): void {
     this.emotes.clear()
@@ -976,9 +990,9 @@ export class Renderer3D {
     this.monsterView.clearCorpses()
     this.hud.clearNotices()
     this.skillFx?.clear()
-    for (const g of this.portalMeshes.values()) this.scene.remove(g)
+    for (const g of this.portalMeshes.values()) this.drop(g)
     this.portalMeshes.clear()
-    for (const g of this.objMeshes.values()) this.scene.remove(g)
+    for (const g of this.objMeshes.values()) this.drop(g)
     this.objMeshes.clear()
     this.scene.remove(this.world.group)
     this.scene.remove(this.vision.group)
@@ -1060,7 +1074,7 @@ export class Renderer3D {
     g.traverse((o) => {
       this.gone.add(o)
       const mat = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | THREE.MeshLambertMaterial[] | undefined
-      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) if (m.map) this.gone.add(m.map)
+      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) if (m.map && !m.map.userData.shared) this.gone.add(m.map)
     })
   }
 
@@ -4641,7 +4655,7 @@ export class Renderer3D {
       return
     }
     if (this.markers) {
-      this.scene.remove(this.markers)
+      this.drop(this.markers)
       this.markers = null
     }
     this.markersFor = this.map
@@ -4696,7 +4710,7 @@ export class Renderer3D {
     }
     for (const [owner, g] of this.portalMeshes) {
       if (want.has(owner)) continue
-      this.scene.remove(g)
+      this.drop(g)
       this.portalMeshes.delete(owner)
     }
     for (const [owner, at] of want) {
@@ -4723,7 +4737,7 @@ export class Renderer3D {
       let g = this.objMeshes.get(o.id)
       // 함정 상자: 보통 상자가 판 도중에 저주받은 상자로 바뀐다 → 그림을 새로 만든다
       if (g && g.userData.kind !== o.kind) {
-        this.scene.remove(g)
+        this.drop(g)
         this.objMeshes.delete(o.id)
         g = undefined
       }
@@ -4801,7 +4815,7 @@ export class Renderer3D {
     }
     for (const [id, g] of this.objMeshes) {
       if (live.has(id)) continue
-      this.scene.remove(g)
+      this.drop(g)
       this.objMeshes.delete(id)
     }
   }
