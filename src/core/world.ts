@@ -322,10 +322,10 @@ function riftDef(id: number): AreaDef {
   return d
 }
 
-/** 시련 단계 배율: 괴물 체력 · 힘 · 전리품(등급 오름) · 경험치 · 골드 */
-export function riftScale(stage: number): { hp: number; pow: number; loot: number; xp: number; gold: number } {
+/** 시련 단계 배율: 괴물 체력 · 힘 · 전리품(등급 오름) · 경험치 · 골드. 악몽 · 지옥의 피해 배율(TIERS.pow — 2026-12-22 에 올렸다)은 시련에 걸지 않는다 — 힘에서 도로 나눈다 */
+export function riftScale(stage: number, tier = 0): { hp: number; pow: number; loot: number; xp: number; gold: number } {
   const s = Math.max(1, Math.min(RIFT_MAX, stage)) - 1
-  return { hp: Math.pow(1.14, s), pow: Math.pow(1.06, s), loot: Math.min(0.3, 0.06 + 0.012 * s), xp: 1.3 + 0.1 * s, gold: 1.5 + 0.1 * s }
+  return { hp: Math.pow(1.14, s), pow: Math.pow(1.06, s) / Math.max(1, tierOf(tier).pow), loot: Math.min(0.3, 0.06 + 0.012 * s), xp: 1.3 + 0.1 * s, gold: 1.5 + 0.1 * s }
 }
 
 /** 이 캐릭터가 시련을 열 수 있나: 보통 난이도의 심연의 군주를 쓰러뜨렸다 (악몽 · 지옥 판이면 이미 넘었다) */
@@ -352,9 +352,39 @@ export function wpBit(area: number): number {
  * 이 지역의 몬스터 레벨 = **지역 레벨 고정** (+ 난이도). 아이템 레벨도 이것 (GUIDE 5장 — 디아블로 2).
  * 예전(~v0.53.0)에는 파티가 훨씬 높으면 (파티 평균 − 3) 까지 따라 올라왔다 → 2026-09-24 사용자: "30 레벨인데 1 레벨 던전으로
  * 갔는데 피가 많이 닳는다" (1 레벨 들판의 괴물이 27 레벨이었다). 이제 낮은 곳은 쉽고, 대신 경험치가 거의 없다(monsters.ts xpGapMul).
+ *
+ * 악몽 24 ~ 40 · 지옥 34 ~ 50 (2026-12-22 사용자 "너의 권고대로 다 진행해" — H1): 전에는 지역 레벨에 +10 · +20 이라 악몽 1막이 11 ~ 18 이었다 —
+ * 보통을 깬 사람(레벨 · 장비 30)에게는 들판에서 한 번도 안 죽는 곳인데 떨어지는 것도 낀 것보다 10 ~ 20 낮아 1막 내내 갈아입을 것이 없었다.
+ * 마지막 지역은 예전과 같다(40 · 50 — TIERS.lvl). 시련(레벨 30)도 그래서 그대로다
  */
 export function areaLevel(area: number, tier = 0): number {
-  return areaDef(area).level + tierOf(tier).lvl
+  const l = areaDef(area).level
+  const up = tierOf(tier).lvl
+  return tier > 0 && l > 0 ? Math.round(14 + up + ((l - 1) * 16) / 29) : l + up
+}
+
+/**
+ * 악몽 · 지옥의 손님 막 (H1 — "싸우는 법이 달라지게"): 무리의 40%(GUEST_PACKS)가 다른 막의 괴물이다. 악몽은 다음 막 · 지옥은 다다음 막의 무리라
+ * 난이도마다 섞이는 것이 다르다(악몽 1막에 늑대 · 거미, 지옥 1막에 방패병 · 강령술사). 한 막에 손님은 한 막뿐 — 모델을 다 올려 두지 않아도 된다.
+ * 시련은 섞지 않는다. 보통은 손대지 않는다(난수 순서까지 그대로)
+ */
+export const GUEST_PACKS = 0.4
+export const guestAct = (act: number, tier = 0): number => (tier > 0 ? (act + Math.min(2, tier)) % ACTS.length : -1)
+export function areaPacks(area: number, tier = 0): PackDef[] {
+  const def = areaDef(area)
+  const own = def.packs ?? ACTS[def.act]?.packs ?? []
+  const guest = isRift(area) ? undefined : ACTS[guestAct(def.act, tier)]?.packs
+  if (!guest) return own
+  const part = (packs: PackDef[], share: number) => {
+    const sum = packs.reduce((a, p) => a + p.w, 0)
+    return packs.map((p) => ({ ...p, w: (p.w / sum) * share }))
+  }
+  return [...part(own, 1 - GUEST_PACKS), ...part(guest, GUEST_PACKS)]
+}
+/** 한 막에 나올 수 있는 졸개 종류 (막 무리 · 그 막 지역들의 무리 · 손님) — 소환 · 저주받은 상자 · 모델 미리 받기가 같이 쓴다 */
+export function actPackKinds(act: number, tier = 0): Set<number> {
+  const lists = [ACTS[act]?.packs, ...AREAS.filter((a) => a.act === act).map((a) => a.packs), ACTS[guestAct(act, tier)]?.packs]
+  return new Set(lists.flatMap((l) => (l ?? []).flatMap((p) => p.groups.map((g) => g[0]))))
 }
 
 /** 지역 맵의 시드: 게임마다 다른 세계, 같은 게임이면 모든 브라우저에서 같은 맵 */

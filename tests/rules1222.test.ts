@@ -10,13 +10,15 @@ import {
   FORGE_SET, Item, LEG_BLOOD, QUEST_ALL, RARITY_MYTHIC, SETS, SLOT_AMULET, SLOT_ARMOR, SLOT_COUNT, SLOT_HELM, SLOT_RING, ST_CDR, Sheet, emptySheet, gamblePrice, itemScore, itemValue,
   rollItem, sanitizeSheet, setMaterials, setSwapPrice, shopPrice,
 } from '../src/core/items'
-import { TIERS } from '../src/core/monsters'
+import { BOSS_PLANS, MONSTER_LIST, TIERS, xpGapMul } from '../src/core/monsters'
 import { makeRng } from '../src/core/rng'
 import { createState, joinPlayer, step } from '../src/core/sim'
 import {
   FX_GUARD, FX_WHIRL, GUARD_UPTIME, MAX_RANK, TREE_SIZE, ULT_NODE, defaultBuild, focusCost, freePoints, modNames, nodeSkill, rankText, spentPoints, SKILLS,
 } from '../src/core/skills'
-import { QUESTS, buildAreaMap, questPoints, tierSheet, townNpcs } from '../src/core/world'
+import {
+  ACTS, AREAS, GUEST_PACKS, QUESTS, actPackKinds, areaLevel, areaPacks, buildAreaMap, guestAct, questPoints, riftId, riftScale, tierSheet, townNpcs,
+} from '../src/core/world'
 import { playerSheet } from '../src/game/save'
 
 const idle = (): Input => ({ mx: 0, my: 0, aim: 0, buttons: 0, char: 0, aimDist: 0 })
@@ -326,15 +328,17 @@ describe('E3 세트 조각 둘 → 고른 세트 · 부위', () => {
   it('맞추는 세트의 다른 부위 · 잠근 것은 녹이지 않는다 (같은 부위 둘째는 녹인다)', () => {
     const lock = { ...piece(9, SLOT_RING, 2), lk: 1 as const }
     const bag = [piece(1, SLOT_HELM, 0), piece(2, SLOT_ARMOR, 0), lock]
-    expect(setMaterials(bag, [], [null, null, null, null, null], 0, SLOT_AMULET)).toEqual([])
+    expect(setMaterials(bag, [], [null, null, null, null, null], 0)).toEqual([])
     const twice = [...bag, piece(3, SLOT_HELM, 0), piece(4, SLOT_ARMOR, 1)]
-    const use = setMaterials(twice, [], [null, null, null, null, null], 0, SLOT_AMULET).map((k) => twice[k].uid)
+    const use = setMaterials(twice, [], [null, null, null, null, null], 0).map((k) => twice[k].uid)
     expect(use.length).toBe(2)
     expect(use).toContain(4)
     expect([1, 3].filter((u) => use.includes(u)).length).toBe(1)
     // 끼고 있는 부위가 있으면 가방의 같은 부위는 녹여도 된다
     const equip = [null, piece(7, SLOT_HELM, 0), null, null, null]
-    expect(setMaterials(bag, [], equip, 0, SLOT_AMULET).map((k) => bag[k].uid)).toEqual([1])
+    expect(setMaterials(bag, [], equip, 0).map((k) => bag[k].uid)).toEqual([1])
+    // 가방의 것이 낀 것보다 좋으면(방금 벼린 것) 남긴다
+    expect(setMaterials([piece(5, SLOT_HELM, 0, 40)], [], equip, 0)).toEqual([])
   })
 
   it('조각이 모자라거나 · 그 세트에 없는 부위거나 · 골드가 없으면 아무 일도 없다', () => {
@@ -352,5 +356,78 @@ describe('E3 세트 조각 둘 → 고른 세트 · 부위', () => {
     expect(p.bag.length).toBe(1)
     expect(arg(SETS.length - 1, SLOT_COUNT - 1)).toBeLessThan(256)
     expect(itemValue(p.bag[0])).toBeGreaterThan(0)
+  })
+})
+
+describe('H1 악몽 · 지옥은 다른 싸움이다', () => {
+  const fights = AREAS.filter((a) => a.kind !== 'town' && !a.retired)
+  it('지역 레벨: 보통 그대로 · 악몽 24 ~ 40 · 지옥 34 ~ 50 · 시련(레벨 30)은 예전과 같다', () => {
+    for (const a of fights) expect(areaLevel(a.id, 0)).toBe(a.level)
+    for (const [tier, lo, hi] of [[1, 24, 40], [2, 34, 50]]) {
+      const lv = fights.map((a) => areaLevel(a.id, tier))
+      expect([Math.min(...lv), Math.max(...lv)]).toEqual([lo, hi])
+      for (const a of fights) for (const b of fights) if (a.level < b.level) expect(areaLevel(a.id, tier)).toBeLessThanOrEqual(areaLevel(b.id, tier))
+      expect(areaLevel(riftId(0, 2), tier)).toBe(30 + TIERS[tier].lvl)
+      // 만렙이 악몽 첫 들판에서도 경험치를 거의 다 받는다 (전에는 5% — 그래서 숙련만 바닥 40% 를 두었다)
+      expect(xpGapMul(30, areaLevel(1, tier))).toBeGreaterThanOrEqual(0.85)
+    }
+  })
+
+  it('무리: 보통 · 시련은 손대지 않는다(같은 배열) · 악몽은 다음 막 · 지옥은 다다음 막의 무리가 40%', () => {
+    for (const a of fights) {
+      expect(areaPacks(a.id, 0)).toBe(a.packs ?? ACTS[a.act].packs)
+      for (const tier of [1, 2]) {
+        const guest = ACTS[guestAct(a.act, tier)].packs
+        expect(guestAct(a.act, tier)).not.toBe(a.act)
+        const packs = areaPacks(a.id, tier)
+        expect(packs.reduce((x, p) => x + p.w, 0)).toBeCloseTo(1, 5)
+        expect(packs.slice(-guest.length).reduce((x, p) => x + p.w, 0)).toBeCloseTo(GUEST_PACKS, 5)
+        // 렌더러의 모델 미리 받기 · 소환이 섞인 종류를 다 안다
+        const known = actPackKinds(a.act, tier)
+        for (const p of packs) for (const g of p.groups) expect(known.has(g[0])).toBe(true)
+      }
+    }
+    expect(areaPacks(riftId(0, 1), 2)).toBe(ACTS[1].packs)
+  })
+
+  it('시련의 괴물 힘은 예전 그대로 — 악몽 · 지옥의 피해 배율을 받지 않는다', () => {
+    for (const tier of [1, 2]) {
+      expect(TIERS[tier].pow).toBeGreaterThan(1)
+      expect(riftScale(5, tier).pow * TIERS[tier].pow).toBeCloseTo(Math.pow(1.06, 4), 6)
+      expect(riftScale(5, tier).hp).toBe(riftScale(5).hp)
+    }
+    expect(riftScale(5, 0).pow).toBeCloseTo(Math.pow(1.06, 4), 6)
+  })
+
+  it('실제로 다른 막의 괴물이 서 있다 · 보통에는 없다', () => {
+    const map = buildAreaMap(9, 1)
+    const kinds = (tier: number) => new Set(createState({ seed: 9, chars: ['chim'], area: 1, tier }, map).monsters.map((m) => m.kind))
+    const own = actPackKinds(0)
+    expect([...kinds(0)].filter((k) => !own.has(k) && MONSTER_LIST[k].id !== 'goblin')).toEqual([])
+    expect([...kinds(1)].filter((k) => !own.has(k) && MONSTER_LIST[k].id !== 'goblin').length).toBeGreaterThan(0)
+  })
+
+  it('막 보스: 악몽 · 지옥은 처음부터 분노 차례(배너 없이) · 보통은 0단계부터', () => {
+    for (const a of AREAS.filter((x) => x.boss !== undefined)) {
+      const map = buildAreaMap(9, a.id)
+      for (const tier of [0, 1, 2]) {
+        const s = createState({ seed: 9, chars: ['chim'], area: a.id, tier, sheets: [{ ...emptySheet(), level: 30 }] }, map)
+        const b = s.monsters.find((m) => m.kind === a.boss)!
+        expect(b.stage).toBe(tier > 0 ? 1 : 0)
+        b.st = MS_CHASE
+        b.hitTick = 0
+        b.target = 0
+        let rage = 0
+        for (let t = 0; t < 30; t++) {
+          step(s, map, [idle()])
+          rage += s.events.filter((e) => e.type === 'bossRage').length
+        }
+        expect(rage).toBe(0)
+        // 반 아래로 떨어지면 끝 단계 (넘치지 않는다)
+        b.hp = Math.round(b.maxHp * 0.2)
+        for (let t = 0; t < 5; t++) step(s, map, [idle()])
+        expect(b.stage).toBe(BOSS_PLANS[MONSTER_LIST[a.boss!].id]!.stages.length)
+      }
+    }
   })
 })

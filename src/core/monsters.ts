@@ -564,17 +564,19 @@ export const LEVEL_POW = 0.045
 export const HP_BASE = 1.35
 /**
  * 난이도 (GUIDE 5장 — 디아블로 2 의 보통 · 악몽 · 지옥): 같은 세계를 지역 레벨을 통째로 올려 다시 돈다.
- * lvl = 지역 레벨에 더함 · hp = 체력 배율(레벨 보정 위에) · affix = 정예·우두머리 접두 능력 더 · loot = 전리품 등급 올림 · gold = 골드 배율.
+ * lvl = 마지막 지역이 보통보다 높은 만큼(앞 지역은 덜 벌어진다 — world.ts areaLevel) · 아이템 레벨 상한 · 도박 · 진열에 더함 · hp = 체력 배율(레벨 보정 위에) · affix = 정예·우두머리 접두 능력 더 · loot = 전리품 등급 올림 · gold = 골드 배율.
  * 보통 4막을 끝내면 악몽, 악몽 4막을 끝내면 지옥이 열린다(캐릭터마다 · 퀘스트는 난이도마다 따로).
  */
 // 2026-09-19 사용자 "보통인데 꽤 어렵다" → 보통만 쉽게 (악몽·지옥은 그대로):
 //   pow = 몬스터 피해 배율(레벨 보정 위에) — 보통 0.75
 //   guard = 방패 정면으로 들어가는 피해 비율(GUARD.mult) — 보통 0.6. 3막 무너진 시장(방패병 무리)에서 봇이 12~23번씩 죽었다
 // 2026-10-22 사용자 "기본 난이도가 낮다는 평가 — 20~30% 올려" → 보통 체력 1 → 1.2 · 피해 0.75 → 0.94
+// 2026-12-22 (H1) 악몽 1 → 1.3 · 지옥 1 → 1.6: 장비 · 스킬이 자란 만큼을 못 따라가 악몽 들판에서 1분에 맞는 양(제 체력의 몇 배)이 보통 4막의 0.75배였다
+//   (봇 4인 — 보통 4막 0.61 · 악몽 0.46 → 0.63 · 지옥 0.46 → 0.8쯤). 막 보스는 체력 % 피해라 BOSS_TIER_PM 그대로 · 시련에는 걸지 않는다(world.ts riftScale)
 export const TIERS = [
   { lvl: 0, hp: 1.2, affix: 0, loot: 0, gold: 1, pow: 0.94, guard: 0.6 },
-  { lvl: 10, hp: 1.3, affix: 1, loot: 0.08, gold: 1.6, pow: 1, guard: GUARD.mult },
-  { lvl: 20, hp: 1.7, affix: 2, loot: 0.16, gold: 2.2, pow: 1, guard: GUARD.mult },
+  { lvl: 10, hp: 1.3, affix: 1, loot: 0.08, gold: 1.6, pow: 1.3, guard: GUARD.mult },
+  { lvl: 20, hp: 1.7, affix: 2, loot: 0.16, gold: 2.2, pow: 1.6, guard: GUARD.mult },
 ]
 export const TIER_LABEL = ['보통', '악몽', '지옥']
 export const tierOf = (t: number | undefined) => TIERS[Math.max(0, Math.min(TIERS.length - 1, t ?? 0))]

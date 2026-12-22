@@ -30,7 +30,7 @@ import { affixCount, affixSkip, makeMonster, populate, rollAffixes } from './dun
 import { DON_CAP_CHOICES, DON_CAP_DEFAULT, DON_GAP, DON_DARK, DON_INVERT, DON_MAX, DON_SEAL, DON_SHAKE, DON_SLOTS, DON_TICKS, HELL_DARK_TICKS, RAGE_POW, RAGE_SPEED, RAGE_TICKS, SHAKE_MAX, donateEvent, SUMMON_BOSS_HP } from './donate'
 import { botInput, makeBot } from './bot'
 import { botSheet, botSkillNext, gear as botGear, gearLevelOf } from './botsheet'
-import { ACTS, AREAS, AreaDef, AreaLayout, QUESTS, RIFT_MAX, RIFT_TICKS, WAYPOINTS, actBossQuest, actLocked, actReached, isRift, npcNear, questDiscount, questPoints, areaDef, areaLayout, areaLevel, areaSeed, gateTarget, isTown, riftId, riftOpen, riftScale, safeSpots, townNpcs, wpBit } from './world'
+import { ACTS, AREAS, AreaDef, AreaLayout, QUESTS, RIFT_MAX, RIFT_TICKS, WAYPOINTS, actBossQuest, actLocked, actReached, isRift, npcNear, questDiscount, questPoints, areaDef, areaLayout, areaLevel, areaPacks, actPackKinds, areaSeed, gateTarget, isTown, riftId, riftOpen, riftScale, safeSpots, townNpcs, wpBit } from './world'
 import { Grid, flowField, flowStep } from './flow'
 import { inZone } from './bosszone'
 import { variantKind,
@@ -249,7 +249,7 @@ function fillArea(state: GameState, map: GameMap, id: number, seed: number): voi
   const lvl = areaLevel(id, state.tier)
   const seats = state.players.length
   // 보스 결투장에는 무리를 두지 않는다 (보스와 그 졸개만 — 2026-09-23)
-  populate(state, map, areaSeed(seed, id), seats, lvl, (def.density ?? 1) * ACTS[def.act].density, def.packs ?? ACTS[def.act].packs, l.exits[0] ?? l.spawn, safeSpots(l), map.arena)
+  populate(state, map, areaSeed(seed, id), seats, lvl, (def.density ?? 1) * ACTS[def.act].density, areaPacks(id, state.tier), l.exits[0] ?? l.spawn, safeSpots(l), map.arena)
   placeObjects(state, map, id, areaSeed(seed, id), safeSpots(l))
   if (isRift(id) && state.rift?.area === id) riftFill(state)
   // 보물 고블린: 가끔 한 마리 (지역 시드로 정한다)
@@ -276,7 +276,10 @@ function fillArea(state: GameState, map: GameMap, id: number, seed: number): voi
   const at = l.special
   if (def.boss !== undefined) {
     // 막 보스: 가장 깊은 곳에서 잠들어 있다가 누가 다가오면 깬다
-    state.monsters.push(makeMonster(state, def.boss, at.x, at.y, 9999, hpMul * GIANT_HP, pow, lvl))
+    const b = makeMonster(state, def.boss, at.x, at.y, 9999, hpMul * GIANT_HP, pow, lvl)
+    // 악몽 · 지옥의 막 보스는 처음부터 분노 차례다 (H1 — bossStage 도 한 단계 위로 센다). 등장하며 분노 배너가 뜨지 않게 미리 올려 둔다
+    b.stage = rageFrom(state, b)
+    state.monsters.push(b)
     state.monstersTotal++
   } else if (def.unique) {
     // 우두머리: 평범한 원형을 크게 키우고 접두 능력 셋. 같은 원형 셋이 지킨다
@@ -300,7 +303,7 @@ function fillArea(state: GameState, map: GameMap, id: number, seed: number): voi
  */
 function riftHere(state: GameState, area: number): ReturnType<typeof riftScale> | null {
   const r = state.rift
-  return r && r.area === area && isRift(area) ? riftScale(r.stage) : null
+  return r && r.area === area && isRift(area) ? riftScale(r.stage, state.tier) : null
 }
 
 /** 시련 진행 점수: 졸개 1 · 정예 4 · 우두머리 15 (고블린 · 수호자는 0) */
@@ -312,7 +315,7 @@ function riftPts(m: Monster): number {
 /** 시련 지역을 막 채웠다: 단계만큼 괴물을 세게 하고, 수호자가 나올 점수(처음 괴물 점수의 70%)를 정한다 */
 function riftFill(state: GameState): void {
   const r = state.rift!
-  const sc = riftScale(r.stage)
+  const sc = riftScale(r.stage, state.tier)
   let pts = 0
   for (const m of state.monsters) {
     m.maxHp = Math.round(m.maxHp * sc.hp)
@@ -340,7 +343,7 @@ function stepRift(state: GameState, map: GameMap): void {
   if (kind === undefined) return
   const lvl = areaLevel(r.area, state.tier) + 2
   const tr = tierOf(state.tier)
-  const sc = riftScale(r.stage)
+  const sc = riftScale(r.stage, state.tier)
   const seats = state.players.length
   const hpMul = (1 + 0.6 * Math.max(0, seats - 1)) * levelHp(lvl) * tr.hp * GIANT_HP * SUMMON_BOSS_HP * sc.hp
   const pow = Math.round(levelPow(lvl) * tr.pow * sc.pow)
@@ -451,11 +454,11 @@ function stepCurses(state: GameState, map: GameMap): void {
 
 function curseWave(state: GameState, map: GameMap, o: MapObj, pack: number): void {
   const act = areaDef(state.curArea).act
-  const pool = summonPool(act)
+  const pool = summonPool(act, state.tier)
   if (pool.length === 0) return
   const lvl = areaLevel(state.curArea, state.tier)
   const tr = tierOf(state.tier)
-  const rs = state.rift && state.rift.area === state.curArea ? riftScale(state.rift.stage) : null
+  const rs = state.rift && state.rift.area === state.curArea ? riftScale(state.rift.stage, state.tier) : null
   const seats = state.players.length
   const hpMul = (1 + 0.6 * Math.max(0, seats - 1)) * levelHp(lvl) * tr.hp * (rs?.hp ?? 1)
   const pow = Math.round(levelPow(lvl) * tr.pow * (rs?.pow ?? 1))
@@ -869,7 +872,7 @@ function questReward(state: GameState, p: PlayerState, i: number, slot: number):
   p.spBonus += qd.sp ?? 0
   if (qd.legend) {
     // 전설 하나 (가방이 차 있으면 발밑에)
-    const it = rollItem(state.rng, state.nextItemUid++, Math.max(p.level, areaDef(QUESTS[i].area).level + tierOf(state.tier).lvl), p.weapon, 'boss', tierOf(state.tier).loot, 3, slot, legFor(p))
+    const it = rollItem(state.rng, state.nextItemUid++, Math.max(p.level, areaLevel(QUESTS[i].area, state.tier)), p.weapon, 'boss', tierOf(state.tier).loot, 3, slot, legFor(p))
     if (p.bag.length < p.bagMax) p.bag.push(it)
     else state.drops.push({ id: state.nextDropId++, owner: p.id, x: p.x, y: p.y + 30, item: it, gold: 0, pot: 0, ttl: 60 * 600, lock: 30 })
   }
@@ -1029,7 +1032,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
       const set = Math.floor((arg - FORGE_SET) / SLOT_COUNT)
       const at = (arg - FORGE_SET) % SLOT_COUNT
       if (!SETS[set]?.slots.includes(at) || p.bag.length >= p.bagMax) return
-      const use = setMaterials(p.bag, p.stash, p.equip, set, at).slice(0, SET_SWAP_NEED)
+      const use = setMaterials(p.bag, p.stash, p.equip, set).slice(0, SET_SWAP_NEED)
       if (use.length < SET_SWAP_NEED) return
       const lvl = forgeIlvl(p.bag, p.stash, use)
       const price = setSwapPrice(lvl, tierOf(state.tier).gold)
@@ -3894,19 +3897,14 @@ export const HORDE_SIZE = 10
 const HORDE_HP = 1.5
 
 /** 이 지역 무리에 나오는 괴물 종류 (populate 와 같은 무리 — 도망치는 고블린 · 보스는 빼고) */
-function areaKinds(area: number): number[] {
-  const def = areaDef(area)
-  const set = new Set<number>()
-  for (const p of def.packs ?? ACTS[def.act]?.packs ?? []) for (const g of p.groups) set.add(g[0])
+function areaKinds(area: number, tier: number | undefined): number[] {
+  const set = new Set(areaPacks(area, tier).flatMap((p) => p.groups.map((g) => g[0])))
   return [...set].filter((k) => !MONSTER_LIST[k].boss && MONSTER_LIST[k].attack !== 'flee').sort((a, b) => a - b)
 }
 
 /** 막마다 부를 수 있는 괴물 종류 (막 무리 · 그 막 지역 무리에 나오는 것 — 도망치는 고블린 · 보스는 빼고) */
-function summonPool(act: number): number[] {
-  const set = new Set<number>()
-  for (const p of ACTS[act]?.packs ?? []) for (const g of p.groups) set.add(g[0])
-  for (const a of AREAS) if (a.act === act) for (const p of a.packs ?? []) for (const g of p.groups) set.add(g[0])
-  return [...set].filter((k) => !MONSTER_LIST[k].boss && MONSTER_LIST[k].attack !== 'flee').sort((a, b) => a - b)
+function summonPool(act: number, tier: number | undefined): number[] {
+  return [...actPackKinds(act, tier)].filter((k) => !MONSTER_LIST[k].boss && MONSTER_LIST[k].attack !== 'flee').sort((a, b) => a - b)
 }
 
 /**
@@ -3930,8 +3928,8 @@ function summon(state: GameState, map: GameMap, p: PlayerState, tier: number, se
   const hpMul = (1 + 0.6 * Math.max(0, seats - 1)) * levelHp(lvl) * tr.hp * (rs?.hp ?? 1) * (tier === SUM_HORDE ? HORDE_HP : 1)
   const pow = Math.round(levelPow(lvl) * tr.pow * (rs?.pow ?? 1))
   // 좀비 떼는 이 지역에 나오는 괴물로 (없으면 막 전체)
-  const here = tier === SUM_HORDE ? areaKinds(p.area) : []
-  const pool = here.length ? here : summonPool(act)
+  const here = tier === SUM_HORDE ? areaKinds(p.area, state.tier) : []
+  const pool = here.length ? here : summonPool(act, state.tier)
   const boss = AREAS.find((a) => a.act === act && a.boss !== undefined)?.boss
   const guns = tier === SUM_GUN ? GUN_KINDS : null
   const kind = tier === SUM_BOSS && boss !== undefined ? boss : guns ? guns[randInt(state.rng, 0, guns.length)] : pool[randInt(state.rng, 0, pool.length)] ?? GHOUL_KIND
@@ -4054,11 +4052,10 @@ function reward(state: GameState, m: Monster, def: MonsterDef): void {
     // 레벨 차이: 괴물보다 5 레벨 넘게 높으면 경험치가 확 준다 (xpGapMul — 낮은 곳에서 오래 잡아 올리지 못하게)
     // 막 배율(1막은 지역을 줄여 더 준다 — ACTS.xp)
     // 시련은 단계만큼 경험치 · 골드 · 전리품 등급이 오른다 (막 배율 대신)
-    const rs = state.mode === 'dungeon' && state.rift && state.rift.area === state.curArea ? riftScale(state.rift.stage) : null
+    const rs = state.mode === 'dungeon' && state.rift && state.rift.area === state.curArea ? riftScale(state.rift.stage, state.tier) : null
     const actXp = rs ? rs.xp : state.mode === 'dungeon' ? (ACTS[areaDef(state.curArea).act]?.xp ?? 1) : 1
-    // 악몽 · 지옥의 숙련 경험치(만렙 뒤)만 레벨 차이 감소를 40% 밑으로 내리지 않는다 — 보통을 깬 Lv30 이 악몽 1막(지역 11 ~ 18)에서 5% 만 받아
-    // 한 시간 남짓 성장 없이 돌았다 (2026-10-25 검토 · 사용자: "개발 적게 권장대로"). 레벨 올리기는 그대로(낮은 곳은 경험치로 막는다)
-    const gap = p.level >= LEVEL_CAP && state.tier >= 1 ? Math.max(0.4, xpGapMul(p.level, m.lvl)) : xpGapMul(p.level, m.lvl)
+    // (악몽 · 지옥의 숙련 경험치 바닥 40% 는 뺐다 — 악몽이 레벨 24 부터라 만렙도 85% 는 받는다 · 2026-12-22 areaLevel)
+    const gap = xpGapMul(p.level, m.lvl)
     gainXp(state, p, Math.round(xpFor(m) * gap * actXp * (1 + p.st[ST_XP] / 100) * (p.shrineT > 0 && p.shrine === 2 ? 1.5 : 1)))
     // 전리품 (GUIDE 9장): 졸개는 골드 더미 35% · 아이템 10~16%(일반·마법만) / 정예는 골드 둘 · 아이템 1~2(희귀·전설도) /
     // 우두머리·보스는 **전리품 분수** — 골드 다섯 · 아이템 3~4(보스 5~6), 첫 아이템은 희귀 이상, 신화가 드물게 (items.ts DROP_TABLE).
@@ -4805,12 +4802,16 @@ function addStagger(state: GameState, m: Monster, add: number): void {
 }
 
 /** 보스 단계: 체력이 정한 비율 아래로 내려가는 순간 분노 — 차례가 길어지고 간격이 짧아진다. 여왕 · 관리인 · 군주는 졸개를 부른다 */
+/** 막 보스가 시작하는 단계: 악몽 · 지옥은 1 (후원 소환 보스 · 시련의 수호자는 0 — 난이도와 상관없이 예전 그대로) */
+const rageFrom = (state: GameState, m: Monster): number => ((state.tier ?? 0) > 0 && m.sum === undefined && m.rg !== 1 ? 1 : 0)
+
 function bossStage(state: GameState, m: Monster, def: MonsterDef): void {
   const plan = BOSS_PLANS[def.id]
   if (!plan) return
   const k = m.hp / m.maxHp
-  let stage = 0
+  let stage = rageFrom(state, m)
   for (const t of plan.stages) if (k <= t) stage++
+  stage = Math.min(plan.stages.length, stage)
   if (stage <= m.stage) return
   m.stage = stage
   state.events.push({ type: 'bossRage', m: m.id, kind: m.kind, stage, x: m.x, y: m.y })

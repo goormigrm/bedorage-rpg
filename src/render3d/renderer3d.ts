@@ -36,7 +36,7 @@ registerText(BOSS_INTRO, 'butcher', '무궁화 운동장의 술래 — 움직이
 registerText(BOSS_INTRO, 'queen', '벌집 궁전의 여왕벌 — 꿀단지를 지키러 깨어났다')
 registerText(BOSS_INTRO, 'warden', '규칙을 지키는 진행요원 반장 — 반칙하면 바로 탈락이다')
 registerText(BOSS_INTRO, 'lord', '마지막 게임의 주최자 — 파티 드래곤이 기다린다')
-import { ACTS, AREAS, NPC_NAMES, QUESTS, RIFT_TEXT, RIFT_TICKS, actBossQuest, areaDef, areaLayout, areaPath, elderMarks, gateTarget, isRift, isTown, questGuide, townNpcs } from '../core/world'
+import { ACTS, AREAS, NPC_NAMES, QUESTS, RIFT_TEXT, RIFT_TICKS, actBossQuest, actPackKinds, areaDef, areaLayout, areaLevel, areaPath, elderMarks, gateTarget, isRift, isTown, questGuide, townNpcs } from '../core/world'
 import { gateOpen, townPortalSpot } from '../core/sim'
 import { SPRITE_NEAR, SpriteFx } from './spritefx'
 import { allyGood } from '../core/palette'
@@ -2863,12 +2863,11 @@ export class Renderer3D {
   }
 
   /** 막마다 나오는 괴물 종류 (막 무리 + 그 막 지역의 무리 · 우두머리 · 보스) — 모델 미리 받기용 */
-  private static actKinds(act: number): number[] {
-    const set = new Set<number>()
-    for (const p of ACTS[act]?.packs ?? []) for (const g of p.groups) set.add(g[0])
+  private static actKinds(act: number, tier: number): number[] {
+    // 악몽 · 지옥은 손님 막의 괴물까지 (world.ts actPackKinds)
+    const set = actPackKinds(act, tier)
     for (const a of AREAS) {
       if (a.act !== act) continue
-      for (const p of a.packs ?? []) for (const g of p.groups) set.add(g[0])
       if (a.boss !== undefined) set.add(a.boss)
       if (a.unique) set.add(a.unique.kind)
     }
@@ -2888,7 +2887,7 @@ export class Renderer3D {
       const act = me ? areaDef(me.area).act : -1
       if (act >= 0 && act !== this.prefetchedAct) {
         this.prefetchedAct = act
-        const kinds = Renderer3D.actKinds(act)
+        const kinds = Renderer3D.actKinds(act, curr.tier ?? 0)
         // 앞 막 괴물의 모델은 내려놓는다 (GPU 메모리 — 되돌아가면 다시 굽는다)
         this.monsterView.release(new Set(kinds), (f) => this.afterCompiles(f))
         this.monsterView.prefetch(kinds)
@@ -4049,7 +4048,7 @@ export class Renderer3D {
     ctx.lineJoin = 'round'
     ctx.lineWidth = 5
     ctx.strokeStyle = 'rgba(8,6,4,0.9)'
-    const title = def ? `${def.name}${def.level ? ` · 지역 레벨 ${def.level}` : ''}` : '지도'
+    const title = def ? `${def.name}${def.level ? ` · 지역 레벨 ${areaLevel(def.id, curr.tier)}` : ''}` : '지도'
     ctx.strokeText(title, VIEW_W / 2, y - 16)
     ctx.fillStyle = '#f1d58a'
     ctx.fillText(title, VIEW_W / 2, y - 16)

@@ -230,25 +230,28 @@ export class TownPanel {
     if (this.open === 'gambler') this.render()
   }
 
-  /** 벼리기 장인 · 세트 바꾸기 (2026-12-22): 받을 세트를 고르면 부위마다 한 줄 — 무엇이 녹는지 적고 단추 하나 */
+  /** 벼리기 장인 · 세트 바꾸기 (2026-12-22): 등급 벼리기와 같은 손 — 받을 세트를 고르고, 무엇이 녹는지 보고, 부위를 누른다 */
   private setSwapHtml(me: PlayerState, gold: number): string {
     const set = SETS[this.forgeSet]
+    const use = setMaterials(me.bag, me.stash, me.equip, this.forgeSet).slice(0, SET_SWAP_NEED)
+    const enough = use.length >= SET_SWAP_NEED
+    const lvl = forgeIlvl(me.bag, me.stash, use)
+    const price = setSwapPrice(lvl, gold)
+    const ok = enough && me.gold >= price && me.bag.length < me.bagMax
     const own = (sl: number) => [me.equip[sl], ...me.bag, ...me.stash].some((it) => it?.set === this.forgeSet && it.slot === sl)
-    const rows = set.slots.map((sl) => {
-      const use = setMaterials(me.bag, me.stash, me.equip, this.forgeSet, sl).slice(0, SET_SWAP_NEED)
-      const enough = use.length >= SET_SWAP_NEED
-      const lvl = forgeIlvl(me.bag, me.stash, use)
-      const price = setSwapPrice(lvl, gold)
-      const names = use.map((k) => itemName(matAt(me.bag, me.stash, k)!)).map(esc).join(' + ')
-      return `<div class="smith-act"><b>${SLOT_NAMES[sl]}${own(sl) ? ' <small class="ok">있음</small>' : ''}</b><span>${
-        enough ? `녹일 것: ${names} · 레벨 ${lvl} · <b class="${me.gold >= price ? 'ok' : 'bad'}">${goldText(price)}</b>` : `녹일 세트 조각 <b class="bad">${use.length}/${SET_SWAP_NEED}</b>`
-      }</span><button class="btn" data-cmd="${CMD_FORGE}" data-arg="${FORGE_SET + this.forgeSet * SLOT_COUNT + sl}" ${enough && me.gold >= price && me.bag.length < me.bagMax ? '' : 'disabled'}>만들기</button></div>`
-    })
     const fx = (l: [number, number][]) => l.map(([k, v]) => affixText(k, v)).join(' · ')
+    const name = (k: number) => {
+      const it = matAt(me.bag, me.stash, k)!
+      return `<b style="color:${itemColor(it)}">${esc(SETS[it.set!].tag)} ${SLOT_NAMES[it.slot]}</b>`
+    }
     return `<div class="seg forge-tier">${SETS.map((d, i) => `<button data-fset="${i}" class="${i === this.forgeSet ? 'on' : ''}" style="--rc:${RARITY_COLORS[RARITY_MYTHIC]}">${esc(d.tag)}<small>${d.slots.map((sl) => SLOT_NAMES[sl]).join(' · ')}</small></button>`).join('')}</div>
-      <p class="tp-note"><b>〔${esc(set.name)}〕</b> 두 부위 ${fx(set.two)} — 세 부위 ${fx(set.three)}<br>
-        모아 둔 이 세트의 다른 부위는 녹이지 않는다.</p>
-      ${rows.join('')}${me.bag.length >= me.bagMax ? '<p class="tp-empty">가방이 가득 찼다.</p>' : ''}`
+      <p class="tp-note"><b>${esc(set.name)}</b> — 두 부위: ${fx(set.two)} / 세 부위: ${fx(set.three)}<br>
+        이 세트는 부위마다 가장 좋은 것 하나를 남기고 녹인다.</p>
+      <div class="forge-st"><span>녹일 것 ${use.map(name).join(' + ')} <b class="${enough ? 'ok' : 'bad'}">${use.length}/${SET_SWAP_NEED}</b></span>
+        <span>아이템 레벨 <b>${enough ? lvl : '—'}</b> <small>(재료 평균 + 1)</small></span>
+        <span>값 <b class="${me.gold >= price ? 'ok' : 'bad'}">${enough ? goldText(price) : '—'}</b></span></div>
+      <div class="tp-slots">${set.slots.map((sl) => `<button class="btn" data-cmd="${CMD_FORGE}" data-arg="${FORGE_SET + this.forgeSet * SLOT_COUNT + sl}" ${ok ? '' : 'disabled'}>${SLOT_NAMES[sl]}${own(sl) ? ' <small>있음</small>' : ''}</button>`).join('')}</div>
+      ${!enough ? '<p class="tp-empty">세트 조각을 더 모아 오라 — 가방과 보관함을 함께 센다.</p>' : me.bag.length >= me.bagMax ? '<p class="tp-empty">가방이 가득 찼다.</p>' : ''}`
   }
 
   show(npc: NpcId | null): void {

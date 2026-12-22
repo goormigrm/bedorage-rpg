@@ -536,18 +536,20 @@ export const SET_SWAP_NEED = 2
 /** 값: 한 바퀴 버는 골드의 십분의 일쯤 (레벨 31 에 약 2만 · 난이도 골드 배율을 곱한다) */
 export const setSwapPrice = (ilvl: number, gold = 1) => Math.round(((6 + ilvl * 3) * 200 * gold) / 100) * 100
 /**
- * 재료가 될 세트 조각 (가방 + 보관함 · 잠근 것 빼고). **지금 맞추려는 세트의 다른 부위는 빼 둔다** — 같은 부위가 둘이면 하나만 남긴다.
- * 다른 세트의 것부터, 그 안에서 싼 것부터 — 결정론
+ * 재료가 될 세트 조각 (가방 + 보관함 · 잠근 것 빼고). **지금 맞추려는 세트는 부위마다 가장 좋은 것 하나를 남긴다**(낀 것까지 쳐서) — 방금 벼린 것이
+ * 다음 벼리기에 녹지 않게. 다른 세트의 것부터, 그 안에서 싼 것부터 — 결정론
  */
-export function setMaterials(bag: Item[], stash: Item[], equip: (Item | null)[], set: number, slot: number): number[] {
+export function setMaterials(bag: Item[], stash: Item[], equip: (Item | null)[], set: number): number[] {
   const all = [...bag.map((it, i) => ({ it, k: i })), ...stash.map((it, i) => ({ it, k: STASH_AT + i }))]
     .filter(({ it }) => it.set !== undefined && !it.lk)
     .sort((a, b) => itemValue(b.it) - itemValue(a.it) || a.k - b.k)
-  const kept = new Set(equip.flatMap((it) => (it && it.set === set ? [it.slot] : [])))
+  const kept = new Set<number>()
   const free = all.filter(({ it }) => {
-    if (it.set !== set || it.slot === slot || kept.has(it.slot)) return true
+    if (it.set !== set || kept.has(it.slot)) return true
     kept.add(it.slot)
-    return false
+    // 낀 것이 더 좋거나 같으면 가방의 것은 녹여도 된다
+    const on = equip[it.slot]
+    return !!on && on.set === set && itemValue(on) >= itemValue(it)
   })
   return free.sort((a, b) => Number(a.it.set === set) - Number(b.it.set === set) || itemValue(a.it) - itemValue(b.it) || a.k - b.k).map((o) => o.k)
 }

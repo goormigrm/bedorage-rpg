@@ -13,7 +13,7 @@ import { StreamBadge, openStreamPanel } from '../ui/streamPanel'
 import { buildMap } from '../core/map'
 import { DEFAULT_MAP, MAPS, MapId, MapScale, scaleForPlayers } from '../core/maps'
 import { SUMMON_CAP, areaView, createState, dropPlayer, hashState, interpSnapshot, joinPlayer, joinSeat, partyLeader, snapshot, step, syncSandbags } from '../core/sim'
-import { ACTS, NPC_RANGE, actReached, areaDef, areaLayout, buildAreaMap, isTown, npcNear, questPoints, tierSheet, townNpcs, WAYPOINTS, wpBit } from '../core/world'
+import { ACTS, NPC_RANGE, actReached, areaDef, areaLayout, areaLevel, buildAreaMap, isTown, npcNear, questPoints, tierSheet, townNpcs, WAYPOINTS, wpBit } from '../core/world'
 import { GameMap } from '../core/map'
 import { WaypointPanel } from '../ui/waypoints'
 import { QuestLog, TownPanel } from '../ui/town'
@@ -21,7 +21,7 @@ import { Tutor } from '../ui/tutor'
 import { showEnding, showIntro } from '../ui/ending'
 import { showForgeFx } from '../ui/forgefx'
 import { isKey, keyLabel, keyOf, keysHintHtml, onKeymap } from './keymap'
-import { LORD_KIND, MONSTER_LIST, TIER_LABEL, isGiant, tierOf } from '../core/monsters'
+import { LORD_KIND, MONSTER_LIST, TIER_LABEL, isGiant } from '../core/monsters'
 import { SkillPanel } from '../ui/skilltree'
 import { CharSheet } from '../ui/charsheet'
 import { ChatBox, ChatLine, cleanChat } from '../ui/chat'
@@ -435,7 +435,7 @@ export class Session {
         this.syncUi()
         this.sfx.ui(open)
       },
-      () => tierOf(this.state.tier).lvl,
+      () => this.state.tier ?? 0,
       // 방장이 이끈다 — 파티원 창에는 "방장 곁으로" (방장 자신 · 용병 · 혼자면 null)
       () => {
         const me = this.state.players[this.cfg.localPlayer]
@@ -925,7 +925,7 @@ export class Session {
     const tag = t > 0 ? `${TIER_LABEL[t]} · ` : ''
     const sub = a.kind === 'town'
         ? `${tag}${a.act + 1}막 · ${a.lore ?? '안전지대'}`
-        : `${tag}지역 레벨 ${a.level + tierOf(t).lvl}${a.lore ? ` · ${a.lore}` : ''}`
+        : `${tag}지역 레벨 ${areaLevel(a.id, t)}${a.lore ? ` · ${a.lore}` : ''}`
     this.renderer.banner(a.name, sub)
   }
 
