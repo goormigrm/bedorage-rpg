@@ -10,6 +10,7 @@ import { chromium } from 'playwright'
 import { gpuLaunch } from './gpu.mjs'
 import { mkdirSync } from 'node:fs'
 
+const URL = process.env.UITEST_URL ?? 'http://localhost:5173/bedorage-rpg/?shot=1'
 const sizes = (process.argv.slice(2).length ? process.argv.slice(2) : ['1920x1080', '2000x957', '1366x768', '1600x900', '2560x1440', '1280x720']).map((s) => s.split('x').map(Number))
 const SHOT = process.env.SHOT === '1'
 if (SHOT) mkdirSync('.frames/shots', { recursive: true })
@@ -318,7 +319,7 @@ for (const [w, h] of sizes) {
       /* 저장소 없음 */
     }
   })
-  await page.goto('http://localhost:5173/bedorage-rpg/?shot=1')
+  await page.goto(URL)
   await page.waitForFunction(() => !!document.querySelector('#btn-host'), null, { timeout: 60000 })
   await sleep(2000)
   console.log(`\n■ ${w}×${h}`)
@@ -342,7 +343,7 @@ for (const [w, h] of sizes) {
     if (name === '@게임') {
       await page.keyboard.press('Escape').catch(() => {})
       await page.evaluate(() => document.querySelectorAll('.dlg .x, .dlg [data-close]').forEach((b) => b.click()))
-      await page.goto('http://localhost:5173/bedorage-rpg/?shot=1')
+      await page.goto(URL)
       await page.waitForFunction(() => !!document.querySelector('#btn-host'), null, { timeout: 60000 })
       await sleep(1500)
       await newGame(page)
