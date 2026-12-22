@@ -32,6 +32,7 @@ function fakeLink(): RoomLink {
     onPeerJoin: () => {},
     onPeerLeave: () => {},
     leave: () => {},
+    lacking: () => [],
   } as unknown as RoomLink
 }
 
@@ -57,6 +58,7 @@ function makeBus() {
       onPeerJoin: () => {},
       onPeerLeave: () => {},
       leave: () => {},
+      lacking: () => [],
     }) as unknown as RoomLink
   return { link }
 }
@@ -302,6 +304,7 @@ function makeMesh() {
       onPeerJoin: () => {},
       onPeerLeave: () => {},
       leave: () => {},
+      lacking: () => [],
     }) as unknown as RoomLink
   const connect = (x: string, y: string) => {
     peersOf(x).add(y)

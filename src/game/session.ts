@@ -34,7 +34,7 @@ import { PvpBotMemory, makePvpBot, pvpBotInput } from '../core/pvpbot'
 import { Sheet, gearScore, sanitizeSheet } from '../core/items'
 import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, realMonstersOn, settingsHtml, toggleFullscreen } from '../ui/settings'
 
-import { activeSlot, commitSheet, playerSheet, saveFailed } from './save'
+import { activeSlot, commitSheet, playerSheet, saveFailed, sheetOf } from './save'
 import { Inventory } from '../ui/inventory'
 import { WEAPONS } from '../core/weapons'
 import { drawPortrait } from '../render/character'
@@ -48,6 +48,8 @@ import { Renderer3D, VIEWER_TAG } from '../render3d/renderer3d'
 import { Sfx } from '../audio/sfx'
 import { LocalInput } from './localInput'
 import { TouchControls, enterLandscape, isTouchDevice } from './touch'
+import { COME_BACK_MS, Parted, goneAction, partedView, stallAction } from './peergone'
+import { resumeConfig } from './resume'
 import { Ticker, shouldDraw } from './ticker'
 import { APP_VERSION, rejectGuestText, sameVersion } from '../ui/update'
 
@@ -92,7 +94,7 @@ export interface SessionConfig {
   names?: string[]
   /** 아직 아무도 없는 자리 (난입으로 채워진다) */
   absent?: boolean[]
-  /** 봇 자리 (P2P 방을 봇으로 채움). 호스트가 입력을 만들어 보내고, 난입으로는 채워지지 않는다 */
+  /** 봇 자리 (P2P 방을 봇으로 채움). 호스트가 입력을 만들어 보낸다. 난입하는 사람이 있으면 내준다 — 게임 중에 바뀐다(session applyJoins · 2026-12-22) */
   bots?: boolean[]
   /**
    * 호스트만: 로비 방송 통로. **게임 중에도 방을 계속 알려야** 남들이 난입할 수 있다.
@@ -283,7 +285,7 @@ export class Session {
     sheet?: Sheet
     /** 판(resume)을 보냈는가 */
     sent: boolean
-    /** 난입자가 "모두와 연결됐다" 고 했는가 */
+    /** 난입자가 "들어갈 준비가 됐다" 고 했는가 */
     ready: boolean
     /** 준비됐다는 것을 처음 본 시각 (serveJoin) */
     readyAt?: number
@@ -292,19 +294,23 @@ export class Session {
     /** 이 시각(performance.now)까지 준비가 안 되면 끊는다 */
     deadline: number
   } | null = null
+  /** 방장: 앞사람이 앉기를 기다리는 난입 요청 */
+  private joinQueue: { char: CharacterId; name: string; peerId: string; sheet?: Sheet }[] = []
   /** 난입자 쪽: 아직 판에 들어가지 않은 관전 상태 (자리 배정 확정 전) */
   private joiningIn = false
   /** 난입자 쪽: 내리 고르게(0.1초 안) 그려진 프레임 수 · 세션을 연 시각 (checkJoinReady) */
   private joinWarm = 0
   private joinOpenAt = performance.now()
   private joinReadySent = false
-  /** 난입 준비 제한. 이 안에 모두와 연결되지 않으면 호스트가 끊고 자리를 되돌린다 */
+  /** 난입 준비 제한. 이 안에 준비되지 않으면 호스트가 끊고 자리를 되돌린다 */
   // 2026-11-12: 8초 → 12초 — 난입자가 화면이 고르게 그려질 때까지(최대 5초) 준비를 미루게 됐다. 기다리는 동안 기존 사람들은 멈추지 않는다
   private static readonly JOIN_TIMEOUT_MS = 12000
   /** joinLive 를 방송하고 실제로 자리를 채우기까지의 여유 (메시지가 모두에게 닿을 시간) */
   private static readonly JOIN_LEAD_TICKS = 40
   /** 정해진 틱에 자리를 채울 사람들 (난입) */
-  private pendingJoins: { p: number; tick: number; char: CharacterId; team: number; name: string; sheet?: Sheet }[] = []
+  private pendingJoins: { p: number; tick: number; char: CharacterId; team: number; name: string; id: string; sheet?: Sheet; bot?: boolean }[] = []
+  /** 방장: 난입한 사람에게 내준 방 봇 자리 → 앉아 있던 봇의 캐릭터 (그 사람이 나가면 봇이 다시 앉는다 — 2026-12-22) */
+  private lentBots = new Map<number, CharacterId>()
   private syncMute: () => void = () => {}
   private inventory!: Inventory
   /** 마지막 자동 저장 시각 */
@@ -361,9 +367,9 @@ export class Session {
         if (p.left || p.merc >= 0) this.dropped.add(i)
       })
       const mine = this.state.players[cfg.localPlayer]
-      if (mine.left || mine.merc >= 0) {
+      if (mine.left || mine.merc >= 0 || cfg.bots?.[cfg.localPlayer]) {
         this.joiningIn = true
-        this.message = '자리에 앉는 중… 모두와 연결되면 들어갑니다'
+        this.message = '자리에 앉는 중… 준비되면 들어갑니다'
         this.spectate = this.nextAlive(-1) // 들어가기 전에는 남의 시점으로 본다
       }
     }
@@ -585,13 +591,18 @@ export class Session {
         if (id) this.peerIndex.set(id, i)
       })
       this.lockstep = this.newLockstep()
+      // 되받기 (2026-12-22): 손님끼리 못 붙었으면 방장이 넘겨준다 — 방장은 0번 자리
+      if (!this.isHost && ids[0]) cfg.link.setHost(ids[0])
+      cfg.link.onLack((id) => this.lockstep?.resendRelayed(id))
       cfg.link.onCtl((m, from) => this.onCtl(m, from))
       cfg.link.onPeerLeave((id) => this.onPeerGone(id))
       // 메시는 피어마다 다른 시점에 완성된다. 평소 패킷은 최근 8틱만 겹치므로,
       // 8틱 넘게 늦게 붙은 피어에게는 지난 입력을 몰아 보내야 그쪽이 멈추지 않는다
       cfg.link.onPeerJoin((id) => {
+        if (this.disposed) return
         this.lockstep?.resendTo(id)
         this.checkJoinReady()
+        this.askBack()
       })
       if (this.joiningIn) {
         // 세션이 열리기 전에 온 패킷은 받을 곳이 없었다 → 모두에게 지난 입력을 다시 달라고 한다
@@ -665,10 +676,10 @@ export class Session {
     if (!lobby || !info || !this.isHost) return
     const beat = () => {
       if (this.disposed) return
-      // 용병은 세지 않는다 — 용병이 자리를 채워도 방 목록에 '정원 참'으로 뜨지 않게 (난입하면 용병 자리를 받는다)
-      const count = this.state.players.filter((p) => !p.left && p.merc < 0).length
+      // 용병 · 방 봇은 세지 않는다 — 자리를 채워도 방 목록에 '정원 참'으로 뜨지 않게 (난입하면 그 자리를 받는다 — joinSeat)
       // 사람들의 평균 레벨 · 템 수준 · 방장이 지금 있는 곳 (대기실 알림과 같게 — 전에는 게임이 시작되면 빠지고 위치는 늘 처음 마을이었다)
       const humans = this.state.players.filter((p, i) => !p.left && p.merc < 0 && !this.cfg.bots?.[i])
+      const count = humans.length
       const lv = humans.length ? Math.round(humans.reduce((a, p) => a + p.level, 0) / humans.length) : 1
       const gs = humans.length ? Math.round(humans.reduce((a, p) => a + gearScore(p.equip), 0) / humans.length) : 0
       const lead = partyLeader(this.state)
@@ -692,7 +703,7 @@ export class Session {
         // 레벨 제한은 방장의 지금 레벨로 (판 중에 오른다)
         hostLv: this.state.players[0].level,
         lim: info.lim,
-        state: this.state.phase === 'over' || count >= info.size ? 'full' : 'playing',
+        state: this.state.phase === 'over' || count >= info.size || isTeamMatch(this.state) ? 'full' : 'playing',
       })
     }
     beat()
@@ -1553,12 +1564,21 @@ export class Session {
    * 호스트만 게스트를 비운다(모두 같은 틱에 비우도록 drop 을 방송하는 건 호스트의 일). 게스트는 호스트가 조용할 때만 움직인다
    */
   private watchSilent(t: number, now: number): void {
-    if (!this.lockstep) return
+    const ls = this.lockstep
+    if (!ls) return
+    // 손님끼리의 연결이 조용히 죽었으면 방장에게 되받기를 부탁하고, 오래 비면 빠진 틱을 다시 달라고 한다 (game/peergone.ts · 2026-12-22)
+    const act = stallAction({ isHost: this.isHost, me: this.cfg.localPlayer, missing: ls.missing(t), waited: now - this.stallSince, sinceAsk: now - this.askAt })
+    for (const i of act.suspect) this.cfg.link?.suspect(this.peerOf(i) ?? '')
+    if (act.ask.length > 0) {
+      this.askAt = now
+      const to = new Set([...act.ask.map((i) => (ls.isBot(i) ? '' : this.peerOf(i))), ...(this.isHost ? [] : [this.peerOf(0)])].filter((id): id is string => !!id))
+      this.cfg.link?.sendCtl({ t: 'inputsPlease', from: t }, [...to])
+    }
     for (let i = 0; i < this.state.players.length; i++) {
-      if (i === this.cfg.localPlayer || this.dropped.has(i) || this.cfg.bots?.[i] || this.lockstep.isBot(i)) continue
+      if (i === this.cfg.localPlayer || this.dropped.has(i) || this.cfg.bots?.[i] || ls.isBot(i)) continue
       const p = this.state.players[i]
       if (p.left || p.vacant) continue
-      if (this.lockstep.latestFrom(i) >= t) {
+      if (ls.latestFrom(i) >= t) {
         this.silentSince[i] = -1
         continue
       }
@@ -1568,72 +1588,148 @@ export class Session {
       }
       if (now - this.silentSince[i] < Session.SILENT_DROP_MS) continue
       if (!this.isHost && i !== 0) continue
-      const id = [...this.peerIndex].find(([, v]) => v === i)?.[0]
+      const id = this.peerOf(i)
       this.silentSince[i] = -1
       console.warn(`[session] ${this.names[i]} 입력이 ${Math.round(Session.SILENT_DROP_MS / 1000)}초 없음 → 나간 것으로 처리`)
       if (id) this.onPeerGone(id)
       else this.dropSeat(i)
     }
   }
+  /** 빠진 입력을 마지막으로 다시 달라고 한 때 */
+  private askAt = -1e9
 
-  /** 피어 id 를 모를 때(전달받은 목록이 비었을 때) 자리만으로 이탈 처리 — onPeerGone 의 자리 부분과 같다 */
+  /** 자리 → 피어 id (봇 · 빈 자리면 없다) */
+  private peerOf(idx: number): string | undefined {
+    for (const [id, i] of this.peerIndex) if (i === idx) return id
+    return undefined
+  }
+
+  /**
+   * 방장: 자리를 비운다 — 모두에게 "그 사람 입력은 last 틱까지" 와 비울 틱을 알리고, 그 틱까지의 입력을 못 받은 사람에게 보내 준다.
+   * 전에는 저마다 끊긴 것을 안 때부터 빈 입력으로 쳐, 움직이던 사람이 나가면 마지막 몇 틱이 사람마다 달라 어긋났다 (2026-12-22)
+   */
   private dropSeat(idx: number): void {
     if (this.dropped.has(idx)) return
     this.dropped.add(idx)
-    this.lockstep?.drop(idx)
-    if (this.isHost) {
-      const tick = this.state.tick + Session.DROP_DELAY_TICKS
-      this.pendingDrops.push({ p: idx, tick })
-      this.cfg.link?.sendCtl({ t: 'drop', p: idx, tick })
-    }
+    const ls = this.lockstep
+    if (!this.isHost || !ls) return
+    const now = this.state.tick
+    const last = ls.heldUntil(idx, now)
+    ls.drop(idx, last + 1)
+    const tick = now + Session.DROP_DELAY_TICKS
+    this.pendingDrops.push({ p: idx, tick })
+    this.cfg.link?.sendCtl({ t: 'drop', p: idx, tick, last })
+    for (const id of this.cfg.link?.peers ?? []) if (this.peerIndex.get(id) !== idx) ls.resendSeat(idx, id, now - 120)
   }
 
-  /** 피어가 나갔다 (연결 끊김 또는 leave 메시지) */
-  private onPeerGone(id: string): void {
+  /** 피어가 나갔다 (연결 끊김 또는 leave 메시지) — 무엇을 할지는 game/peergone.ts goneAction */
+  private onPeerGone(id: string, left = false): void {
     if (this.disposed) return
     const idx = this.peerIndex.get(id)
-    if (idx === undefined) return
-    // 자리를 받아 놓고 앉기 전에 나간 난입자: 배정을 물린다. 안 그러면 그 자리에 유령이 소환되고
-    // 모두가 그 입력을 기다리다 멈춘다 (난입 버튼을 두 번 누르면 같은 id 로 나갔다 들어와 이렇게 된다)
-    if (this.isHost && this.pendingRejoin?.peerId === id) {
+    const act = goneAction({
+      isHost: this.isHost,
+      idx,
+      pendingJoin: this.pendingRejoin?.peerId === id,
+      seating: this.pendingJoins.some((j) => j.p === idx),
+      dropped: idx !== undefined && this.dropped.has(idx),
+      teamMatch: isTeamMatch(this.state) && this.state.phase !== 'over',
+    })
+    if (act === 'ignore' || idx === undefined) return
+    if (act === 'cancelJoin') {
+      // 자리를 받아 놓고 앉기 전에 나간 난입자: 배정을 물린다. 안 그러면 그 자리에 유령이 소환되고
+      // 모두가 그 입력을 기다리다 멈춘다 (난입 버튼을 두 번 누르면 같은 id 로 나갔다 들어와 이렇게 된다)
       this.cancelJoin(id, false)
       return
     }
-    if (this.dropped.has(idx)) return
-    // 투기장 팀전은 한 명만 빠져도 짝이 안 맞아 그 자리에서 끝낸다 (덕 규칙)
-    if (isTeamMatch(this.state) && this.state.phase !== 'over') {
+    if (act === 'abort') {
       if (this.isHost) this.cfg.link?.sendCtl({ t: 'abort', p: idx })
       this.abortMatch(idx)
       return
     }
-    this.dropped.add(idx)
-    this.lockstep?.drop(idx)
-    if (idx === 0) {
-      // 호스트가 나가면 방은 끝. 던전이면 **지금 판 그대로 혼자 이어하기**를 고를 수 있다(2026-09-19 M8) —
-      // 판은 모두가 똑같이 들고 있으므로(락스텝) 내 것을 그대로 쓰면 된다
-      // 여기서 창을 닫아 버려도 지금까지 키운 것이 남게 먼저 저장한다 (2026-11-12 — 멈춘 동안에는 30초 자동 저장이 돌지 않는다)
-      this.saveMine(false)
-      const buttons = [{ label: '로비로', primary: !this.canContinueSolo(), onClick: () => this.exit() }]
-      if (this.canContinueSolo()) buttons.unshift({ label: '혼자 이어하기', primary: true, onClick: () => this.continueSolo() })
-      this.showOverlay(
-        '호스트가 나갔습니다',
-        this.canContinueSolo() ? '방이 닫혔습니다. 지금 판을 그대로 혼자 이어 갈 수 있습니다(봇 동료는 함께 남습니다).' : '방이 닫혔습니다.',
-        buttons,
-      )
-      this.paused = true
+    if (act === 'hostGone') {
+      this.dropped.add(idx)
+      this.lockstep?.drop(idx)
+      this.showParted(left ? 'left' : 'lost')
       return
     }
-    if (this.isHost) {
-      // 나가면 곧 자리를 비운다. 비어야 남들이 **난입**으로 들어올 수 있다.
-      // (락스텝은 이미 그 사람 입력을 빈 입력으로 채우므로 경기는 멈추지 않는다)
-      const tick = this.state.tick + Session.DROP_DELAY_TICKS
-      this.pendingDrops.push({ p: idx, tick })
-      this.cfg.link?.sendCtl({ t: 'drop', p: idx, tick })
-      this.message = `${this.names[idx]} 나감 · 빈 자리는 난입으로 채워집니다`
-      setTimeout(() => {
-        if (this.message.startsWith(this.names[idx])) this.message = ''
-      }, 4000)
-    }
+    // 나가면 곧 자리를 비운다. 비어야 남들이 **난입**으로 들어올 수 있다.
+    // (락스텝은 이미 그 사람 입력을 빈 입력으로 채우므로 경기는 멈추지 않는다)
+    this.dropSeat(idx)
+    this.message = `${this.names[idx]} 나감 · 빈 자리는 난입으로 채워집니다`
+    setTimeout(() => {
+      if (this.message.startsWith(this.names[idx])) this.message = ''
+    }, 4000)
+  }
+
+  /**
+   * 방장과 떨어졌다 (partedView): 던전이면 **지금 판 그대로 혼자 이어하기**를 고를 수 있다(2026-09-19 M8) — 판은 모두가 똑같이 들고 있으므로
+   * (락스텝) 내 것을 그대로 쓰면 된다. 여기서 창을 닫아 버려도 지금까지 키운 것이 남게 먼저 저장한다 (2026-11-12 — 멈춘 동안에는 30초 자동 저장이 돌지 않는다)
+   */
+  private showParted(kind: Parted, why = ''): void {
+    clearTimeout(this.backTimer)
+    this.backTimer = 0
+    this.saveMine(false)
+    this.paused = true
+    const me = this.state.players[this.cfg.localPlayer]
+    const v = partedView(kind, this.canContinueSolo(), !!this.cfg.onRestart && !this.joiningIn && !!me && !me.out && !isTeamMatch(this.state), why)
+    const on = { back: { label: '다시 들어가기', onClick: () => this.comeBack() }, solo: { label: '혼자 이어하기', onClick: () => this.continueSolo() }, lobby: { label: '로비로', onClick: () => this.exit() } }
+    this.showOverlay(v.title, v.desc, v.buttons.map((b, i) => ({ ...on[b], primary: i === 0 })))
+  }
+
+  /**
+   * 다시 들어가기 (2026-12-22): 이 창 그대로 같은 방에 난입한다. Trystero 는 끊긴 뒤에도 방을 계속 알리므로 망이 돌아오면 방장과 다시 붙는다 —
+   * 붙어 있으면 곧바로, 아니면 붙는 순간(onPeerJoin → askBack) 자리를 달라고 한다. 로비를 거치지 않아, 못 찾아도 혼자 이어하기가 남는다
+   */
+  private backTimer = 0
+  private comeBack(): void {
+    this.waitBack('방장을 찾고 있습니다. 몇 초 걸립니다.')
+    this.askBack()
+  }
+
+  private waitBack(desc: string): void {
+    clearTimeout(this.backTimer)
+    this.backTimer = window.setTimeout(() => this.showParted('missed'), COME_BACK_MS)
+    this.showOverlay('다시 들어가는 중…', desc, [{ label: '그만두기', primary: false, onClick: () => this.showParted('lost') }])
+  }
+
+  /** 다시 들어가기를 눌렀고 방장과 붙어 있으면 자리를 달라고 한다 */
+  private askBack(): void {
+    const host = this.cfg.peerIds?.[0]
+    const me = this.state.players[this.cfg.localPlayer]
+    if (!this.backTimer || !host || !me || !this.cfg.link?.peers.has(host)) return
+    this.cfg.link.sendCtl({ t: 'joinAsk', char: me.char, name: this.cfg.names?.[this.cfg.localPlayer] ?? '', sheet: this.mySheet(), ver: APP_VERSION }, host)
+    // 방장이 살아 있다 — 앞사람이 앉는 동안 줄을 서기도 하니 제한 시간을 새로 센다
+    this.waitBack('방장과 다시 연결됐습니다. 자리를 기다리는 중입니다.')
+  }
+
+  /**
+   * 끊긴 순간의 내 캐릭터 한 벌 (레벨 · 장비 · 가방 · 퀘스트). 세이브가 아니라 판에서 뜬다 — 하드코어는 던전에서 저장하지 않아
+   * 세이브로 돌아오면 이번에 얻은 것을 잃는다(같은 판으로 돌아오는 것이라 잃을 까닭이 없다). 난이도 칸은 commitSheet 와 같은 규칙
+   */
+  private mySheet(): Sheet {
+    const me = this.state.players[this.cfg.localPlayer]
+    const base = sheetOf(me.char)
+    const tier = this.state.tier ?? 0
+    if (tier === 0) return { ...base, ...playerSheet(me) }
+    const tq = (base.tq ?? []).slice()
+    const twps = Array.from({ length: tier + 1 }, (_, i) => base.twps?.[i] ?? 0)
+    tq[tier] = me.quests
+    twps[tier] = me.wps
+    return { ...base, ...playerSheet(me), quests: base.quests, wps: base.wps, tq, twps }
+  }
+
+  /** 방장이 판을 보내 줬다: 이 세션을 접고 같은 통로로 새로 연다 (로비에서 난입할 때와 같은 설정 — game/resume.ts) */
+  private enterBack(m: Extract<CtlMessage, { t: 'resume' }>): void {
+    const link = this.cfg.link
+    const restart = this.cfg.onRestart
+    if (!link || !restart) return
+    clearTimeout(this.backTimer)
+    const chatLog = this.chat?.history()
+    // 통로는 새 세션이 이어 쓴다 — dispose 가 닫지 않게 떼어 낸다
+    link.detach()
+    this.cfg = { ...this.cfg, link: undefined }
+    this.dispose()
+    restart({ ...resumeConfig(m, link), chatLog })
   }
 
   /**
@@ -1642,8 +1738,7 @@ export class Session {
    */
   private kickSeat(idx: number): void {
     if (!this.isHost || idx === this.cfg.localPlayer || this.dropped.has(idx)) return
-    let id: string | undefined
-    for (const [pid, i] of this.peerIndex) if (i === idx) id = pid
+    const id = this.peerOf(idx)
     const name = this.names[idx] ?? `${idx + 1}번`
     banPeer(this.cfg.link?.code ?? '', id, this.cfg.names?.[idx])
     this.cfg.link?.sendCtl({ t: 'kick', p: idx })
@@ -1720,13 +1815,7 @@ export class Session {
     for (const d of this.pendingDrops) {
       if (d.tick <= t) {
         dropPlayer(this.state, d.p)
-        // 호스트가 **나를** 비웠다(내 입력이 오래 안 갔다): 판에 남아 있어 봐야 유령이다 → 안내하고 로비로
-        if (d.p === this.cfg.localPlayer && !this.isHost && this.overlay.hidden) {
-          this.showOverlay('연결이 끊겼습니다', '내 입력이 한동안 방에 닿지 않아 자리가 비워졌습니다. 로비에서 다시 난입할 수 있습니다.', [
-            { label: '로비로', primary: true, onClick: () => this.exit() },
-          ])
-          this.paused = true
-        }
+        this.reseatBot(d.p)
       } else keep.push(d)
     }
     this.pendingDrops = keep
@@ -1811,8 +1900,11 @@ export class Session {
       case 'drop': {
         if (this.peerIndex.get(from) !== 0) return
         this.dropped.add(m.p)
-        this.lockstep?.drop(m.p)
+        this.lockstep?.drop(m.p, m.last + 1)
         this.pendingDrops.push({ p: m.p, tick: m.tick })
+        // 방장이 **나를** 비웠다(내 입력이 오래 안 갔다): 판에 남아 있어 봐야 유령이다. 비우는 틱까지 기다리지 않는다 — 멈춰 있으면 그 틱이
+        // 오지 않아 안내도 없이 갇혔다 (2026-12-22)
+        if (m.p === this.cfg.localPlayer) this.showParted('seat')
         break
       }
       case 'joinAsk': {
@@ -1836,7 +1928,7 @@ export class Session {
         break
       }
       case 'inputsPlease': {
-        this.lockstep?.resendTo(from)
+        this.lockstep?.resendTo(from, Number(m.from) || 0)
         break
       }
       case 'joinLive': {
@@ -1846,7 +1938,7 @@ export class Session {
           this.peerIndex.set(m.id, m.p)
           if (this.cfg.peerIds) this.cfg.peerIds[m.p] = m.id
         }
-        this.pendingJoins.push({ p: m.p, tick: m.tick, char: m.char as CharacterId, team: m.team, name: m.name, sheet: m.sheet })
+        this.pendingJoins.push({ p: m.p, tick: m.tick, char: m.char as CharacterId, team: m.team, name: m.name, id: m.id, sheet: m.sheet, bot: !!m.bot })
         if (m.id === this.cfg.link?.selfId) this.message = '들어갑니다…'
         break
       }
@@ -1947,7 +2039,13 @@ export class Session {
         if (this.peerIndex.get(from) === 0) this.restart(m.seed)
         break
       case 'leave':
-        this.onPeerGone(from)
+        this.onPeerGone(from, true)
+        break
+      case 'resume':
+        if (this.backTimer && this.peerIndex.get(from) === 0) this.enterBack(m)
+        break
+      case 'rejoinNo':
+        if (this.backTimer && this.peerIndex.get(from) === 0) this.showParted('missed', m.why)
         break
       default:
         break
@@ -2166,6 +2264,8 @@ export class Session {
           this.joiningIn = false
           this.spectate = -1
           this.message = ''
+          // 판을 열 때 알린 자동 줍기 등급은 관전하는 동안의 입력이라 버려졌다 — 앉은 뒤에 다시 (2026-12-22)
+          this.input.queueCmd(CMD_AUTOPICK, loadAutoPick())
         }
       }
       this.acc -= TICK_MS
@@ -3225,17 +3325,23 @@ export class Session {
     const seated = this.peerIndex.get(peerId)
     if (seated !== undefined && !this.dropped.has(seated)) return
     if (this.pendingRejoin) {
-      if (this.pendingRejoin.peerId === peerId) return
-      this.cfg.link?.sendCtl({ t: 'rejoinNo', why: '다른 사람이 먼저 들어오는 중입니다' }, peerId)
+      if (this.pendingRejoin.peerId === peerId || this.joinQueue.some((q) => q.peerId === peerId)) return
+      // 한 번에 한 사람씩 앉는다 — 뒤에 온 사람은 줄을 선다. 방장의 망이 잠깐 끊기면 모두가 거의 같이 "다시 들어가기" 를 누른다 (2026-12-22 —
+      // 전에는 "다른 사람이 먼저 들어오는 중입니다" 로 돌려보내 다시 눌러야 했다)
+      this.joinQueue.push({ char, name, peerId, sheet })
       return
     }
-    // 아무도 없는 자리 → 없으면 용병 자리 (용병은 그 사람이 들어오는 틱에 물러난다)
-    const slot = joinSeat(this.state)
+    // 아무도 없는 자리 → 용병 자리 → 방 봇 자리 (앉아 있던 쪽은 그 사람이 앉는 틱에 물러난다). 앞사람이 앉기로 한 자리는 뺀다 —
+    // 판에서는 앉는 틱까지 빈 자리로 보여, 곧바로 이어 난입한 사람이 같은 자리를 받았다 (2026-12-22)
+    let slot = joinSeat(this.state, this.cfg.bots, char, (i) => this.pendingJoins.some((j) => j.p === i))
+    // 꽉 찼어도 막 나간 사람의 자리(3초 뒤 빈다)가 있으면 그 자리 — 잠깐 끊긴 사람이 곧바로 돌아올 때. 판은 그 자리가 빈 뒤에 보낸다(serveJoin)
+    if (slot < 0 && this.pendingDrops.length > 0) slot = this.pendingDrops[0].p
     if (slot < 0) {
       this.cfg.link?.sendCtl({ t: 'rejoinNo', why: '자리가 없습니다' }, peerId)
       return
     }
-    // 이제 그 사람의 입력 패킷을 이 자리 것으로 받는다 (아직 기다리지는 않는다 — 자리는 dropped 그대로)
+    this.lockstep?.forgetComing(slot)
+    // 이제 그 사람의 입력 패킷을 이 자리 것으로 받는다 (아직 기다리지는 않는다 — 빈 자리는 dropped 그대로 · 봇 자리는 봇이 그대로 움직인다)
     this.peerIndex.set(peerId, slot)
     // 다음에 난입하는 사람에게 넘겨줄 목록에도 넣는다 (빠지면 그 사람이 이 사람 입력을 못 받는다)
     if (this.cfg.peerIds) this.cfg.peerIds[slot] = peerId
@@ -3258,8 +3364,18 @@ export class Session {
    */
   private serveJoin(): void {
     const r = this.pendingRejoin
-    if (!r) return
+    if (!r) {
+      const q = this.joinQueue.shift()
+      if (q && this.cfg.link?.peers.has(q.peerId)) this.onJoinAsk(q.char, q.name, q.peerId, q.sheet)
+      return
+    }
     if (!r.sent) {
+      // 앉거나 나가기로 정해진 사람이 있으면 그 틱이 지난 뒤의 판을 보낸다 — 그 약속은 이미 있던 사람들에게만 알려서, 지금 판으로 들어오면
+      // 나간 사람의 입력을 기다리거나 막 앉은 사람을 빈 자리로 알고 어긋났다 (2026-12-22 · 길어야 4초)
+      if (this.pendingJoins.length > 0 || this.pendingDrops.length > 0) {
+        r.deadline = performance.now() + Session.JOIN_TIMEOUT_MS
+        return
+      }
       r.sent = true
       const cfg = {
         chars: this.cfg.chars,
@@ -3298,7 +3414,8 @@ export class Session {
       const live = { t: 'joinLive' as const, p: r.p, tick, char: r.char, team: r.team, name: r.name, id: r.peerId, sheet: r.sheet }
       this.cfg.link?.sendCtl(live)
       this.tellViewerMarks(r.peerId)
-      this.pendingJoins.push({ p: r.p, tick, char: r.char, team: r.team, name: r.name, sheet: r.sheet })
+      this.pendingJoins.push({ p: r.p, tick, char: r.char, team: r.team, name: r.name, id: r.peerId, sheet: r.sheet })
+      if (this.cfg.bots?.[r.p]) this.lockstep?.endBot(r.p, tick)
       this.pendingRejoin = null
       return
     }
@@ -3324,7 +3441,9 @@ export class Session {
     this.pendingJoins = this.pendingJoins.filter((j) => j.p !== p)
     if (this.peerIndex.get(peerId) === p) this.peerIndex.delete(peerId)
     if (this.cfg.peerIds && this.cfg.peerIds[p] === peerId) this.cfg.peerIds[p] = ''
-    this.lockstep?.drop(p)
+    // 봇이 앉아 있던 자리면 봇이 그대로 이어 간다
+    if (this.cfg.bots?.[p]) this.lockstep?.forgetComing(p)
+    else this.lockstep?.drop(p)
     if (this.joiningIn && peerId === this.cfg.link?.selfId) this.leaveAsRejected('연결이 늦어 들어가지 못했습니다')
   }
 
@@ -3338,8 +3457,8 @@ export class Session {
   }
 
   /**
-   * 난입자: 호스트가 준 피어 목록(자리에 있는 사람들)과 전부 연결되면 호스트에게 알린다.
-   * 호스트는 이걸 받고 나서야 활성화 틱을 정한다 — 그래야 어느 게스트도 내 입력을 못 받아 멈추는 일이 없다.
+   * 난입자: 방장과 붙어 있고 화면이 고르게 그려지면 호스트에게 알린다. 다른 손님과는 못 붙어도 된다 — 방장이 서로의 입력을 넘겨준다
+   * (2026-12-22: 전에는 자리에 있는 모두와 붙어야 해서, 한 사람과라도 못 붙는 망이면 몇 번을 눌러도 "연결이 늦어 들어가지 못했습니다"였다)
    */
   private checkJoinReady(): void {
     if (!this.joiningIn || this.joinReadySent) return
@@ -3350,8 +3469,7 @@ export class Session {
     // 가려진 탭(화면 신호가 없다) · 아주 느린 PC 는 5초 뒤 그냥 알린다 (방장은 12초를 기다린다 — JOIN_TIMEOUT_MS)
     if (this.joinWarm < 90 && performance.now() - this.joinOpenAt < 5000) return
     const ids = this.cfg.peerIds ?? []
-    const need = this.state.players.map((p, i) => (p.left || p.merc >= 0 ? '' : ids[i] ?? '')).filter((id) => id && id !== link.selfId)
-    if (need.some((id) => !link.peers.has(id))) return
+    if (!link.peers.has(ids[0])) return
     this.joinReadySent = true
     link.sendCtl({ t: 'joinReady' }, ids[0])
     this.message = '연결 완료 · 자리를 기다리는 중…'
@@ -3366,18 +3484,44 @@ export class Session {
       if (j.tick <= t) {
         const js = j.sheet ? sanitizeSheet(j.sheet) : undefined
         const jt = this.state.tier ?? 0
-        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, js ? { ...js, quests: tierQuests(js, jt), wps: jt > 0 ? (js.twps?.[jt] ?? 0) : js.wps } : undefined)
+        const wasBot = this.cfg.bots?.[j.p] === true
+        if (wasBot && this.isHost) this.lentBots.set(j.p, this.state.players[j.p].char)
+        // 봇의 기록은 이 판 난이도 것으로 만들어 왔다(reseatBot) — 사람 것만 난이도 칸을 고른다
+        joinPlayer(this.state, this.mapOf, j.p, j.char, j.team, js && !j.bot ? { ...js, quests: tierQuests(js, jt), wps: jt > 0 ? (js.twps?.[jt] ?? 0) : js.wps } : js, j.bot ? 0 : -1)
         this.cfg.chars[j.p] = j.char
         if (this.cfg.names) this.cfg.names[j.p] = j.name
         if (this.cfg.teams) this.cfg.teams[j.p] = j.team
+        if (this.cfg.bots || j.bot) (this.cfg.bots ??= this.cfg.chars.map(() => false))[j.p] = !!j.bot
+        // 이 자리에 전에 앉았던 사람은 잊는다 — 같은 창에서 다시 난입하면 "이미 앉아 있는 사람" 으로 알고 답하지 않았다
+        for (const [id, i] of this.peerIndex) if (i === j.p && id !== j.id) this.peerIndex.delete(id)
+        if (this.cfg.peerIds) this.cfg.peerIds[j.p] = j.id
         this.names = this.computeNames()
         this.makeBotFor(j.p)
         this.dropped.delete(j.p)
-        // 이 틱 전의 입력은 모두 빈 입력으로 (난입자는 관전 중에도 입력을 보내고 있었다)
-        this.lockstep?.activate(j.p, j.tick)
+        // 이 틱 전의 입력은 모두 빈 입력으로 (난입자는 관전 중에도 입력을 보내고 있었다) · 봇이 앉아 있던 자리면 그 전은 봇 것 그대로
+        if (j.bot) this.lockstep?.seatBot(j.p, j.tick)
+        else this.lockstep?.activate(j.p, j.tick)
+        // 앉기로 하고 그 틱 전에 나간 사람: 약속대로 앉혔다가 곧바로 비운다 (전에는 오지 않을 입력을 12초 기다렸다 — 2026-12-22)
+        if (this.isHost && !j.bot && !this.cfg.link?.peers.has(j.id)) this.dropSeat(j.p)
       } else keep.push(j)
     }
     this.pendingJoins = keep
+  }
+
+  /**
+   * 방장: 난입한 사람에게 내준 봇 자리가 다시 비었다 → 봇이 다시 앉는다. 봇은 방장의 지금 레벨 · 장비 수준으로 새로 만든다(처음 앉을 때와 같은 규칙 —
+   * sheetsFor). 그 자리에 앉으려는 사람이 이미 있거나 방에 봇을 두지 않았으면 빈 자리로 둔다
+   */
+  private reseatBot(p: number): void {
+    const char = this.lentBots.get(p)
+    const lead = this.state.players[0]
+    if (!this.isHost || !char || !lead || this.pendingRejoin?.p === p || this.state.phase === 'over') return
+    this.lentBots.delete(p)
+    const tick = this.state.tick + Session.JOIN_LEAD_TICKS
+    const team = this.cfg.teams?.[p] ?? p
+    const sheet = botSheet(char, lead.level, gearLevelOf(playerSheet(lead)), this.cfg.seed + p * 977 + tick, lead.quests, questPoints(lead.quests), lead.mlv)
+    this.cfg.link?.sendCtl({ t: 'joinLive', p, tick, char, team, name: '', id: '', sheet, bot: 1 })
+    this.pendingJoins.push({ p, tick, char, team, name: '', id: '', sheet, bot: true })
   }
 
   /** 난입한 자리의 봇 기억을 새로 만든다 (봇이 조종하던 자리였을 수 있다) */
@@ -3468,7 +3612,11 @@ export class Session {
 
   private exit(): void {
     this.saveMine(true)
-    if (this.cfg.link) this.cfg.link.sendCtl({ t: 'leave' })
+    if (this.cfg.link) {
+      // 마지막 입력을 잃지 않는 줄로 한 번 더 — 빠른 채널에서 마지막 패킷을 누구만 잃으면 나간 틱이 사람마다 달라 어긋난다 (2026-12-22)
+      for (const id of this.cfg.link.peers) this.lockstep?.resendTo(id, this.state.tick - 30)
+      this.cfg.link.sendCtl({ t: 'leave' })
+    }
     this.dispose()
     this.cfg.onExit()
   }
@@ -3476,6 +3624,7 @@ export class Session {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    clearTimeout(this.backTimer)
     this.chat?.dispose()
     this.chat = null
     this.unlistenStream?.()

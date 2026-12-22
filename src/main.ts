@@ -62,7 +62,7 @@ function showLobby(): void {
   if (location.search.includes('shot=1')) (window as unknown as { __lobby: Lobby }).__lobby = lobby
 }
 
-/** 게임 세션 열기 — 로비에서, 그리고 "혼자 이어하기"(호스트가 나갔을 때 지금 판 그대로)에서 */
+/** 게임 세션 열기 — 로비에서, 그리고 게임 창에서 "혼자 이어하기"(방장이 나갔을 때 지금 판 그대로) · "다시 들어가기"(연결만 끊겼을 때)에서 */
 function startSession(cfg: Omit<SessionConfig, 'onExit' | 'onRestart'>): void {
   app.innerHTML = ''
   setInLobby(false)

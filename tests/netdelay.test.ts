@@ -30,6 +30,7 @@ function laggyMesh(lag: number, loss = 0) {
       onPeerJoin: () => {},
       onPeerLeave: () => {},
       leave: () => {},
+      lacking: () => [],
     }) as unknown as RoomLink
   const tick = () => {
     now++
