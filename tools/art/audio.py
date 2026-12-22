@@ -57,6 +57,12 @@ def score(paths, text):
     return out
 
 
+def punch(a, once):
+    """때리는 소리는 첫머리가 가장 커야 한다 (once = 한 발만 — 뒤에 또 터지면 깎는다)"""
+    e = np.abs(trim(a)).max(1); n = 441; e = e[:len(e) // n * n].reshape(-1, n).max(1); pk = e.max() + 1e-9
+    return 0.12 * e[:7].max() / pk + (0.12 * (1 - (e[30:].max() if len(e) > 30 else 0) / pk) if once else 0)
+
+
 def trim(a, lead=0.003, floor=-46):
     e = np.abs(a).max(1); pk = e.max() + 1e-9; on = np.argmax(e > pk * 0.06); a = a[max(0, on - int(SR * lead)):]
     e = np.convolve(np.abs(a).max(1), np.ones(441) / 441, 'same'); last = np.nonzero(e > pk * 10 ** (floor / 20))[0]; a = a[:min(len(a), (last[-1] if len(last) else len(a)) + 800)]
@@ -84,7 +90,9 @@ for kind, n, v in todo:
     else:
         fs = sorted(f'{SRC}/{f}' for f in os.listdir(SRC) if f.rsplit('_', 1)[0] == n and f.endswith('.flac'))
         if not fs: continue
-        sc = score(fs, v[0]); order = sorted(range(len(fs)), key=lambda i: -sc[i]); print(n, [f'{fs[i].rsplit("_", 1)[1][:-5]}:{sc[i]:.2f}' for i in order], flush=True)
+        sc = score(fs, v[0])
+        if kind == 'sfx' and n.startswith(('g_', 'boom', 'impact', 'casing', 'swipe', 'drum', 'anvil')): sc = [c + punch(load(f, 1), n.startswith('g_')) for c, f in zip(sc, fs)]
+        order = sorted(range(len(fs)), key=lambda i: -sc[i]); print(n, [f'{fs[i].rsplit("_", 1)[1][:-5]}:{sc[i]:.2f}' for i in order], flush=True)
         if kind == 'music': a = solid(load(fs[order[0]])); a = loop(a, 5); a *= 10 ** ((-19 - loud(a, 3)) / 20); save(np.clip(a, -0.98, 0.98), f'{ROOT}/public/music/{n}.ogg', 3)
         elif kind == 'loop': a = loop(load(fs[order[0]]), 3); a *= 10 ** ((-26 - loud(a, 3)) / 20); save(np.clip(a, -0.98, 0.98), f'{ROOT}/public/sfx/{n}_0.ogg', 2)
         else:

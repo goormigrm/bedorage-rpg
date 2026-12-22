@@ -17,6 +17,8 @@ STYLE = {
     'item': 'Single inventory item icon for an AAA action RPG: {}. Highly detailed realistic painted render, three-quarter view, centered, fills the frame, crisp edges, strong rim light, plain light grey background, no text, no cast shadow.',
     'place_d': 'Epic loading screen key art for an AAA dark fantasy action RPG: {}. Wide cinematic environment painting, volumetric light, rich detail, moody dramatic composition, dark lower third, no people, no text, no logo.',
     'place_b': 'Charming loading screen key art for a premium colorful family adventure game: {}. Wide cinematic environment painting, soft 3D toy look, bright daylight, saturated pastel colors, rich detail, no people, no text, no logo.',
+    'story_d': 'Cinematic cutscene painting for an AAA dark fantasy action RPG: {}. Masterful painterly digital illustration, dramatic volumetric light, rich color contrast, emotional storytelling composition, the lower quarter darker and calm, no text, no letters, no logo.',
+    'story_b': 'Still frame from a premium 3D animated family film: {}. Soft global illumination, saturated pastel colors, rich toy like detail, joyful storytelling composition, no text, no letters, no logo.',
     'fx': 'Visual effects sprite: {}. Centered, isolated on a pure solid black background, fills most of the frame without touching the edges, high detail, monochrome white and grey unless fire, no text.',
     'ink': 'Texture decal: {}. Viewed exactly from straight above, flat, isolated on a pure solid white background, glossy wet highlights, high detail, centered, does not touch the edges, no text, no shadow.',
     'hud': 'Game user interface element: {}. Highly detailed realistic metal render, soft studio light, plain pure black background, no text.',
@@ -24,7 +26,7 @@ STYLE = {
 U = json.load(open(f'{HERE}/ui.json')); C = json.load(open(f'{HERE}/chars.json')); K = json.load(open(f'{HERE}/kit.json'))
 W = {n[2:]: n[2:] for n in K if n.startswith('w_') and 'water' not in n and n not in ('w_bow', 'w_shield')} | {'pistol': 'smg', 'revolver': 'smg', 'cello': 'violin'}
 
-SIZE = {'skill': (768, 768), 'place': (1536, 864), 'fx': (768, 768), 'ink': (768, 768)}
+SIZE = {'skill': (768, 768), 'place': (1536, 864), 'story': (1536, 864), 'fx': (768, 768), 'ink': (768, 768)}
 
 THING = {'npc_stash': 'd_stash', 'npc_trial': 'd_trial', 'npc_trial_b': 'b_trial'}  # 사람이 아닌 마을 자리: 소품 그림
 
@@ -48,6 +50,12 @@ def fit(im, size, pad=0.04, top=None):
     o = Image.new('RGBA', (size, size)); o.paste(im, ((size - im.width) // 2, (size - im.height) // 2 if not top else size - im.height)); return o
 
 
+# 이야기 그림의 주인공 넷: 바탕 그림 한 장씩 + 생김새를 글로도 적어야 서로 섞이지 않는다
+CREW = ['cheolmyeon', 'chim', 'dangun', 'oknyang']
+CREW_TEXT = 'these four different egg shaped cartoon characters, each looking exactly like its own reference image: (1) a red-orange egg with wild spiky black hair and a black shirt, (2) a yellow egg with a maroon baseball cap, black mustache and white tank top, (3) an egg with a glossy black bowl cut, blue sunglasses and a blue polka dot jacket with a white bow tie, (4) an orange and white tabby cat egg in a yellow hoodie, all four'
+WHO = {'crew': (CREW, CREW_TEXT), 'npc_elder': (['npc_elder'], 'the egg shaped cartoon grandfather exactly like the reference image, with a round egg body and no neck,'), 'npc_momo': (['npc_momo'], 'the egg shaped cartoon park guide girl exactly like the reference image, with a round egg body and no neck,')}
+
+
 def hollow(im, size):
     """테두리만: 바깥(모서리)과 가운데의 검은 곳을 투명하게, 테두리에 꼭 맞게 자른다"""
     a = np.asarray(im.convert('RGB')).astype(np.float32); d = ndimage.gaussian_filter(a.max(2), 1) < 20
@@ -69,8 +77,8 @@ for n in names:
         if l: ImageDraw.Draw(im).text(l['face'][:2], l['text'], fill=l['color'], font=ImageFont.truetype(FONT, l['face'][2]), anchor='mm')
     else:
         png = f'{SRC}/{grp}_{name}.png'
-        if not os.path.exists(png): subprocess.run([sys.executable, f'{HERE}/art.py', 'img', png, STYLE[grp + name[1::-1] if grp == 'place' else grp].format(U[n]), '--seed', '1', '--w', str(SIZE.get(grp, (1024, 1024))[0]), '--h', str(SIZE.get(grp, (1024, 1024))[1])], check=True)
+        if not os.path.exists(png): subprocess.run([sys.executable, f'{HERE}/art.py', 'img', png, STYLE[grp + name[1::-1] if grp in ('place', 'story') else grp].format(U[n].format(**{k: t for k, (_, t) in WHO.items()})), *[a for k, (cs, _) in WHO.items() if f'{{{k}}}' in U[n] for c in cs for a in ('--ref', f'{A}/char/{c}_{C[c]["seed"]}.png')], '--seed', '1', '--w', str(SIZE.get(grp, (1024, 1024))[0]), '--h', str(SIZE.get(grp, (1024, 1024))[1])], check=True)
         if grp in ('fx', 'ink'): continue  # fx.py 가 묶는다
-        im = Image.open(png).convert('RGB').crop((88, 0, 1448, 765)) if grp == 'place' else Image.open(png).convert('RGB').resize((128, 128), Image.LANCZOS) if grp == 'skill' else fit(cut(png), 128) if grp == 'item' else Image.open(png)
+        im = Image.open(png).convert('RGB').crop((88, 0, 1448, 765)) if grp in ('place', 'story') else Image.open(png).convert('RGB').resize((128, 128), Image.LANCZOS) if grp == 'skill' else fit(cut(png), 128) if grp == 'item' else Image.open(png)
         if grp == 'hud': im = hollow(im, 256 if name.startswith('slot') else 512)
-    im.save(out, quality=80 if grp == 'place' else 88, method=6)
+    im.save(out, quality=80 if grp in ('place', 'story') else 88, method=6)

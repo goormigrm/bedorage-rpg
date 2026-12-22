@@ -214,7 +214,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   const made: THREE.InstancedMesh[] = []
   if (hd?.grass && sp) {
     const g = buildGrass(map, sp, hd.grass, swayT)
-    group.add(...g.meshes)
+    for (const m of g.meshes) group.add(m)
     made.push(...g.meshes)
     disposables.push(g)
   }
@@ -316,12 +316,12 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   const mason = hd?.mason && buildMason({ w: map.w, h: map.h, vis, isWall }, hd.mason)
   ready = Promise.all([ready, loadProps(bright)])
   if (mason) {
-    group.add(...mason.meshes)
+    for (const m of mason.meshes) group.add(m)
     disposables.push(mason)
     ready = Promise.all([ready, mason.ready])
   }
   if (kit) {
-    group.add(...kit.rest)
+    for (const m of kit.rest) group.add(m)
     made.push(...kit.rest)
     ready = Promise.all([ready, kit.ready])
   } else if (bwall) bwall({ map, vis, t, wallH: look.wallH, inst, put, isWall, isFloor, shade: groundShade, toy, disposables })
@@ -488,7 +488,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   const crateFrom = group.children.length
   const crates = tilesOf(TILE_CRATE)
   const cc = new THREE.Color(t.crate)
-  if (kit) group.add(...kit.cover)
+  if (kit) for (const m of kit.cover) group.add(m)
   else if (bright && look.crate === 'coffin') {
     // 선물 상자: 둥근 모서리 색 상자 + 흰 리본 두 줄 + 큰 나비 매듭 (그래픽 개편 C — 매듭을 키우고 비스듬히)
     const box = inst(new RoundedBoxGeometry(0.66, 0.52, 0.66, 1, 0.05).translate(0, 0.26, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), crates.length)

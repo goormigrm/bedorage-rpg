@@ -55,3 +55,15 @@ for n in FX:
     c = fit(*light(n.lstrip('-')), 4, n == 'bolt'); cells.append(c.transpose(Image.FLIP_LEFT_RIGHT).rotate(130, Image.BICUBIC) if n[0] == '-' else c)
 sheet(cells, 4, 'atlas')
 sheet([fit(*ink(n), 5) for n in INK], 3, 'decal')
+
+
+def glow(name, box, size):
+    """검은 바탕 빛 그림 (더하기로 그리니 투명은 필요 없다): box = 잘라 낼 자리 (0~1)"""
+    im = Image.open(f'{A}/fx_{name}.png').convert('L'); w, h = im.size
+    im = im.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
+    if name == 'beam': o = Image.new('L', (im.width * 2, im.height)); o.paste(im, (0, 0)); o.paste(im.transpose(Image.FLIP_LEFT_RIGHT), (im.width, 0)); im = o  # 이어 붙게 거울로
+    im = im.resize(size, Image.LANCZOS).point(lambda v: round((max(0, v - 6) / 249) ** (1.7 if name in ('ring', 'ray') else 1) * 255)); im.save(f'{OUT}/{name}.webp', quality=84, method=6); print(name, os.path.getsize(f'{OUT}/{name}.webp') // 1024, 'KB')
+
+
+# 스킬 빛 (src/render3d/skillfx.ts)
+for n, b, s in [('ring', (0.02, 0.02, 0.98, 0.98), (512, 512)), ('ray', (0.02, 0.0, 0.98, 1), (512, 512)), ('beam', (0, 0.3, 0.36, 0.7), (512, 128)), ('shaft', (0.3, 0, 0.7, 1), (256, 512)), ('circle_d', (0.08, 0.08, 0.92, 0.92), (512, 512)), ('circle_b', (0.08, 0.08, 0.92, 0.92), (512, 512))]: glow(n, b, s)

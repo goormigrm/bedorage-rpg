@@ -364,3 +364,16 @@ const AIR: Record<'b' | 'd', HdLook['env']> = {
 export const airOf = (mapId: string, bright: boolean): HdLook['env'] => hdLook(mapId, bright)?.env ?? AIR[bright ? 'b' : 'd']
 
 export const hdLook = (mapId: string, bright: boolean): HdLook | undefined => HD[`${bright ? 'b' : 'd'}_${mapId}`]
+
+/** 밤 파랑을 눌러 준다: 하늘 · 달빛 · 안개를 회색 쪽으로 — 파랑이 진하면 장난감 같고, 불빛 · 피 · 전리품 빛이 묻힌다 */
+const calm = (hex: number, k: number): number => {
+  const c = [hex >> 16, (hex >> 8) & 255, hex & 255]
+  const g = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11
+  return c.reduce((v, x) => (v << 8) | Math.round(x + (g - x) * k), 0)
+}
+for (const l of new Set(Object.keys(HD).filter((id) => id.startsWith('d_')).map((id) => HD[id]))) {
+  if ((l.env.top & 255) <= l.env.top >> 16) continue // 붉은 하늘은 그대로
+  l.env = { ...l.env, top: calm(l.env.top, 0.42), horizon: calm(l.env.horizon, 0.4), sun: calm(l.env.sun, 0.35) }
+  l.sun = { ...l.sun, color: calm(l.sun.color, 0.35) }
+  l.fog = { ...l.fog, color: calm(l.fog.color, 0.45) }
+}

@@ -34,6 +34,7 @@ export const asSkin = (v: unknown): Skin => (v === 'bright' ? 'bright' : 'dark')
 export function setSkin(s: Skin): void {
   if (s === current) return
   current = s
+  if (typeof document !== 'undefined') document.documentElement?.classList?.toggle('skin-bright', s === 'bright') // 창 · 로비 색 (style.css .skin-bright)
   applyText(s)
   for (const f of [...fns]) f(s)
 }

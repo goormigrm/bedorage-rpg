@@ -751,8 +751,6 @@ export class Session {
   /** 렌더러를 만들고 세션 쪽 설정을 건다 (처음 · 분위기를 바꿀 때) */
   private makeRenderer(prev?: Renderer3D): void {
     this.renderer = new Renderer3D(this.stage, this.map, prev)
-    // 창(가방 · 마을 · 스킬 …) 색: 철면수심전용은 캔디 나이트 (style.css .skin-bright — 2026-10-08 퀄리티 4단계)
-    this.stage.classList.toggle('skin-bright', isBright())
     this.renderer.setRealMonsters(realMonstersOn())
     this.renderer.setSummonLabel((by, seq) => {
       const i = this.donNames.get(`${by}:${seq}`)
@@ -2895,7 +2893,7 @@ export class Session {
     const el = document.createElement('div')
     el.className = 'game-load'
     if (!this.arena) el.style.backgroundImage = `url(${artUrl(`place/${isBright() ? 'b' : 'd'}_${this.map.id}`)})`
-    el.innerHTML = `<div class="bi"><div class="bl">배도라지<b>알</b>PG</div><div class="bb"><i></i></div><div class="bm">${msg}</div><div class="bt">${tips[Math.floor(Math.random() * tips.length)]}</div></div>`
+    el.innerHTML = `<div class="bi"><img class="logo" src="${artUrl(`logo_${isBright() ? 'b' : 'd'}`)}" alt="배도라지 알PG"><div class="bb"><i></i></div><div class="bm">${msg}</div><div class="bt">${tips[Math.floor(Math.random() * tips.length)]}</div></div>`
     this.root.appendChild(el)
     this.loadEl = el
     this.loadAt = performance.now()

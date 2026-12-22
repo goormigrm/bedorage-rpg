@@ -1,9 +1,13 @@
 // 스킬마다 고유 연출 (2026-10-08 퀄리티 2차 2.5단계 — 사용자: "스킬은 단순하게 원으로 범위를 표시하던데, 범위는 표시 안 해도 되지만
 // 이펙트를 넣는 게 더 좋겠다"). 전에는 거의 모든 스킬이 "시전 고리 + 범위만큼의 원 + 색 입힌 알갱이"였다.
-// 도구: 충격파(부드러운 띠 고리) · 빛기둥 · 부채꼴 · 광선 · 기호(♪ ✚ ★ …) — 모두 더하기 빛이라 빛 번짐(post.ts)과 어울린다.
+// 도구: 충격파 고리 · 빛기둥 · 부채꼴 · 광선 · 마법진 · 휘두른 자국 · 기호(♪ ✚ ★ …) — 모두 더하기 빛이라 빛 번짐(post.ts)과 어울린다.
+// 2026-12-23: 코드로 그리던 흐린 띠 대신 그려 둔 빛 그림(public/hd/fx — tools/art/fx.py)을 쓴다.
 // 메시는 종류마다 모아 두고 다시 쓴다(풀). 알갱이 · 연기 · 섬광 · 빛 · 흔들림은 렌더러의 것을 빌려 쓴다(FxHost).
 
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { isBright } from '../game/skin'
+import { fxTexture } from './fxAtlas'
 
 export interface FxHost {
   glow(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: number, size: number): void
@@ -25,7 +29,7 @@ export interface FxAt {
   ult: boolean
 }
 
-type Kind = 'wave' | 'pillar' | 'fan' | 'beam' | 'glyph'
+type Kind = 'wave' | 'pillar' | 'fan' | 'beam' | 'glyph' | 'rune'
 
 interface Live {
   kind: Kind
@@ -37,6 +41,7 @@ interface Live {
   s0: number
   s1: number
   peak: number
+  /** 떠오르는 빠르기 (기호) · 도는 빠르기 (땅에 누운 것) */
   vy: number
 }
 
@@ -50,22 +55,21 @@ const canvas = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => voi
   return t
 }
 
-/** 픽셀마다 알파를 정하는 흰 그림 */
-const alphaTex = (w: number, h: number, a: (u: number, v: number) => number) =>
-  canvas(w, h, (g) => {
-    const img = g.createImageData(w, h)
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4
-        img.data[i] = img.data[i + 1] = img.data[i + 2] = 255
-        img.data[i + 3] = Math.round(Math.max(0, Math.min(1, a((x + 0.5) / w, (y + 0.5) / h))) * 255)
-      }
-    g.putImageData(img, 0, 0)
-  })
-
 const ss = (e0: number, e1: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)))
   return t * t * (3 - 2 * t)
+}
+
+/** 더하기 빛은 밝은 바닥 위에서 파스텔로 바래므로 색을 진하게 눌러 쓴다 (밝은 심은 빛 번짐이 하얗게 만든다) */
+const tint = (c: THREE.Color, hex: number, k: number): void => {
+  c.setHex(hex)
+  c.setRGB(c.r ** 1.5, c.g ** 1.5, c.b ** 1.5).multiplyScalar(k)
+}
+
+/** 발밑에 마법진이 도는 스킬 (버프 · 회복 · 방벽 · 궁극기) 과 그 색 */
+const RUNE: Record<string, number> = {
+  ironwall: 0x9ac8ff, composure: 0x7ac8ff, broadcast: 0xb99cff, firstaid: 0x7ef0a0, surgery: 0x9affb8, mirror: 0xfff0a0, ninelives: 0xffd86a, kingrage: 0xff5a3a,
+  kenwang: 0xd8ff7a, snack: 0xffc06a, encore: 0xffd86a, barrage: 0xff7aa8, overdrive: 0xfff07a, supernova: 0xfff0b0, curtain: 0xd0506a, angelshot: 0xfff0b0, railshot: 0x9ae8ff,
 }
 
 export class SkillFx {
@@ -73,40 +77,24 @@ export class SkillFx {
   nearCam: THREE.Vector3 | null = null
   private readonly live: Live[] = []
   private readonly pools = new Map<string, THREE.Object3D[]>()
-  private readonly tex: Record<'ring' | 'fan' | 'beam' | 'pillar', THREE.Texture>
   private readonly glyphTex = new Map<string, THREE.Texture>()
-  private readonly geo: { wave: THREE.BufferGeometry; pillar: THREE.BufferGeometry; beamFlat: THREE.BufferGeometry; beamUp: THREE.BufferGeometry; fans: Map<number, THREE.BufferGeometry> }
+  private readonly geo: { flat: THREE.BufferGeometry; slash: THREE.BufferGeometry; pillar: THREE.BufferGeometry; fans: Map<number, THREE.BufferGeometry>; beams: Map<number, THREE.BufferGeometry> }
 
   constructor(
     private readonly scene: THREE.Scene,
     private readonly host: FxHost,
   ) {
-    this.tex = {
-      // 충격파: 가장자리 쪽 밝은 띠 + 안쪽 옅은 채움
-      ring: alphaTex(128, 128, (u, v) => {
-        const r = Math.hypot(u - 0.5, v - 0.5) * 2
-        return ss(0.55, 0.9, r) * (1 - ss(0.9, 1, r)) + 0.06 * (1 - r)
-      }),
-      // 부채꼴: 가운데(시전자)에서 밝고 끝으로 사그라든다
-      fan: alphaTex(128, 128, (u, v) => {
-        const r = Math.hypot(u - 0.5, v - 0.5) * 2
-        return Math.pow(Math.max(0, 1 - r), 0.7) * (0.35 + 0.65 * ss(0.0, 0.25, r))
-      }),
-      // 광선: 가운데 줄이 밝다
-      beam: alphaTex(8, 64, (_u, v) => Math.pow(Math.max(0, 1 - Math.abs(v - 0.5) * 2), 2.2)),
-      // 빛기둥: 바닥이 밝고 위로 사라진다
-      pillar: alphaTex(8, 64, (_u, v) => Math.pow(v, 1.4) * ss(0, 0.08, 1 - v)),
-    }
-    for (const t of Object.values(this.tex)) {
-      t.wrapS = THREE.ClampToEdgeWrapping
-      t.colorSpace = THREE.NoColorSpace
-    }
+    for (const n of ['ring', 'ray', 'beam', 'shaft', isBright() ? 'circle_b' : 'circle_d'] as const) fxTexture(n) // 첫 스킬에 비지 않게 미리 받는다
+    const slash = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
+    const uv = slash.getAttribute('uv') // atlas 의 칼자국 칸 (FX.slash = 셋째 줄 끝)
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.75 + uv.getX(i) * 0.25, 0.25 + uv.getY(i) * 0.25)
+    const up = new THREE.PlaneGeometry(2.5, 1).translate(0, 0.5, 0)
     this.geo = {
-      wave: new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
-      pillar: new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0),
-      beamFlat: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0),
-      beamUp: new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0),
+      flat: new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      slash,
+      pillar: mergeGeometries([up.clone().rotateY(Math.PI / 4), up.rotateY(-Math.PI / 4)]),
       fans: new Map(),
+      beams: new Map(),
     }
   }
 
@@ -137,8 +125,8 @@ export class SkillFx {
     return t
   }
 
-  private mat(map: THREE.Texture, color: number, k: number): THREE.MeshBasicMaterial {
-    const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending })
+  private mat(map: THREE.Texture, color: number, k: number, vertexColors = false): THREE.MeshBasicMaterial {
+    const m = new THREE.MeshBasicMaterial({ map, vertexColors, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending })
     m.color.setHex(color).multiplyScalar(k)
     return m
   }
@@ -159,58 +147,88 @@ export class SkillFx {
 
   // ---------------------------------------------------------------- 도구
 
-  /** 땅 위 충격파: r0 → r1 로 퍼지며 사라진다 */
-  wave(x: number, z: number, color: number, r1: number, life = 0.5, r0 = 0.2, bright = 1.6): void {
-    const m = this.take('wave', () => new THREE.Mesh(this.geo.wave, this.mat(this.tex.ring, 0xffffff, 1))) as THREE.Mesh
-    const mat = m.material as THREE.MeshBasicMaterial
-    mat.color.setHex(color).multiplyScalar(bright)
-    m.position.set(x, 0.06, z)
+  /** 땅에 누운 빛 그림 한 장: r0 → r1 로 퍼진다 (spin = 도는 빠르기) */
+  private flat(kind: Kind, key: string, tex: THREE.Texture, geo: THREE.BufferGeometry, x: number, z: number, y: number, rot: number, color: number, r0: number, r1: number, life: number, bright: number, spin = 0): void {
+    const m = this.take(key, () => new THREE.Mesh(geo, this.mat(tex, 0xffffff, 1, kind === 'fan'))) as THREE.Mesh
+    ;tint((m.material as THREE.MeshBasicMaterial).color, color, bright)
+    m.position.set(x, y, z)
+    m.rotation.y = rot
     m.scale.setScalar(r0)
-    this.push('wave', m, mat, life, r0, r1, 1)
+    this.push(kind, m, m.material as THREE.MeshBasicMaterial, life, r0, r1, 1, spin)
+  }
+
+  /** 땅 위 충격파: r0 → r1 로 퍼지며 사라진다 (그림 속 고리는 반지름의 0.82) */
+  wave(x: number, z: number, color: number, r1: number, life = 0.5, r0 = 0.2, bright = 1.6): void {
+    this.flat('wave', 'wave', fxTexture('ring'), this.geo.flat, x, z, 0.06, Math.random() * 7, color, r0, r1 * 1.2, life, bright, 0.5)
+  }
+
+  /** 땅 위로 터져 나가는 빛살 */
+  rays(x: number, z: number, color: number, r: number, life = 0.35, bright = 2): void {
+    this.flat('wave', 'rays', fxTexture('ray'), this.geo.flat, x, z, 0.08, Math.random() * 7, color, r * 0.3, r * 1.15, life, bright)
+  }
+
+  /** 발밑 마법진: 돌며 떠올랐다 사라진다 (🌙 룬 · ☀ 별 꽃) */
+  rune(x: number, z: number, color: number, r = 2, life = 1.2, bright = 1.5): void {
+    const n = isBright() ? 'circle_b' : 'circle_d'
+    this.flat('rune', n, fxTexture(n), this.geo.flat, x, z, 0.07, Math.random() * 7, color, r * 0.8, r, life, bright, 0.8)
+  }
+
+  /** 휘두른 자국: aim 쪽으로 볼록한 초승달이 돌며 지나간다 */
+  slash(x: number, z: number, aim: number, r: number, color: number, life = 0.28, bright = 2, y = 0.7): void {
+    this.flat('wave', 'slash', fxTexture('atlas'), this.geo.slash, x, z, y, Math.PI - aim + 0.9, color, r * 0.85, r * 1.05, life, bright, -6)
   }
 
   /** 빛기둥: 바닥에서 솟아 h 높이로 자라며 사라진다 */
   pillar(x: number, z: number, color: number, r = 0.8, h = 3.2, life = 0.9, bright = 1.8): void {
-    const m = this.take('pillar', () => new THREE.Mesh(this.geo.pillar, this.mat(this.tex.pillar, 0xffffff, 1))) as THREE.Mesh
+    const m = this.take('pillar', () => new THREE.Mesh(this.geo.pillar, this.mat(fxTexture('shaft'), 0xffffff, 1))) as THREE.Mesh
     const mat = m.material as THREE.MeshBasicMaterial
-    mat.color.setHex(color).multiplyScalar(bright)
-    m.position.set(x, 0.02, z)
+    tint(mat.color, color, bright * 1.8)
+    m.position.set(x, 0, z)
     m.scale.set(r, 0.2, r)
-    this.push('pillar', m, mat, life, r, h, 1)
+    this.push('pillar', m, mat, life, r, h * 1.35, 1)
   }
 
-  /** 땅 위 부채꼴 (반각 half) — 시전자에서 range 까지 뻗었다 사라진다 */
+  /** 땅 위 부채꼴 (반각 half) — 시전자에서 range 까지 뻗었다 사라진다. 양옆은 꼭짓점 색으로 흐려진다 */
   fan(x: number, z: number, aim: number, half: number, range: number, color: number, life = 0.35, bright = 1.7): void {
     const key = Math.round(half * 100)
     let g = this.geo.fans.get(key)
     if (!g) {
-      g = new THREE.CircleGeometry(1, 24, -half, half * 2).rotateX(-Math.PI / 2)
+      g = new THREE.CircleGeometry(1, 24, -half * 1.2, half * 2.4).rotateX(-Math.PI / 2)
+      const col = new Float32Array(26 * 3).fill(1)
+      for (let i = 1; i < 26; i++) col.fill(Math.sin((Math.PI * (i - 1)) / 24) ** 0.7, i * 3, i * 3 + 3)
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3))
       this.geo.fans.set(key, g)
     }
-    const m = this.take(`fan${key}`, () => new THREE.Mesh(g, this.mat(this.tex.fan, 0xffffff, 1))) as THREE.Mesh
-    const mat = m.material as THREE.MeshBasicMaterial
-    mat.color.setHex(color).multiplyScalar(bright)
-    m.position.set(x, 0.07, z)
-    m.rotation.y = -aim
-    m.scale.setScalar(range * 0.3)
-    this.push('fan', m, mat, life, range * 0.3, range, 1)
+    this.flat('fan', `fan${key}`, fxTexture('ray'), g, x, z, 0.5, -aim, color, range * 0.3, range * 1.1, life, bright * 1.4)
   }
 
-  /** 광선: 조준 방향으로 len 만큼 (땅 + 세운 판 두 장) */
+  /** 광선: 조준 방향으로 len 만큼 (누운 판 + 세운 판) — 그림은 길이만큼 이어 붙는다 */
   beam(x: number, z: number, aim: number, len: number, color: number, width = 0.6, life = 0.45, y = 0.9, bright = 2.2): void {
-    const grp = this.take('beam', () => {
-      const gg = new THREE.Group()
-      const mm = this.mat(this.tex.beam, 0xffffff, 1)
-      gg.add(new THREE.Mesh(this.geo.beamFlat, mm), new THREE.Mesh(this.geo.beamUp, mm))
-      gg.userData.mat = mm
-      return gg
-    })
-    const mat = grp.userData.mat as THREE.MeshBasicMaterial
-    mat.color.setHex(color).multiplyScalar(bright)
-    grp.position.set(x, y, z)
-    grp.rotation.y = -aim
-    grp.scale.set(len, width, width)
-    this.push('beam', grp, mat, life, width, width * 0.15, 1)
+    const w = width * 2.4
+    const n = Math.max(1, Math.round(len / (w * 1.8)))
+    let g = this.geo.beams.get(n)
+    if (!g) {
+      const p = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0)
+      const uv = p.getAttribute('uv')
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * n)
+      g = mergeGeometries([p.clone().rotateX(-Math.PI / 2), p])
+      this.geo.beams.set(n, g)
+    }
+    const m = this.take(`beam${n}`, () => new THREE.Mesh(g, this.mat(fxTexture('beam'), 0xffffff, 1))) as THREE.Mesh
+    const mat = m.material as THREE.MeshBasicMaterial
+    tint(mat.color, color, bright)
+    m.position.set(x, y, z)
+    m.rotation.y = -aim
+    m.scale.set(len, w, w)
+    this.push('beam', m, mat, life, w, w * 0.25, 1)
+  }
+
+  /** 셰이더 미리 만들기 견본 (꼭짓점 색 있는 갈래 — renderer3d warmKit) */
+  warm(): THREE.Mesh {
+    this.fan(0, 0, 0, 0.5, 1, 0xffffff)
+    const g = this.geo.fans.get(50)!
+    this.end(this.live.length - 1)
+    return new THREE.Mesh(g, this.mat(fxTexture('ray'), 0xffffff, 1, true))
   }
 
   /** 떠오르는 기호 n 개 (♪ ✚ ★ …) */
@@ -262,6 +280,8 @@ export class SkillFx {
     const { x, z, aim } = c
     const dx = Math.cos(aim)
     const dz = Math.sin(aim)
+    if (c.ult) this.rune(x, z, RUNE[id] ?? 0xffe0a0, 2.4, 1.5)
+    else if (RUNE[id]) this.rune(x, z, RUNE[id], 1.7, 1)
     switch (id) {
       case 'ironwall': // 쇳빛 방벽: 솟는 기둥 + 단단한 고리 + 쇳불티
         this.pillar(x, z, 0x9ac8ff, 0.9, 2.6, 0.7)
@@ -320,7 +340,7 @@ export class SkillFx {
       case 'oil': // 기름: 터짐은 aoe
         return true
       case 'kitchen': // 주방 대참사: 돌아가는 칼바람
-        for (let k = 0; k < 3; k++) setTimeout(() => this.fan(x, z, aim + (k * Math.PI * 2) / 3, 0.5, 2.6, 0xffe0c0, 0.3, 1.6), k * 90)
+        for (let k = 0; k < 3; k++) setTimeout(() => this.slash(x, z, aim + (k * Math.PI * 2) / 3, 2.6, 0xffc890, 0.28, 1.4), k * 90)
         this.sparks(x, 0.8, z, 0xffffff, 12, 0.12)
         return true
       case 'catstep': // 고양이 걸음: 사뿐한 빛 · 발자국
@@ -425,7 +445,7 @@ export class SkillFx {
         this.glyphs(x, z, '★', 0xff9ac8, 4, 1.2)
         return true
       case 'bladewind': // 칼바람: 시전 땐 짧은 회오리 (터짐은 aoe)
-        for (let k = 0; k < 4; k++) setTimeout(() => this.fan(x, z, aim + (k * Math.PI) / 2, 0.6, 3.5, 0xe8f4ff, 0.25, 1.6), k * 60)
+        for (let k = 0; k < 4; k++) setTimeout(() => this.slash(x, z, aim + (k * Math.PI) / 2, 3.2, 0xc8e4ff, 0.28, 1.2), k * 60)
         return true
     }
     return false
@@ -437,8 +457,8 @@ export class SkillFx {
     const { x, z, r } = c
     switch (id) {
       case 'grenade': // 불덩이 + 충격파 + 솟는 연기 + 불티
-        h.impact(x, 0.9, z, 0xffa040, r * 2.6)
-        h.impact(x, 0.9, z, 0xffffff, r * 1.2)
+        this.rays(x, z, 0xffb060, r * 1.2, 0.3)
+        h.impact(x, 0.9, z, 0xffa040, r * 1.4)
         this.wave(x, z, 0xff8a3a, r * 1.15, 0.45, 0.3, 1.8)
         this.sparks(x, 0.6, z, 0xffb050, 26, 0.16, 0.6, 0.9, 0.14)
         this.smoke(x, z, 0x3a3530, 10, r * 0.5, 0.7, 0.55)
@@ -464,12 +484,13 @@ export class SkillFx {
         this.wave(x, z, 0xe8d060, r, 0.5, 0.3, 1.1)
         return false // 기름 방울(조각)은 렌더러의 옛 연출을 함께 쓴다
       case 'flash': // 섬광 고리
+        this.rays(x, z, 0xffffff, r)
         this.wave(x, z, 0xffffff, r * 1.1, 0.3, 0.3, 2.2)
         this.sparks(x, 1, z, 0xffffff, 14, 0.15, 0.25, 0.6)
         return true
       case 'supernova': // 초신성: 흰 핵 · 두 겹 충격파 · 사방으로 튀는 빛 · 크게 흔들림
-        h.impact(x, 1.2, z, 0xffffff, r * 2.2)
-        h.impact(x, 1.2, z, 0xffd86a, r * 3)
+        this.rays(x, z, 0xfff0b0, r * 1.3, 0.6, 2.4)
+        h.impact(x, 1.2, z, 0xffd86a, r * 1.6)
         this.wave(x, z, 0xfff0b0, r * 1.15, 0.6, 0.4, 2.2)
         setTimeout(() => this.wave(x, z, 0xffd86a, r * 0.9, 0.5, 0.3, 1.6), 120)
         this.pillar(x, z, 0xfff0b0, 1.6, 6, 0.7, 2)
@@ -485,6 +506,7 @@ export class SkillFx {
         }
         return true
       case 'bladewind': // 칼바람: 하얀 바람 고리 + 날리는 조각
+        for (let k = 0; k < 3; k++) this.slash(x, z, k * 2.1, r, 0xc8e4ff, 0.4, 0.9, 0.4 + k * 0.4)
         this.wave(x, z, 0xe8f4ff, r * 1.1, 0.4, 0.3, 1.7)
         this.sparks(x, 0.6, z, 0xe8f4ff, 18, 0.2, 0.35, 0.6, 0.02)
         return true
@@ -495,12 +517,14 @@ export class SkillFx {
         h.shake(0.25)
         return true
       case 'flashbulb': // 사진기 섬광: 하얀 번쩍 + 빛살
+        this.rays(x, z, 0xffffff, r)
         h.impact(x, 1, z, 0xffffff, r * 2)
         h.light(x, 1.2, z, 0xffffff, 26, r * 3, 0.12)
         this.wave(x, z, 0xffffff, r, 0.3, 0.3, 2)
         this.glyphs(x, z, '✦', 0xffffff, 4, r * 0.6, 0.6, 0.5)
         return true
       case 'echo': // 스킬 변형 "여진": 같은 자리에 한 번 더 — 금빛 충격파 · 불티
+        this.rays(x, z, 0xffe08a, r, 0.3, 1.4)
         this.wave(x, z, 0xffe08a, r * 1.05, 0.4, 0.3, 1.6)
         this.sparks(x, 0.6, z, 0xffe08a, 14, 0.14, 0.4, 0.7)
         h.impact(x, 0.8, z, 0xffd86a, r * 1.4)
@@ -530,7 +554,11 @@ export class SkillFx {
       const e = 1 - (1 - t) * (1 - t) // 빠르게 퍼졌다 느려진다
       const fade = Math.min(1, t * 10) * (1 - t) * (1 - t)
       l.mat.opacity = l.peak * fade * 1.6
-      if (l.kind === 'wave') l.obj.scale.setScalar(l.s0 + (l.s1 - l.s0) * e)
+      if (l.kind === 'wave' || l.kind === 'rune') {
+        l.obj.scale.setScalar(l.s0 + (l.s1 - l.s0) * e)
+        l.obj.rotation.y += l.vy * dt
+        if (l.kind === 'rune') l.mat.opacity = Math.min(1, t * 6) * Math.min(1, (1 - t) * 2.5)
+      }
       else if (l.kind === 'pillar') l.obj.scale.set(l.s0 * (1 + 0.25 * t), 0.2 + (l.s1 - 0.2) * e, l.s0 * (1 + 0.25 * t))
       else if (l.kind === 'fan') l.obj.scale.setScalar(l.s0 + (l.s1 - l.s0) * e)
       else if (l.kind === 'beam') {
@@ -562,12 +590,11 @@ export class SkillFx {
 
   dispose(): void {
     this.clear()
-    for (const t of Object.values(this.tex)) t.dispose()
     for (const t of this.glyphTex.values()) t.dispose()
-    this.geo.wave.dispose()
+    this.geo.flat.dispose()
+    this.geo.slash.dispose()
     this.geo.pillar.dispose()
-    this.geo.beamFlat.dispose()
-    this.geo.beamUp.dispose()
+    for (const g of this.geo.beams.values()) g.dispose()
     for (const g of this.geo.fans.values()) g.dispose()
   }
 }

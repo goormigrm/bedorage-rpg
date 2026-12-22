@@ -6,11 +6,13 @@ export const FX = { smoke: [0, 1, 2, 3], fire: 4, burst: 5, sparks: 6, star: 7, 
 
 const cache = new Map<string, THREE.Texture>()
 
-export function fxTexture(name: 'atlas' | 'decal'): THREE.Texture {
+/** atlas · decal 말고는 검은 바탕 빛 그림 한 장씩 (더하기로 그린다) */
+export function fxTexture(name: 'atlas' | 'decal' | 'ring' | 'ray' | 'beam' | 'shaft' | 'circle_d' | 'circle_b'): THREE.Texture {
   let t = cache.get(name)
   if (!t) {
     t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}hd/fx/${name}.webp`)
     t.anisotropy = 4
+    if (name === 'beam') t.wrapS = THREE.RepeatWrapping
     cache.set(name, t)
   }
   return t

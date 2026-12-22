@@ -1220,7 +1220,7 @@ export class Renderer3D {
     g.add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ transparent: true })))
     g.add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial()))
     g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: tex })))
-    g.add(decal(DC_CIRCLE, 0xffffff, 0xffffff, false), vortex(0xffffff, 0xffffff, false), beam(0xffffff, false, 1, 1), kitMesh('d_barrel'), kitMesh('d_shrine'))
+    g.add(decal(DC_CIRCLE, 0xffffff, 0xffffff, false), vortex(0xffffff, 0xffffff, false), beam(0xffffff, false, 1, 1), kitMesh('d_barrel'), kitMesh('d_shrine'), this.skillFx.warm())
     // 법선 없는 도형(꼭짓점만 짠 이펙트) — three 는 법선 유무(vertexNormals)로 셰이더를 가른다 (2026-10-23 계측: 덮개 뒤 양면 투명 둘)
     const bare = new THREE.BufferGeometry()
     bare.setAttribute('position', plane.getAttribute('position'))

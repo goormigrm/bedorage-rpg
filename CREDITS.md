@@ -1,11 +1,28 @@
 # 출처 (CREDITS)
 
-배도라지 알PG 는 비공식 · 비상업 팬 게임입니다. 캐릭터(계란) · 배경 · 소리는 코드로 만들었고(보스 대사는 음성 합성 · 효과음 일부는 Kenney CC0 — 아래),
-**괴물 모델**은 아래 작가들이 무료로 공개한 것을 줄여서 씁니다. 고마운 분들입니다.
+배도라지 알PG 는 비공식 · **비상업** 팬 게임입니다. 상업 전환은 하지 않습니다.
 
-## 괴물 모델 (CC BY 4.0 — 출처 표기)
+2026-12-23(v2.0.0)부터 화면과 소리를 새로 만들었습니다. 그림 · 입체 모형 · 음악 · 효과음은 아래 "만드는 데 쓴 것"의 공개 모델을 만든 이의 PC 에서 돌려 만들었고, 괴물은 아래 작가들이 공개한 모델의 **뼈대와 동작**에 새 몸을 입혔습니다. 고마운 분들입니다.
 
-게임에 넣을 때 고친 것: 면 · 동작 키프레임 · 텍스처를 줄이고(`tools/pack-monsters.py` · 면 줄이기 `tools/simplify.py`), 동작을 모양 키 프레임으로 구워 색을 입혔습니다. 포격 악마는 심연의 군주 모델(balrog demon rig)을 작게 · 다른 색으로 씁니다.
+## 만드는 데 쓴 것 (v2.0.0)
+
+| 쓰임 | 이름 | 라이선스 |
+|---|---|---|
+| 그림 (캐릭터 · 괴물 · 소품 원화 · 지역 그림 · 이야기 그림 · 아이콘 · 이펙트) | [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (Black Forest Labs) | Apache-2.0 |
+| 그림 → 입체 모형 | [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) (Microsoft) | MIT |
+| 배경 지우기 | [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | MIT |
+| 음악 21곡 | [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) | MIT |
+| 효과음 · 바람 소리 | [Stable Audio 3](https://stability.ai) (Stability AI) — **Powered by Stability AI** | Stability AI Community License |
+| 소리 고르기 | [CLAP](https://huggingface.co/laion/larger_clap_general) (LAION) | Apache-2.0 |
+| 돌리는 도구 | [ComfyUI](https://github.com/comfyanonymous/ComfyUI) (GPL-3.0 — 도구만 쓰고 게임에 넣지 않음) · [Blender](https://www.blender.org) (제목 글자) | |
+| 땅 · 벽 · 하늘 재질 | [Poly Haven](https://polyhaven.com) | CC0 1.0 |
+| 제목 글자 글꼴 | 나눔명조 · 나눔스퀘어라운드 (네이버) | SIL OFL 1.1 |
+
+This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved.
+
+## 괴물 뼈대 · 동작 (CC BY 4.0 — 출처 표기)
+
+게임에 넣을 때 고친 것: 원본의 뼈대와 동작만 쓰고, 겉모습(면 · 재질)은 새로 만든 몸으로 바꿨습니다(`tools/art/monster.py` · `rig.mjs`). 동작 키프레임은 줄였습니다.
 
 | 게임 속 괴물 | 원본 | 만든 이 | 라이선스 |
 |---|---|---|---|
@@ -41,7 +58,7 @@
 - This work is based on "Terrifying Hooded Horror Woman" (https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd) by PurplePoint (https://sketchfab.com/tyajik) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 - This work is based on "PBR Shadowkin Mage (Rigged)" (https://sketchfab.com/3d-models/pbr-shadowkin-mage-rigged-7aab96637055455297d158584b1602cd) by Ferocious Industries (https://sketchfab.com/ferociousindustries.matthias) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-## 밝은 분위기 괴물 모델 (CC0 — 2026-10-06)
+## 밝은 분위기 괴물 뼈대 · 동작 (CC0 — 2026-10-06)
 
 - Quaternius **"Ultimate Monsters"** — CC0 1.0. https://quaternius.com/packs/ultimatemonsters.html
   - "☀ 철면수심전용" 분위기의 괴물 16종(말랑 슬라임 · 가시 선인장 · 술래 버섯왕 · 여왕벌 · 파티 드래곤 …). `tools/pack-cute.py` 가 쓰는 동작만 남겨 묶는다. 원본은 `art-src/cute-monsters/`(저장소 밖).
@@ -72,10 +89,5 @@
 
 ## 넣는 법 (개발자)
 
-1. 무료 모델을 받는다 — CC0 우선, CC BY 는 이 파일에 적는다. 유료 · NC · SA · ND 는 쓰지 않는다(docs/GUIDE.md 11장).
-2. 원본을 `art-src/monsters/<종류>/src/` 에 풀고, 라이선스 글을 `art-src/licenses/` 에 둔다.
-3. `python tools/pack-monsters.py <종류>` → `public/assets3d/monsters/<종류>.glb`.
-4. `src/render3d/monsterModels.ts` 의 `MODEL_SPECS` 에 동작 · 크기 · 방향을 적고, `npm run dev` 뒤 `/bedorage-rpg/tools/model-view.html` 로 본다.
-5. 동작이 모자라면(클립 하나뿐인 모델이 많다) `tools/retarget.mjs` 의 `TARGETS` 에 뼈 짝을 적고 `node tools/retarget.mjs <종류>` → 다시 3.
-   - `?strip=<종류>&n=10&clip=UAL_Death01` 로 옮긴 동작을 장면별로 늘어놓아 본다.
-   - 원래 동작과 보는 쪽이 다르면 `turn`, 뼈 이름에 점이 있으면 `FILE_ANCHORS` 에는 점을 뺀 이름을 쓴다(GLTFLoader 가 뺀다).
+1. 화면에 넣을 것은 `tools/art/` 의 순서대로 만든다(HANDOVER.md 맨 위 절): 글(json) → 그림 → 입체 → 묶기.
+2. 남의 자료를 새로 쓰면 이 파일에 적는다. 게임은 비상업이지만 유료 · ND 자료는 쓰지 않는다.
