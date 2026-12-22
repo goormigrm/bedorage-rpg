@@ -9,7 +9,7 @@ const RATE = 48000
 const SP = { gain: 1, pan: 0, far: 0 }
 
 /** 판 밖 소리 상태 흉내 (onEvents 가 읽는 것만) — 듣는 사람 = (100, 100) · 투기장(보스 곡 · 옆 소리 계산을 건너뛴다) */
-const fakeState = () => ({ phase: 'playing', mode: 'arena', phaseTimer: 0, monsters: [], players: [{ x: 100, y: 100, alive: true, hp: 100, maxHp: 100, team: 0 }] })
+const fakeState = () => ({ phase: 'playing', mode: 'arena', phaseTimer: 0, monsters: [], players: [{ x: 100, y: 100, alive: true, hp: 100, maxHp: 100, team: 0, fx: [] }] })
 const ev = (e) => (sx) => sx.onEvents([{ x: 100, y: 100, ...e }], fakeState(), 0)
 
 /** 녹음 소리가 나는 자리 (sfx.ts 에서 sample( 을 부르는 곳 전부) + 견줄 합성 소리 몇 */
@@ -39,10 +39,36 @@ export const CASES = {
     const b = sx.bus(SP, 0.5)
     if (!sx.sample('pouch', b.node, b.t0, 2)) sx.tone(b.node, b.t0, 0.001, 'sine', 100, 100, 0.0001)
   },
-  // ---- 견줄 것 (녹음 없음)
-  '[견줌] 내 총 smg': (sx) => sx.gun('smg', SP, true),
-  '[견줌] 내 총 rifle': (sx) => sx.gun('rifle', SP, true),
-  '[견줌] 내 총 mg': (sx) => sx.gun('mg', SP, true),
+  // ---- 2026-12-23 새로 만든 소리 (tools/art/audio.py) — 총 · 폭발 · 스킬 · 신호 · 괴물 목소리
+  ...Object.fromEntries(['pistol', 'smg', 'rifle', 'shotgun', 'sniper', 'mg', 'revolver', 'doublebarrel', 'crossbow', 'flamer', 'launcher', 'railgun'].map((w) => [`총 ${w}`, (sx) => sx.gun(w, SP, true)])),
+  '큰 폭발': ev({ type: 'aoe', id: 'grenade' }),
+  '작은 폭발': ev({ type: 'aoe', id: 'shock' }),
+  '불길': ev({ type: 'aoe', id: 'flame' }),
+  '터짐(괴물)': (sx) => ((sx.lastBoom = 0), ev({ type: 'boom' })(sx)),
+  '탄피': (sx) => {
+    const b = sx.bus(SP, 0.18)
+    if (!sx.sample('casing', b.node, b.t0, 0.7)) sx.tone(b.node, b.t0, 0.05, 'triangle', 4200, 3600, 0.35, 0.001)
+  },
+  '벽 맞음': (sx) => sx.wall(SP),
+  '재장전': (sx) => sx.reload(SP),
+  '구르기': (sx) => sx.dash(SP),
+  '스킬': ev({ type: 'skill', p: 0, slot: 0 }),
+  '궁극기': ev({ type: 'skill', p: 0, slot: 2 }),
+  '휘두름(괴물)': (sx) => ((sx.lastSwipe = 0), ev({ type: 'swipe' })(sx)),
+  '다침': ev({ type: 'hurt', p: 0 }),
+  '쓰러짐': ev({ type: 'down', p: 0 }),
+  '일으킴': ev({ type: 'revive', p: 0 }),
+  '회복': ev({ type: 'heal', p: 0 }),
+  '전설': ev({ type: 'loot', rarity: 4, owner: 0 }),
+  '레벨 업': ev({ type: 'levelup', p: 0 }),
+  '퀘스트': ev({ type: 'questDone' }),
+  '포털': ev({ type: 'portalOpen' }),
+  '건너감': ev({ type: 'areaEnter', p: 0, how: 'wp' }),
+  '제단': ev({ type: 'shrine' }),
+  '북': ev({ type: 'trap' }),
+  '모루(벼리기)': ev({ type: 'forge', p: 0, up: true, rarity: 3 }),
+  '보스 이김': (sx) => sx.bossWin(),
+  ...Object.fromEntries([...Array(17).keys()].flatMap((k) => ['wake', 'attack', 'death'].map((a) => [`괴물 ${k} ${a}`, (sx) => ((sx.lastVoice = sx.lastBossRoar = -1e9), sx.kindVoice.clear(), sx.voice(k, a, SP, a === 'wake' ? 0.9 : a === 'attack' ? 0.6 : 0.55))]))),
   '[견줌] 처치 쿵': (sx) => sx.killThump(1),
 }
 
@@ -79,6 +105,8 @@ async function render(sx, fn, samples) {
   // 남의 소리 초당 한도(토큰)를 채운다 — 연달아 그리면 바닥나 소리가 빠졌다
   sx.tokens = 99
   sx.tokenAt = 0
+  // 같은 순간(소리 시계가 늘 0.02)에 되풀이된 소리로 보고 빼지 않게
+  sx.lastStepAt = -1e9
   if (!samples) sx.samples = new Map()
   // 무작위 높이 · 변형을 고르게 (여러 번 그려 평균 — 변형마다 크기가 다르다)
   try {

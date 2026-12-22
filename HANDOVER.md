@@ -10,6 +10,36 @@
 > **같은 폴더에서 세션 둘이 동시에 고치지 말 것** — 커밋 안 된 변경이 있으면 누가 만든 것인지(`ListAgents`) 먼저 보고 사용자에게 누가 이어받을지 묻는다.
 > 정리 전 원문(지난 세션 인계 · 플레이 피드백 · 계측 · 옛 할 일)은 [docs/HANDOVER-지난기록.md](docs/HANDOVER-지난기록.md) — 2026-10-17 정리.
 
+## 🔖 그래픽 · 소리 전부 새로 (2026-12-22 밤 ~ 23 · 원격 개발 PC — v2.0.0)
+
+> 사용자(12/22): "아직도 뭔가 허접한게임느낌이야 바로 스팀에 배포해도될정도의 퀄리티를 원해 무료로 쓸수있는 게임엔진을 찾던가 캐릭터 모델링을하던가 **게임방식만 유지하고 퀄리티를 아예 확올려줬으면해**"
+> 같은 날 덧붙임: "비 상업용이긴해 스팀에 배포할 퀄리티를 원한거지 **상업으로 전환은 절대하지않을거야**" → "스팀"은 품질 기준일 뿐이다. 유료화 · 스팀 포장은 꺼내지 않는다. 비상업 조건의 도구 · 자료는 써도 된다(출처는 `CREDITS.md`).
+
+**정한 것**: 엔진은 그대로 three.js(판 · 멀티 · 세이브 · 치지직이 다 여기 있다 — 엔진을 바꾸면 그걸 다시 만드는 데 시간이 가고, 허접해 보이던 까닭은 엔진이 아니라 재료였다). 재료(모형 · 땅 · 그림 · 소리)를 이 PC 의 GPU 로 새로 만들었다.
+
+**만드는 순서 (모두 `tools/art/`)** — 글은 json, 결과는 `public/hd` · `public/music` · `public/sfx`. 원화 · 중간물은 D: `~/store/data/bedorage-rpg/art-src/{ui,kit,char,mon,rig,polyhaven,audio}`.
+
+| 무엇 | 글 | 명령 |
+|---|---|---|
+| 땅 · 벽 (Poly Haven) | `tiles.py` · `packground.py` | `python3 tools/art/packground.py` |
+| 소품 · 무기 · 떨어진 물건 | `kit.json` | `python3 tools/art/kit.py [이름…]` (그림 → 입체 → `pack.mjs`) |
+| 괴물 | `monsters.json` | `python3 tools/art/monster.py [mesh] [이름…]` → `rig.mjs` 가 옛 뼈대에 새 몸을 입힌다 |
+| 캐릭터 · NPC | `chars.json` | `char.py` → `charmesh.py` · 표정 `face.py` |
+| 그림(아이콘 · 지역 · 이야기) | `ui.json` | `python3 tools/art/ui.py [묶음…]` |
+| 스킬 효과 그림 | `ui.json fx/*` | `fx.py` |
+| 제목 글자 | — | Blender 로 `logo.py` |
+| 음악 · 효과음 | `audio.json` | ComfyUI venv 파이썬으로 `audio.py gen` → `audio.py pack` |
+
+- ComfyUI 는 `~/work/tools/ComfyUI`(127.0.0.1:8188 만) — 띄우기: `.venv/bin/python main.py --listen 127.0.0.1 --port 8188 --disable-api-nodes --disable-dynamic-vram --output-directory ~/store/data/bedorage-rpg/ai-out`. 가중치는 D: `~/store/data/bedorage-rpg/ai-models`(`extra_model_paths.yaml`). VRAM 16GB 라 그림 · 입체 · 소리를 **섞어 돌리지 않는다**(가중치를 갈아 끼우느라 몇 배 느려진다).
+- 화면 쪽: `src/render3d/hd/` — `look.ts`(🌙) · `lookBright.ts`(☀)에 지역마다 해 · 안개 · 땅 · 소품 목록. `kitPart(이름)` 은 glb 가 없으면 회색/파란 상자를 그린다(상자가 보이면 그 소품이 아직 없는 것).
+
+**겪은 것 (다시 만들 때)**
+- 털 · 머리카락을 글에 넣으면 입체가 찢어진다 → "매끈한 조각 같은 몸"으로 쓴다.
+- 여러 캐릭터가 한 그림에 나오면 특징이 섞인다 → 한 명에 참고 그림 하나씩 + 글로 따로(`ui.py CREW`).
+- 그림 모델은 한글을 못 쓴다 → 제목은 글꼴로 만든 입체 글자.
+- 새 효과 셰이더는 `renderer3d.warmKit` 에 견본을 하나 넣는다(안 그러면 처음 쓸 때 멈칫한다).
+- 소리 크기는 `tools/sfxlevels.js` 를 판 안에서 돌려 예전 합성음 크기에 맞춘다. 파일을 다시 뽑으면 다시 잰다.
+
 ## 🔖 기능별 검토 → 제안한 것 모두 넣음 (2026-12-22 · 원격 개발 PC — v1.11.0 배포)
 
 > 사용자: "최신 git 상태인지 확인하고 … 더 좋은 게임으로 만들기 위한 개선 가능한 사항 검토 · 각 기능별로 검토 진행해서 제안해줘" → 제안 문서 `docs/개선-검토-2026-12.md`(A ~ I) → 사용자: **"너의 권고대로 다 진행해"** → [결정] 항목까지 모두 넣었다. 무엇이 어떻게 됐는지는 CHANGELOG v1.11.0.

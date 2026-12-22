@@ -42,7 +42,7 @@ const MASTER = 0.8
 const BGM_LEVEL = 0.5
 
 /** 녹음 총소리의 크기 (파일은 모두 같은 크기로 맞춰 두었다) */
-const GUN_VOL: Partial<Record<WeaponId, number>> = { smg: 0.75, rifle: 0.9, mg: 0.85, shotgun: 1.15, doublebarrel: 1.3, sniper: 1.3, railgun: 1.1, revolver: 1.05, launcher: 0.9, crossbow: 0.6, flamer: 0.35 }
+const GUN_VOL: Partial<Record<WeaponId, number>> = { pistol: 0.8, smg: 0.53, rifle: 0.9, mg: 0.7, shotgun: 1.15, doublebarrel: 1.3, sniper: 1.3, railgun: 1.1, revolver: 1.05, launcher: 0.9, crossbow: 0.6, flamer: 0.16 }
 
 interface Spatial {
   gain: number
@@ -494,7 +494,7 @@ export class Sfx {
               const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.18)
               const k = 0.9 + Math.random() * 0.25
               const at = b.t0 + 0.28 + Math.random() * 0.08
-              if (this.sample('casing', b.node, at, 1.6)) break
+              if (this.sample('casing', b.node, at, 0.7)) break
               this.tone(b.node, at, 0.05, 'triangle', (w.pellets > 1 ? 2400 : 4200) * k, (w.pellets > 1 ? 2000 : 3600) * k, 0.35, 0.001)
               this.tone(b.node, at + 0.07, 0.04, 'triangle', (w.pellets > 1 ? 2200 : 3900) * k, (w.pellets > 1 ? 1900 : 3400) * k, 0.18, 0.001)
             }
@@ -519,7 +519,7 @@ export class Sfx {
           // 전설이 떨어지면 따로 공들인 소리 (PLAN 6장)
           if (e.rarity < 3 || (e.owner !== localPlayer && e.owner !== -1)) break
           const b = this.bus(sp(e.x, e.y), 1)
-          if (this.sample('legend', b.node, b.t0, 1.2, 1, 0)) break
+          if (this.sample('legend', b.node, b.t0, 1.05, 1, 0)) break
           for (const [i, f] of [392, 523, 659, 784, 1047].entries()) this.tone(b.node, b.t0 + i * 0.07, 0.6, 'sine', f, f, 0.25, 0.01)
           break
         }
@@ -528,7 +528,7 @@ export class Sfx {
           if (e.p !== localPlayer) break
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.85)
           // 모루 소리 (둘 다 같다 — 벼리는 동작은 똑같으니)
-          if (!this.sample('anvil', b.node, b.t0, 0.9)) this.tone(b.node, b.t0, 0.09, 'triangle', 1400, 900, 0.22, 0.002)
+          if (!this.sample('anvil', b.node, b.t0, 0.6)) this.tone(b.node, b.t0, 0.09, 'triangle', 1400, 900, 0.22, 0.002)
           if (e.up) {
             const up = e.rarity >= 4 ? [784, 1047, 1319, 1568] : [659, 880, 1109]
             for (const [i, f] of up.entries()) this.tone(b.node, b.t0 + 0.12 + i * 0.1, 0.55, 'triangle', f, f, 0.26, 0.01)
@@ -540,7 +540,7 @@ export class Sfx {
         case 'levelup': {
           if (e.p !== localPlayer) break
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.9)
-          if (this.sample('levelup', b.node, b.t0, 1, 1, 0)) break
+          if (this.sample('levelup', b.node, b.t0, 0.85, 1, 0)) break
           for (const [i, f] of [523, 659, 784, 1047, 1319].entries()) this.tone(b.node, b.t0 + i * 0.09, 0.5, 'triangle', f, f, 0.3, 0.01)
           break
         }
@@ -598,7 +598,7 @@ export class Sfx {
         case 'trap': {
           // 함정 상자: 저주받은 상자 마지막 물결과 같은 북
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.85)
-          if (this.sample('drum', b.node, b.t0, 1.2)) break
+          if (this.sample('drum', b.node, b.t0, 0.8)) break
           for (let i = 0; i < 2; i++) this.tone(b.node, b.t0 + i * 0.22, 0.35, 'sine', 70, 40, 0.6, 0.004)
           this.tone(b.node, b.t0, 1.0, 'sawtooth', 86, 66, 0.12, 0.05)
           break
@@ -606,7 +606,7 @@ export class Sfx {
         case 'curse': {
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.85)
           if (e.wave <= 3) {
-            if (this.sample('drum', b.node, b.t0, 1.2)) break
+            if (this.sample('drum', b.node, b.t0, 0.8)) break
             for (let i = 0; i < 2; i++) this.tone(b.node, b.t0 + i * 0.22, 0.35, 'sine', 70, 40, 0.6, 0.004)
             this.tone(b.node, b.t0, 1.0, 'sawtooth', 110 - e.wave * 8, 90 - e.wave * 8, 0.12, 0.05)
           } else {
@@ -652,7 +652,7 @@ export class Sfx {
         }
         case 'portalOpen': {
           const b = this.bus(sp(e.x, e.y), 0.7)
-          if (this.sample('portal', b.node, b.t0, 1)) break
+          if (this.sample('portal', b.node, b.t0, 0.45)) break
           this.noiseBurst(b.node, b.t0, 0.45, 'bandpass', 400, 2400, 0.3, 1.5)
           this.shimmer(0.6, 0.8)
           break
@@ -661,7 +661,7 @@ export class Sfx {
           // 웨이포인트 · 포털로 건너왔다: 빨려 들어가는 소리 (화면은 푸른 빛에서 밝아진다)
           if (e.p === localPlayer && (e.how === 'wp' || e.how === 'portal')) {
             const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.6)
-            if (this.sample('warp', b.node, b.t0, 1)) break
+            if (this.sample('warp', b.node, b.t0, 0.53)) break
             this.noiseBurst(b.node, b.t0, 0.4, 'bandpass', 2600, 300, 0.3, 1.2)
             this.tone(b.node, b.t0 + 0.05, 0.35, 'sine', 880, 330, 0.12, 0.02)
           }
@@ -696,7 +696,7 @@ export class Sfx {
         case 'skill': {
           // 스킬: 휙 + 높은 음. 궁극기는 세 음 화음을 더한다
           const b = this.bus(e.p === localPlayer ? { gain: 1, pan: 0, far: 0 } : sp(e.x, e.y), e.slot === 2 ? 1 : 0.7)
-          if (this.sample(e.slot === 2 ? 'ult' : 'cast', b.node, b.t0, 0.9)) break
+          if (this.sample(e.slot === 2 ? 'ult' : 'cast', b.node, b.t0, e.slot === 2 ? 0.7 : 0.48)) break
           this.noiseBurst(b.node, b.t0, 0.22, 'bandpass', 600, 3200, 0.45, 1.5)
           this.tone(b.node, b.t0, 0.18, 'triangle', 520, 880, 0.25, 0.004)
           if (e.slot === 2) for (const [i, f] of [330, 415, 494, 660].entries()) this.tone(b.node, b.t0 + 0.05 + i * 0.05, 0.5, 'sawtooth', f, f, 0.12, 0.01)
@@ -705,7 +705,7 @@ export class Sfx {
         case 'aoe': {
           const b = this.bus(sp(e.x, e.y), e.id === 'grenade' || e.id === 'roar' ? 1.1 : 0.7)
           const big = e.id === 'grenade' || e.id === 'roar' || e.id === 'supernova' || e.id === 'trap'
-          if (e.id !== 'oil' && this.sample(e.id === 'flame' ? 'fire' : big ? 'boom' : 'boomS', b.node, b.t0, big ? 1 : 0.8)) break
+          if (e.id !== 'oil' && this.sample(e.id === 'flame' ? 'fire' : big ? 'boom' : 'boomS', b.node, b.t0, big ? 1 : e.id === 'flame' ? 0.45 : 0.8)) break
           if (e.id === 'flame') this.noiseBurst(b.node, b.t0, 0.45, 'bandpass', 900, 400, 0.6, 0.8)
           else if (e.id === 'oil') this.noiseBurst(b.node, b.t0, 0.3, 'highpass', 2600, 1800, 0.5)
           else {
@@ -764,7 +764,7 @@ export class Sfx {
           if (tnow - this.lastSwipe < 70) break
           this.lastSwipe = tnow
           const b = this.bus(sp(e.x, e.y), 0.55)
-          if (this.sample('swipe', b.node, b.t0, 0.8)) break
+          if (this.sample('swipe', b.node, b.t0, 0.25)) break
           this.noiseBurst(b.node, b.t0, 0.12, 'bandpass', 900, 2600, 0.5, 1.2)
           break
         }
@@ -829,7 +829,7 @@ export class Sfx {
         case 'hurt': {
           if (e.p === localPlayer) {
             const b = this.bus({ gain: 1, pan: 0, far: 0 }, 0.7)
-            if (this.sample('hurt', b.node, b.t0, 1)) break
+            if (this.sample('hurt', b.node, b.t0, 0.55)) break
             this.tone(b.node, b.t0, 0.12, 'square', 220, 140, 0.18, 0.002)
             this.noiseBurst(b.node, b.t0, 0.08, 'lowpass', 900, 300, 0.4)
           }
@@ -839,14 +839,14 @@ export class Sfx {
           // 내려가는 세 음 — 누가 쓰러졌다
           const b = this.bus(e.p === localPlayer ? { gain: 1, pan: 0, far: 0 } : sp(e.x, e.y), 0.9)
           this.intensity = 1
-          if (this.sample('down', b.node, b.t0, 1, 1, 0)) break
+          if (this.sample('down', b.node, b.t0, 0.7, 1, 0)) break
           ;[520, 390, 260].forEach((f, i) => this.tone(b.node, b.t0 + i * 0.12, 0.2, 'triangle', f, f * 0.97, 0.36, 0.004))
           this.intensity = 1
           break
         }
         case 'revive': {
           const b = this.bus(sp(e.x, e.y), 0.9)
-          if (this.sample('revive', b.node, b.t0, 1, 1, 0)) break
+          if (this.sample('revive', b.node, b.t0, 0.6, 1, 0)) break
           ;[440, 554, 660, 880].forEach((f, i) => this.tone(b.node, b.t0 + i * 0.07, 0.2, 'sine', f, f * 1.01, 0.3, 0.004))
           break
         }
@@ -880,7 +880,7 @@ export class Sfx {
         case 'heal': {
           const b = this.bus(e.p === localPlayer ? { gain: 1, pan: 0, far: 0 } : sp(e.x, e.y), 0.8)
           // 올라가는 두 음 — 좋은 일이 생겼다는 신호
-          if (this.sample('heal', b.node, b.t0, 0.8)) break
+          if (this.sample('heal', b.node, b.t0, 0.46)) break
           this.tone(b.node, b.t0, 0.12, 'sine', 660, 680, 0.34, 0.004)
           this.tone(b.node, b.t0 + 0.09, 0.16, 'sine', 990, 1010, 0.3, 0.004)
           break
@@ -1408,11 +1408,11 @@ export class Sfx {
     // 밝은 분위기: 신음 · 포효 대신 장난감 소리 (뿅 · 삑 · 꽥 · 미끄럼 피리)
     const part = act === 'death' ? 'die' : big ? 'wake' : 'atk'
     if (isBright()) {
-      if (this.sample(def.boss ? 'toy_boss' : `toy_${part}`, node, t0, act === 'idle' ? 0.5 : 0.8, def.boss ? 1 : Math.max(0.7, Math.min(1.4, 13 / def.r)))) return
+      if (this.sample(def.boss ? 'toy_boss' : `toy_${part}`, node, t0, def.boss ? 1 : act === 'idle' ? 0.28 : 0.42, def.boss ? 1 : Math.max(0.7, Math.min(1.4, 13 / def.r)))) return
       this.toyVoice(node, t0, def, act)
       return
     }
-    if (this.sample(`m_${Sfx.VOICE_OF[def.id] ?? def.id}_${part}`, node, t0, act === 'idle' ? 0.6 : 0.9, act === 'ult' ? 0.85 : 1, 0.1)) return
+    if (this.sample(`m_${Sfx.VOICE_OF[def.id] ?? def.id}_${part}`, node, t0, def.boss ? 0.8 : act === 'idle' ? 0.33 : 0.5, act === 'ult' ? 0.85 : 1, 0.1)) return
     switch (def.id) {
       case 'ghoul': {
         // 좀비: 목이 떨리는 그르릉 (growl — 예전 낮은 톱니 하나는 "방귀 새는 소리 같다"는 말을 들었다, 2026-09-24)
@@ -2019,13 +2019,13 @@ export class Sfx {
 
   private dash(s: Spatial): void {
     const { node, t0 } = this.bus(s, 0.7)
-    if (!this.sample('dash', node, t0, 1)) this.noiseBurst(node, t0, 0.2, 'bandpass', 500, 2400, 0.5, 0.6)
+    if (!this.sample('dash', node, t0, 0.35)) this.noiseBurst(node, t0, 0.2, 'bandpass', 500, 2400, 0.5, 0.6)
   }
 
   /** 재장전: 탄창 빼기 → 끼우기(딸깍) → 노리쇠. 세 박자가 있어야 재장전으로 들린다 */
   private reload(s: Spatial): void {
     const { node, t0 } = this.bus(s, 0.85)
-    if (this.sample('reload', node, t0, 0.7)) return
+    if (this.sample('reload', node, t0, 0.6)) return
     // 탄창 빼기 (금속 스침)
     this.noiseBurst(node, t0, 0.07, 'bandpass', 2600, 1500, 0.3, 2)
     this.tone(node, t0, 0.05, 'square', 900, 520, 0.18)
@@ -2039,7 +2039,7 @@ export class Sfx {
 
   private wall(s: Spatial): void {
     const { node, t0 } = this.bus(s, 0.5)
-    if (!this.sample('impact', node, t0, 0.7)) this.noiseBurst(node, t0, 0.03, 'highpass', 3000, 2000, 0.35)
+    if (!this.sample('impact', node, t0, 0.5)) this.noiseBurst(node, t0, 0.03, 'highpass', 3000, 2000, 0.35)
   }
 
   /** 팀 신호: 짧고 맑은 두 음 (총소리와 헷갈리지 않게) */
@@ -2139,7 +2139,7 @@ export class Sfx {
   /** 보스를 쓰러뜨렸다: 장조로 올라가는 금관 넷 + 심벌 */
   private bossWin(): void {
     const b = this.bus({ gain: 1, pan: 0, far: 0 }, 1)
-    if (this.sample('victory', b.node, b.t0, 1.2, 1, 0)) return
+    if (this.sample('victory', b.node, b.t0, 1, 1, 0)) return
     ;[293.7, 370.0, 440.0, 587.3].forEach((f, i) => {
       this.tone(b.node, b.t0 + i * 0.13, 0.9 - i * 0.1, 'sawtooth', f, f, 0.16, 0.01)
       this.tone(b.node, b.t0 + i * 0.13, 0.9 - i * 0.1, 'sine', f * 2, f * 2, 0.12, 0.01)

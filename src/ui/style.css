@@ -838,7 +838,7 @@ body { background: var(--bg); }
 .sk-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
 .sk-row { background: rgba(0,0,0,.3); border: 1px solid #2e261c; border-radius: 3px; padding: 7px 9px; margin-bottom: 5px; }
 .sk-row.ult { border-color: #6a5430; }
-.sk-h { display: flex; align-items: center; gap: 8px; }
+.sk-h { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .sk-h b { font: 800 14px "Nanum Myeongjo", serif; color: #f1d58a; }
 .sk-h small { color: #8d8170; font-size: 12px; }
 .sk-r { margin-left: auto; color: #c9a24a; letter-spacing: 1px; }
