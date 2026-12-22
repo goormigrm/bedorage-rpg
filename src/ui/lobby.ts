@@ -271,7 +271,7 @@ export class Lobby {
             </div>
             <button class="btn main lg" id="btn-host">게임 만들기</button>
             <div class="tools">
-              <button class="tool t-set" id="btn-settings" title="소리 · 화질 · 실사 괴물 · 조작 안내 · 키 설정 · 자동 줍기">⚙️ 설정</button>
+              <button class="tool t-set" id="btn-settings" title="소리 · 조작 안내 · 키 설정 · 자동 줍기">⚙️ 설정</button>
               <button class="tool t-exp" id="btn-export" title="세 칸을 모두 한 파일로 받아 둡니다 — 다른 PC 로 옮기거나 백업">💾 세이브 내보내기</button>
               <label class="tool t-imp" title="받아 둔 세이브 파일을 불러옵니다 (파일에 든 칸을 덮어씁니다 · 바로 앞 것은 되살릴 수 있습니다)">📂 세이브 가져오기<input type="file" id="file-import" accept=".json,application/json" hidden></label>
             </div>

@@ -5,9 +5,9 @@
 //
 // 뼈대 모델은 InstancedMesh 로 그릴 수 없다(스키닝이 안 된다). 그래서 불러올 때 동작을 **프레임 몇 장으로 구워**
 // 모양 키(morph target)로 넣어 두고, 마리마다 프레임 두 장을 섞어 고른다(인스턴스 속성 aFrame — monsters3d frameShader).
-// → 몇 마리든 종류당 그리기 호출은 재질 수만큼이다(지금 도형 괴물과 같다). 받기 전 · 실패 · "끔" 이면 도형 괴물.
+// → 몇 마리든 종류당 그리기 호출은 재질 수만큼이다(마리 수와 상관없다). 받기 전 · 실패면 형체(monsters3d stand).
 //
-// 좌표: 발 아래 원점 · +y 위 · 정면 +z (monsters3d 의 도형 괴물과 같다).
+// 좌표: 발 아래 원점 · +y 위 · 정면 +z (monsters3d 와 같다).
 //
 // 접속 용량(2026-09-19 사용자 — 서버 없는 게임): 여기에는 명세만 둔다. 굽는 코드(monsterBake.ts — 애니메이션 · 로더)는
 // 처음 모델을 받을 때 따로 받는다(본체 JS 에 넣지 않는다).
@@ -78,7 +78,7 @@ const human = (attack: ClipPick): ModelSpec['clips'] => ({
 const BEAST: ModelSpec['clips'] = { walk: { clip: 'Armature|ArmatureAction', frames: 14 }, attack: { clip: 'Armature|ArmatureAction', frames: 8 } }
 
 /**
- * 종류 번호 → 모델 (없으면 도형 괴물). 겉모습은 2026-12-23 새로 만들었고(tools/art/monsters.json) 뼈대 · 동작은 전에 쓰던 모델(rig)의 것이다
+ * 종류 번호 → 모델 (없으면 형체). 겉모습은 2026-12-23 새로 만들었고(tools/art/monsters.json) 뼈대 · 동작은 전에 쓰던 모델(rig)의 것이다
  * (받은 모델의 만든 이는 CREDITS.md). yaw 는 뼈대마다 정면이 달라서
  */
 export const MODEL_SPECS: (ModelSpec | undefined)[] = []
@@ -181,7 +181,7 @@ CUTE_SPECS[17] = { file: 'cute_ninja', size: 1.05, clips: big('Weapon'), windup:
 CUTE_SPECS[18] = { file: 'cute_ninja', size: 1.05, clips: big('Weapon'), windup: 0.4, suit: 0xffc93c } // 지하도 경비병 → 연발 물총 진행요원 (노랑)
 CUTE_SPECS[19] = { file: 'cute_ninja', size: 1.05, clips: big('Weapon'), windup: 0.5, suit: 0xb08cff } // 심연 저격수 → 저격 물총 진행요원 (보라)
 
-/** 지금 분위기의 괴물 모델 (없으면 도형 괴물) */
+/** 지금 분위기의 괴물 모델 (없으면 형체) */
 export const specOf = (kind: number): ModelSpec | undefined => (isBright() ? CUTE_SPECS[kind] : MODEL_SPECS[kind])
 
 /**

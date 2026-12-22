@@ -32,7 +32,7 @@ import { angleToRad } from '../core/fixedmath'
 import { DeathRule, GameMode, GameState, TICK_MS, isTeamMatch, teamKills } from '../core/state'
 import { PvpBotMemory, makePvpBot, pvpBotInput } from '../core/pvpbot'
 import { Sheet, gearScore, sanitizeSheet } from '../core/items'
-import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, realMonstersOn, settingsHtml, toggleFullscreen } from '../ui/settings'
+import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, settingsHtml, toggleFullscreen } from '../ui/settings'
 
 import { activeSlot, commitSheet, playerSheet, saveFailed, sheetOf } from './save'
 import { Inventory } from '../ui/inventory'
@@ -751,7 +751,6 @@ export class Session {
   /** 렌더러를 만들고 세션 쪽 설정을 건다 (처음 · 분위기를 바꿀 때) */
   private makeRenderer(prev?: Renderer3D): void {
     this.renderer = new Renderer3D(this.stage, this.map, prev)
-    this.renderer.setRealMonsters(realMonstersOn())
     this.renderer.setSummonLabel((by, seq) => {
       const i = this.donNames.get(`${by}:${seq}`)
       return i ? `${i.nick}님의` : undefined

@@ -74,9 +74,6 @@ export const saveAutoPick = (v: number): void => set(AUTOPICK_KEY, String(v))
 // 2026-10-24 사용자: "실사 괴물 · 보스 목소리는 끌 일 없으니까 빼고 · 화면 흔들림도 빼고 · 화질도 무조건 자동 · 색약 모드도 빼고" → 설정 창에서 뺐다.
 // 예전에 저장한 값(brpg.real · bossvoice · shake · gfx · colorblind)은 더 읽지 않는다 — 꺼 둔 채로 남지 않게
 
-/** 실사 괴물 — 컴퓨터는 늘 켬 · 폰은 끔(받는 데이터 · 느린 기기) */
-export const realMonstersOn = (): boolean => !isTouchDevice()
-
 /** 화면 흔들림 세기 — 늘 끔(2026-10-08 사용자: 멀미 · 기본값 끔). 후원 "화면 흔들림" 이벤트는 따로 그대로다 */
 export const shakeScale = (): number => 0
 /**

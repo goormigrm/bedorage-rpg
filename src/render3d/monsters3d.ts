@@ -1,9 +1,6 @@
-// 몬스터 그리기. 종류마다 부품(몸통·머리·눈·팔·다리…)을 InstancedMesh 하나씩으로 두고,
-// 매 프레임 몬스터마다 "뿌리 행렬 × 부품 행렬" 을 채운다 → 몬스터가 100마리여도 그리기 호출은 부품 수만큼(종류당 6~8번).
-// 뼈대 애니메이션 없이 기울기·흔들림·부풀기로 움직임을 낸다. 로컬 좌표: 발 아래 원점, +y 위, 정면 +z (character3d.ts 와 같다).
-//
-// 분위기(2026-09-18 사용자): 디아블로·다키스트 던전풍 어두운 괴물. 캐릭터(말랑한 계란)와 대비되도록
-// 창백하고 마른 살빛 · 뼈 · 썩은 녹색, 그리고 **어둠 속에서 빛나는 눈**(MeshBasic — 조명과 상관없이 보인다).
+// 몬스터 그리기. 종류마다 구운 모델(monsterModels · monsterBake)을 InstancedMesh 로 두고, 매 프레임 마리마다 뿌리 행렬 · 동작 프레임을 채운다
+// → 몬스터가 100마리여도 그리기 호출은 재질 수만큼. 모델이 오기 전(받는 중 · 셰이더 준비 중 · 받기 실패)에는 눈만 빛나는 검은 형체(stand)로 그린다.
+// 로컬 좌표: 발 아래 원점, +y 위, 정면 +z (character3d.ts 와 같다).
 
 import * as THREE from 'three'
 import { addNearFade } from './vision'
@@ -13,7 +10,6 @@ import { GameState, MS_RECOVER, MS_WINDUP, Monster } from '../core/state'
 import { U } from './world3d'
 import { AnchorName, BakedModel, CUTE_SPECS, loadMonsterModel, specOf } from './monsterModels'
 import { isBright } from '../game/skin'
-import { bodyMat } from './toon'
 import { kitPart } from './hd/kit'
 import { detail, setLod } from './hd/lod'
 
@@ -183,14 +179,6 @@ interface Anim {
   rage?: number
 }
 
-interface Part {
-  mesh: InstancedMesh
-  /** 부품의 로컬 행렬을 anim 으로 만든다 */
-  pose: (a: Anim, o: THREE.Object3D) => void
-  /** 맞으면 번쩍이는 부품 (살·뼈). 눈은 안 번쩍인다 */
-  flashes: boolean
-}
-
 type InstancedMesh = THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>
 
 interface Corpse {
@@ -257,773 +245,6 @@ const POP_LIFE = 2.2
 /** ☀ 모델 꼴 (monsterModels big · blob · fly) — 쓰러지는 모습이 꼴마다 다르다: 0 사람 꼴 · 1 동글이 · 2 날개 */
 const CUTE_FAM: number[] = CUTE_SPECS.map((sp) => (sp?.clips.idle?.clip === 'Flying_Idle' ? 2 : sp?.clips.attack?.clip === 'Bite_Front' ? 1 : 0))
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
-/** 도형 괴물 부품: 툰 명암 + 먹선 (2026-10-08 G8 — 실사 모델 · 계란과 한 그림체) */
-const lambert = (color: number) => bodyMat({ color })
-const glow = (color: number) => new THREE.MeshBasicMaterial({ color })
-
-function cap(r: number, len: number): THREE.BufferGeometry {
-  return new THREE.CapsuleGeometry(r, len, 3, 6)
-}
-
-/** 부품 하나 = 지오메트리 + 재질 + 자세 함수 */
-function part(geo: THREE.BufferGeometry, mat: THREE.Material, flashes: boolean, pose: (a: Anim, o: THREE.Object3D) => void, shadow = true): Part {
-  const mesh = new THREE.InstancedMesh(geo, mat, CAP) as InstancedMesh
-  mesh.count = 0
-  mesh.frustumCulled = false
-  mesh.castShadow = shadow
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-  if (flashes) {
-    const white = new THREE.Color(1, 1, 1)
-    for (let i = 0; i < CAP; i++) mesh.setColorAt(i, white)
-  }
-  return { mesh, pose, flashes }
-}
-
-const sin = Math.sin
-/** 그리기 시계 (MonsterView.update 가 적는다) — 빛나는 눈이 일렁인다 (부품 자세 함수는 시각을 받지 않는다) */
-let NOW = 0
-const flick = (a: Anim): number => 1 + 0.1 * sin(NOW * 7 + (a.ph ?? 0) * 5) + 0.05 * sin(NOW * 17 + (a.ph ?? 0))
-
-/** 구울: 굽은 등, 긴 팔을 늘어뜨리고, 예고 때 두 팔을 치켜든다. 도살자(보스)는 같은 뼈대에 붉은 살 · 붉은 눈 · 앞치마 */
-function ghoulParts(skinColor = 0x7d8479, eyeColor = 0xd6ff5c, darkColor = 0x3d3a36): Part[] {
-  // 창백한 회녹색 살 — 등불(따뜻한 빛) 아래에서 노랗게 뜨지 않도록 채도를 낮춘다
-  const skin = lambert(skinColor)
-  const dark = lambert(darkColor)
-  const eye = glow(eyeColor)
-  const legGeo = cap(0.07, 0.2)
-  const armGeo = cap(0.055, 0.46)
-  return [
-    part(new THREE.SphereGeometry(0.5, 12, 10), skin, true, (a, o) => {
-      const lean = 0.55 + a.move * 0.15 - a.wind * 0.35 + a.swing * 0.5
-      o.position.set(0, 0.52 + Math.abs(sin(a.walk)) * 0.04 * a.move, -0.02)
-      o.rotation.set(lean, 0, sin(a.walk) * 0.08 * a.move)
-      o.scale.set(0.36 * (1 + a.squash * 0.3), 0.42 * (1 - a.squash * 0.3), 0.33)
-    }),
-    part(new THREE.SphereGeometry(0.5, 10, 8), skin, true, (a, o) => {
-      o.position.set(0, 0.76 - a.wind * 0.02, 0.24 + a.swing * 0.08)
-      o.rotation.set(0.3 - a.wind * 0.4, 0, 0)
-      o.scale.set(0.36, 0.32, 0.4)
-    }),
-    // 턱 (벌린 입 — 어두운 색)
-    part(new THREE.SphereGeometry(0.5, 8, 6), dark, false, (a, o) => {
-      o.position.set(0, 0.69 - a.wind * 0.03, 0.36 + a.swing * 0.08)
-      o.rotation.set(0.2, 0, 0)
-      o.scale.set(0.2, 0.08 + a.wind * 0.06, 0.12)
-    }, false),
-    // 눈 두 개를 한 부품으로
-    part(mergeGeometries([new THREE.SphereGeometry(0.036, 6, 5).translate(-0.075, 0, 0), new THREE.SphereGeometry(0.036, 6, 5).translate(0.075, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 0.8 - a.wind * 0.02, 0.4 + a.swing * 0.08)
-      o.rotation.set(0.3 - a.wind * 0.4, 0, 0)
-      o.scale.setScalar(1 + a.wind * 0.5)
-    }, false),
-    // 팔 (왼·오른)
-    ...[-1, 1].map((side) =>
-      part(armGeo, skin, true, (a, o) => {
-        // 늘어뜨림(앞으로) → 예고 때 치켜듦(뒤로) → 휘두름
-        const swingF = sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.35 * a.move
-        const rx = 1.0 + swingF - a.wind * 2.3 + a.swing * 1.6
-        o.position.set(side * 0.26, 0.6, 0.1)
-        o.rotation.set(rx, 0, side * 0.15)
-        o.scale.setScalar(1)
-        // 캡슐 중심이 어깨 아래로 오도록 앞으로 내민다
-        o.translateY(-0.25)
-      }),
-    ),
-    ...[-1, 1].map((side) =>
-      part(legGeo, dark, false, (a, o) => {
-        o.position.set(side * 0.13, 0.2, -0.05)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.6 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 해골 궁수: 누더기 두건 · 갈비뼈 · 해골 · 붉은 눈구멍 · 활 */
-function archerParts(boneColor = 0xd9d1bb, clothColor = 0x2e2530, eyeColor = 0xff3b24): Part[] {
-  const bone = lambert(boneColor)
-  const cloth = lambert(clothColor)
-  const wood = lambert(0x5c3b22)
-  const eye = glow(eyeColor)
-  return [
-    // 두건 망토 (원뿔 치마)
-    part(new THREE.ConeGeometry(0.3, 0.72, 10, 1, true), cloth, false, (a, o) => {
-      o.position.set(0, 0.4, 0)
-      o.rotation.set(0.05 * a.move, 0, sin(a.walk) * 0.05 * a.move)
-      o.scale.setScalar(1)
-    }),
-    // 갈비뼈
-    part(new THREE.SphereGeometry(0.5, 10, 8), bone, true, (a, o) => {
-      o.position.set(0, 0.86 + Math.abs(sin(a.walk)) * 0.03 * a.move, 0)
-      o.rotation.set(0.1 - a.wind * 0.15, 0, 0)
-      o.scale.set(0.4 * (1 + a.squash * 0.2), 0.46 * (1 - a.squash * 0.2), 0.3)
-    }),
-    // 해골
-    part(new THREE.SphereGeometry(0.5, 10, 8), bone, true, (a, o) => {
-      o.position.set(0, 1.18, 0.03)
-      o.rotation.set(-a.wind * 0.15, 0, 0)
-      o.scale.set(0.3, 0.32, 0.32)
-    }),
-    part(mergeGeometries([new THREE.SphereGeometry(0.04, 6, 5).translate(-0.065, 0, 0), new THREE.SphereGeometry(0.04, 6, 5).translate(0.065, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 1.2, 0.17)
-      o.rotation.set(-a.wind * 0.15, 0, 0)
-      o.scale.setScalar((1 + a.wind * 0.8) * flick(a))
-    }, false),
-    // 활: 반원 고리를 세워서 앞에 든다. 예고 때 당긴다(앞으로 조금)
-    part(new THREE.TorusGeometry(0.34, 0.025, 4, 14, Math.PI), wood, false, (a, o) => {
-      o.position.set(0.06, 0.9, 0.3 + a.wind * 0.06)
-      o.rotation.set(0, Math.PI / 2, Math.PI / 2)
-      o.scale.setScalar(1)
-    }),
-    // 두 팔 (활 쪽으로 뻗는다)
-    part(mergeGeometries([cap(0.035, 0.34).rotateX(Math.PI / 2).translate(-0.14, 0, 0.16), cap(0.035, 0.34 - 0.12).rotateX(Math.PI / 2).translate(0.14, 0, 0.1)])!, bone, true, (a, o) => {
-      o.position.set(0, 0.92, 0.02)
-      o.rotation.set(0, 0, 0)
-      o.scale.set(1, 1, 1 + a.wind * 0.25)
-    }),
-    ...[-1, 1].map((side) =>
-      part(cap(0.04, 0.3), bone, false, (a, o) => {
-        o.position.set(side * 0.1, 0.22, 0)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.5 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 부푼 시체: 부은 배 · 작은 머리 · 고름 물집. 예고(부풀기) 동안 점점 커지며 붉게 깜빡인다 */
-function bloaterParts(): Part[] {
-  const flesh = lambert(0x9aa46c)
-  const dark = lambert(0x5d5a4a)
-  const pus = lambert(0xc8d25c)
-  const eye = glow(0xffe05c)
-  const blisters = mergeGeometries([
-    new THREE.SphereGeometry(0.08, 6, 5).translate(0.24, 0.12, 0.36),
-    new THREE.SphereGeometry(0.06, 6, 5).translate(-0.3, -0.05, 0.3),
-    new THREE.SphereGeometry(0.07, 6, 5).translate(0.05, 0.3, 0.38),
-    new THREE.SphereGeometry(0.05, 6, 5).translate(-0.12, -0.25, 0.42),
-  ])!
-  const belly = (a: Anim, o: THREE.Object3D) => {
-    const swell = 1 + a.wind * 0.45 + sin(a.wind * 40) * 0.04 * a.wind
-    o.position.set(0, 0.56 + Math.abs(sin(a.walk)) * 0.03 * a.move, 0)
-    o.rotation.set(0.05, 0, sin(a.walk) * 0.1 * a.move)
-    o.scale.set(swell * (1 + a.squash * 0.25), swell * (1 - a.squash * 0.25), swell)
-  }
-  return [
-    part(new THREE.SphereGeometry(0.5, 14, 12).scale(1, 0.95, 1), flesh, true, belly),
-    part(blisters, pus, true, belly),
-    part(new THREE.SphereGeometry(0.5, 10, 8), flesh, true, (a, o) => {
-      o.position.set(0, 1.05 + a.wind * 0.18, 0.12)
-      o.rotation.set(0.2, 0, 0)
-      o.scale.set(0.26, 0.24, 0.26)
-    }),
-    part(mergeGeometries([new THREE.SphereGeometry(0.028, 6, 5).translate(-0.05, 0, 0), new THREE.SphereGeometry(0.028, 6, 5).translate(0.05, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 1.07 + a.wind * 0.18, 0.24)
-      o.rotation.set(0, 0, 0)
-      o.scale.setScalar(1)
-    }, false),
-    ...[-1, 1].map((side) =>
-      part(cap(0.1, 0.14), dark, false, (a, o) => {
-        o.position.set(side * 0.2, 0.15, 0)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.4 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-    ...[-1, 1].map((side) =>
-      part(cap(0.07, 0.16), flesh, true, (a, o) => {
-        o.position.set(side * 0.5 * (1 + a.wind * 0.4), 0.62, 0.05)
-        o.rotation.set(0.4, 0, side * 0.9)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 도살자: 구울 뼈대를 키우고 붉은 살 · 핏빛 눈 · 가죽 앞치마 · 큰 식칼 */
-function butcherParts(): Part[] {
-  const parts = ghoulParts(0x8a5a50, 0xff2a1a, 0x2a1a14)
-  const leather = lambert(0x4a3020)
-  const steel = lambert(0x9aa0a6)
-  parts.push(
-    part(new THREE.SphereGeometry(0.5, 10, 8), leather, false, (a, o) => {
-      o.position.set(0, 0.42, 0.12)
-      o.rotation.set(0.5, 0, 0)
-      o.scale.set(0.34, 0.3, 0.2)
-      void a
-    }),
-    // 식칼: 오른팔 끝의 넓적한 날 — 휘두를 때 팔과 함께 돈다
-    part(new THREE.BoxGeometry(0.06, 0.42, 0.28), steel, true, (a, o) => {
-      const rx = 1.0 - a.wind * 2.3 + a.swing * 1.6
-      o.position.set(0.3, 0.6, 0.1)
-      o.rotation.set(rx, 0, 0.15)
-      o.translateY(-0.62)
-      o.scale.setScalar(1)
-    }),
-  )
-  return parts
-}
-
-/** 보물 고블린: 작고 구부정한 초록 몸 · 등에 불룩한 금 자루 (반짝) · 큰 귀 */
-function goblinParts(): Part[] {
-  const skin = lambert(0x6a8a4a)
-  const sack = lambert(0xc89a3a)
-  const gold = glow(0xffd84a)
-  const eye = glow(0xffe05c)
-  return [
-    part(new THREE.SphereGeometry(0.5, 10, 8), skin, true, (a, o) => {
-      o.position.set(0, 0.42 + Math.abs(sin(a.walk)) * 0.06 * a.move, 0.04)
-      o.rotation.set(0.5, 0, sin(a.walk) * 0.12 * a.move)
-      o.scale.set(0.3, 0.34, 0.28)
-    }),
-    part(new THREE.SphereGeometry(0.5, 10, 8), skin, true, (a, o) => {
-      o.position.set(0, 0.66 + a.wind * 0, 0.2)
-      o.rotation.set(0.2, 0, 0)
-      o.scale.set(0.3, 0.26, 0.3)
-    }),
-    part(mergeGeometries([new THREE.ConeGeometry(0.06, 0.3, 5).rotateZ(1.2).translate(-0.2, 0, 0), new THREE.ConeGeometry(0.06, 0.3, 5).rotateZ(-1.2).translate(0.2, 0, 0)])!, skin, true, (a, o) => {
-      o.position.set(0, 0.72, 0.2)
-      o.scale.setScalar(1)
-      void a
-    }),
-    part(mergeGeometries([new THREE.SphereGeometry(0.03, 6, 5).translate(-0.06, 0, 0), new THREE.SphereGeometry(0.03, 6, 5).translate(0.06, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 0.7, 0.34)
-      o.scale.setScalar(1)
-      void a
-    }, false),
-    // 금 자루: 등 뒤에서 흔들린다
-    part(new THREE.SphereGeometry(0.5, 12, 10), sack, true, (a, o) => {
-      o.position.set(0, 0.62 + sin(a.walk * 2) * 0.03 * a.move, -0.22)
-      o.rotation.set(0, 0, sin(a.walk) * 0.2 * a.move)
-      o.scale.set(0.34, 0.38, 0.3)
-    }),
-    part(new THREE.SphereGeometry(0.05, 6, 5), gold, false, (a, o) => {
-      o.position.set(0.08, 0.95, -0.2)
-      o.scale.setScalar(1 + sin(a.walk * 3) * 0.3)
-    }, false),
-    ...[-1, 1].map((side) =>
-      part(cap(0.05, 0.16), skin, false, (a, o) => {
-        o.position.set(side * 0.1, 0.16, 0)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.9 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 늑대: 낮고 긴 몸 · 뾰족한 주둥이 · 네 다리 · 붉은 눈. 예고 때 몸을 낮췄다가 덤빈다 */
-function wolfParts(): Part[] {
-  const fur = lambert(0x7a7266)
-  const dark = lambert(0x3e3a34)
-  const eye = glow(0xff4a2a)
-  const leg = cap(0.05, 0.22)
-  const legs: [number, number][] = [[-0.12, 0.2], [0.12, 0.2], [-0.12, -0.2], [0.12, -0.2]]
-  return [
-    part(cap(0.18, 0.5).rotateX(Math.PI / 2), fur, true, (a, o) => {
-      o.position.set(0, 0.34 - a.wind * 0.08 + Math.abs(sin(a.walk * 2)) * 0.03 * a.move, a.swing * 0.12)
-      o.rotation.set(-a.wind * 0.15, 0, 0)
-      o.scale.set(1, 1 - a.squash * 0.3, 1)
-    }),
-    part(new THREE.SphereGeometry(0.16, 10, 8), fur, true, (a, o) => {
-      o.position.set(0, 0.42 - a.wind * 0.1, 0.42 + a.swing * 0.15)
-      o.scale.set(1, 0.9, 1.1)
-    }),
-    part(new THREE.ConeGeometry(0.08, 0.22, 6).rotateX(Math.PI / 2), dark, false, (a, o) => {
-      o.position.set(0, 0.38 - a.wind * 0.1, 0.6 + a.swing * 0.15)
-      o.scale.setScalar(1)
-    }),
-    part(mergeGeometries([new THREE.ConeGeometry(0.05, 0.12, 4).translate(-0.08, 0, 0), new THREE.ConeGeometry(0.05, 0.12, 4).translate(0.08, 0, 0)])!, fur, false, (a, o) => {
-      o.position.set(0, 0.58 - a.wind * 0.1, 0.4 + a.swing * 0.15)
-      o.scale.setScalar(1)
-    }),
-    part(mergeGeometries([new THREE.SphereGeometry(0.025, 6, 5).translate(-0.06, 0, 0), new THREE.SphereGeometry(0.025, 6, 5).translate(0.06, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 0.47 - a.wind * 0.1, 0.55 + a.swing * 0.15)
-      o.scale.setScalar(1 + a.wind * 0.6)
-    }, false),
-    part(cap(0.04, 0.3).rotateX(-0.9), fur, false, (a, o) => {
-      o.position.set(0, 0.4, -0.45)
-      o.rotation.set(0, sin(a.walk * 2) * 0.4 * a.move, 0)
-      o.scale.setScalar(1)
-    }),
-    ...legs.map(([lx, lz], k) =>
-      part(leg, dark, false, (a, o) => {
-        o.position.set(lx, 0.15, lz)
-        o.rotation.set(sin(a.walk * 2 + (k % 2 === 0 ? 0 : Math.PI) + (k < 2 ? 0 : Math.PI / 2)) * 0.7 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 독거미 · 거미 여왕: 둥근 배 · 작은 머리 · 다리 여덟(한쪽 넷씩) · 붉은 눈 여럿. 여왕은 보랏빛 배에 흰 무늬 */
-function spiderParts(queen = false): Part[] {
-  const body = lambert(queen ? 0x6a3a76 : 0x4e4238)
-  const mark = lambert(queen ? 0xe8e0f0 : 0xb03a2a)
-  const leg = lambert(0x3a322c)
-  const eye = glow(0xff2a2a)
-  const legGeo = (side: number) =>
-    mergeGeometries([0, 1, 2, 3].map((k) => cap(0.025, 0.42).rotateZ(side * 1.0).rotateY(side * (0.9 - k * 0.55)).translate(side * 0.22, 0.18, 0.18 - k * 0.12)))!
-  return [
-    part(new THREE.SphereGeometry(0.34, 12, 10), body, true, (a, o) => {
-      o.position.set(0, 0.3 + Math.abs(sin(a.walk * 3)) * 0.02 * a.move, -0.2)
-      o.scale.set(1 + a.squash * 0.2 + a.wind * 0.1, 0.85, 1.1)
-    }),
-    part(new THREE.SphereGeometry(0.12, 8, 6).scale(1.3, 0.4, 1), mark, false, (a, o) => {
-      o.position.set(0, 0.56, -0.24)
-      o.scale.setScalar(1 + a.wind * 0.1)
-    }, false),
-    part(new THREE.SphereGeometry(0.16, 10, 8), body, true, (a, o) => {
-      o.position.set(0, 0.26, 0.16 + a.swing * 0.08)
-      o.scale.set(1, 0.8, 1)
-    }),
-    part(mergeGeometries([-0.06, -0.02, 0.02, 0.06].map((x) => new THREE.SphereGeometry(0.02, 5, 4).translate(x, Math.abs(x) * 0.4, 0)))!, eye, false, (a, o) => {
-      o.position.set(0, 0.32, 0.3 + a.swing * 0.08)
-      o.scale.setScalar(1 + a.wind * 0.8)
-    }, false),
-    ...[-1, 1].map((side) =>
-      part(legGeo(side), leg, false, (a, o) => {
-        o.position.set(0, 0, 0)
-        o.rotation.set(sin(a.walk * 3 + (side > 0 ? 0 : Math.PI)) * 0.2 * a.move, sin(a.walk * 3) * 0.15 * a.move, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 버섯 주술사: 굽은 누더기 몸 · 머리 위 커다란 빛나는 버섯 갓 · 지팡이. 고칠 때 갓이 부풀어 빛난다 */
-function shamanParts(): Part[] {
-  const robe = lambert(0x6a5a40)
-  const skin = lambert(0x9aae78)
-  const cap0 = glow(0x9ad8a0)
-  const staff = lambert(0x3a2a1a)
-  return [
-    part(new THREE.ConeGeometry(0.34, 0.9, 10), robe, true, (a, o) => {
-      o.position.set(0, 0.45, 0)
-      o.rotation.set(0.15, 0, sin(a.walk) * 0.05 * a.move)
-      o.scale.set(1 + a.squash * 0.2, 1 - a.squash * 0.2, 1)
-    }),
-    part(new THREE.SphereGeometry(0.16, 10, 8), skin, true, (_a, o) => {
-      o.position.set(0, 0.92, 0.1)
-      o.scale.setScalar(1)
-    }),
-    part(new THREE.SphereGeometry(0.34, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1), cap0, false, (a, o) => {
-      o.position.set(0, 1.04, 0.06)
-      o.scale.setScalar(1 + a.wind * 0.35)
-    }, false),
-    part(cap(0.03, 1.1), staff, false, (a, o) => {
-      o.position.set(0.28, 0.6, 0.12)
-      o.rotation.set(0.1 - a.wind * 0.4, 0, -0.1)
-      o.scale.setScalar(1)
-    }),
-  ]
-}
-
-/** 방패병: 녹슨 갑옷 · 투구의 빛나는 눈 틈 · 앞을 가리는 큰 방패. 예고 때 방패를 밀어 친다 */
-function shieldParts(): Part[] {
-  const iron = lambert(0x6a6a70)
-  const dark = lambert(0x3a3a40)
-  const wood = lambert(0x5a3a22)
-  const eye = glow(0xffb84a)
-  return [
-    part(new THREE.CylinderGeometry(0.26, 0.3, 0.62, 10), iron, true, (a, o) => {
-      o.position.set(0, 0.62 + Math.abs(sin(a.walk)) * 0.03 * a.move, 0)
-      o.rotation.set(0.08 + a.wind * 0.1, 0, sin(a.walk) * 0.05 * a.move)
-      o.scale.set(1 + a.squash * 0.2, 1 - a.squash * 0.2, 1)
-    }),
-    part(new THREE.CylinderGeometry(0.17, 0.2, 0.3, 10), dark, true, (_a, o) => {
-      o.position.set(0, 1.08, 0.02)
-      o.rotation.set(0.05, 0, 0)
-      o.scale.setScalar(1)
-    }),
-    part(new THREE.BoxGeometry(0.22, 0.03, 0.02), eye, false, (_a, o) => {
-      o.position.set(0, 1.1, 0.2)
-      o.scale.setScalar(1)
-    }, false),
-    // 방패 (몸 앞) — 겉은 나무, 테 · 띠 · 징은 쇠 (heaterSlab)
-    part(heaterSlab(1, 0.05, 0.012), wood, true, (a, o) => {
-      o.position.set(0.04, 0.62 - a.wind * 0.05, 0.36 + a.swing * 0.22 - a.wind * 0.06)
-      o.rotation.set(-0.05 - a.swing * 0.2, 0, 0)
-      o.scale.setScalar(1)
-    }),
-    part(shieldIron(), iron, false, (a, o) => {
-      o.position.set(0.04, 0.62 - a.wind * 0.05, 0.36 + a.swing * 0.22 - a.wind * 0.06)
-      o.rotation.set(-0.05 - a.swing * 0.2, 0, 0)
-      o.scale.setScalar(1)
-    }),
-    ...[-1, 1].map((side) =>
-      part(cap(0.07, 0.24), dark, false, (a, o) => {
-        o.position.set(side * 0.13, 0.2, 0)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.5 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/**
- * 방패 판 (2026-11-13 2차 — 납작한 갈색 네모 판자라 3인칭에서 문짝을 든 것 같았다): 위는 반듯하고 아래가 뾰족한 방패 · 몸 쪽으로 조금 휜다.
- * k = 크기 · thick = 두께 · z0 = 앞뒤 자리. 격자(가로 8 · 세로 4)의 앞 · 뒤 면 + 옆 띠
- */
-function heaterSlab(k: number, thick: number, z0: number): THREE.BufferGeometry {
-  const NX = 8
-  const NY = 4
-  const w = 0.3 * k
-  const top = 0.4 * k
-  const bot = -0.48 * k
-  const pos: number[] = []
-  const idx: number[] = []
-  const at = (i: number, j: number, front: boolean): number => (front ? 0 : (NX + 1) * (NY + 1)) + j * (NX + 1) + i
-  for (const front of [true, false])
-    for (let j = 0; j <= NY; j++)
-      for (let i = 0; i <= NX; i++) {
-        const u = (i / NX) * 2 - 1
-        const yb = bot * (1 - Math.pow(Math.abs(u), 2.2))
-        pos.push(u * w, top + (yb - top) * (j / NY), z0 - u * u * 0.07 * k + (front ? thick / 2 : -thick / 2))
-      }
-  for (let j = 0; j < NY; j++)
-    for (let i = 0; i < NX; i++) {
-      idx.push(at(i, j, true), at(i, j + 1, true), at(i + 1, j, true), at(i + 1, j, true), at(i, j + 1, true), at(i + 1, j + 1, true))
-      idx.push(at(i, j, false), at(i + 1, j, false), at(i, j + 1, false), at(i + 1, j, false), at(i + 1, j + 1, false), at(i, j + 1, false))
-    }
-  // 옆 띠: 테두리를 앞에서 보아 시계 방향으로 돈다 (위 → 오른쪽 → 아래 → 왼쪽)
-  const loop: [number, number][] = []
-  for (let i = 0; i < NX; i++) loop.push([i, 0])
-  for (let j = 0; j < NY; j++) loop.push([NX, j])
-  for (let i = NX; i > 0; i--) loop.push([i, NY])
-  for (let j = NY; j > 0; j--) loop.push([0, j])
-  loop.forEach(([pi, pj], n) => {
-    const [qi, qj] = loop[(n + 1) % loop.length]
-    idx.push(at(pi, pj, true), at(qi, qj, true), at(pi, pj, false), at(qi, qj, true), at(qi, qj, false), at(pi, pj, false))
-  })
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2))
-  g.setIndex(idx)
-  g.computeVertexNormals()
-  return g
-}
-/** 방패의 쇠: 판보다 조금 큰 뒤판(테로 보인다) + 세로 · 가로 띠 + 가운데 징 (판과 같은 자세로 그린다) */
-function shieldIron(): THREE.BufferGeometry {
-  const band = new THREE.BoxGeometry(0.6, 0.05, 0.02, 8, 1, 1).translate(0, 0.14, 0.045)
-  const bp = band.getAttribute('position')
-  for (let i = 0; i < bp.count; i++) bp.setZ(i, bp.getZ(i) - Math.pow(bp.getX(i) / 0.3, 2) * 0.07)
-  return mergeGeometries([
-    heaterSlab(1.09, 0.05, -0.012),
-    new THREE.BoxGeometry(0.05, 0.8, 0.02).translate(0, -0.02, 0.045),
-    band,
-    new THREE.SphereGeometry(0.085, 10, 6).scale(1, 1, 0.55).translate(0, 0.14, 0.05),
-  ])!
-}
-
-/** 강령술사: 긴 보랏빛 두건 옷 · 어둠 속 보랏빛 눈 · 해골 구슬이 달린 지팡이. 일으킬 때 지팡이를 치켜든다 */
-function necroParts(): Part[] {
-  const robe = lambert(0x3a2a44)
-  const trim = lambert(0x6a5a3a)
-  const bone = lambert(0xd8d0bc)
-  const eye = glow(0xc08aff)
-  const orb = glow(0xb07aff)
-  return [
-    part(new THREE.ConeGeometry(0.32, 1.1, 10), robe, true, (a, o) => {
-      o.position.set(0, 0.55, 0)
-      o.rotation.set(0.04, 0, sin(a.walk) * 0.04 * a.move)
-      o.scale.set(1 + a.squash * 0.2, 1 - a.squash * 0.15, 1)
-    }),
-    part(new THREE.TorusGeometry(0.2, 0.03, 4, 16).rotateX(Math.PI / 2), trim, false, (_a, o) => {
-      o.position.set(0, 0.62, 0)
-      o.scale.setScalar(1)
-    }),
-    part(new THREE.SphereGeometry(0.19, 10, 8), robe, true, (a, o) => {
-      o.position.set(0, 1.18, 0.02)
-      o.rotation.set(0.2 - a.wind * 0.3, 0, 0)
-      o.scale.set(1, 1.15, 1)
-    }),
-    part(mergeGeometries([new THREE.SphereGeometry(0.03, 6, 5).translate(-0.06, 0, 0), new THREE.SphereGeometry(0.03, 6, 5).translate(0.06, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 1.16, 0.17)
-      o.scale.setScalar(1 + a.wind * 0.8)
-    }, false),
-    part(cap(0.025, 1.3), trim, false, (a, o) => {
-      o.position.set(0.3, 0.75 + a.wind * 0.25, 0.1)
-      o.rotation.set(-a.wind * 0.3, 0, -0.08)
-      o.scale.setScalar(1)
-    }),
-    part(new THREE.SphereGeometry(0.09, 8, 6), bone, false, (a, o) => {
-      o.position.set(0.3, 1.45 + a.wind * 0.3, 0.1 - a.wind * 0.1)
-      o.scale.setScalar(1)
-    }),
-    part(new THREE.SphereGeometry(0.13, 10, 8), orb, false, (a, o) => {
-      o.position.set(0.3, 1.45 + a.wind * 0.3, 0.1 - a.wind * 0.1)
-      o.scale.setScalar(0.6 + a.wind * 0.9)
-    }, false),
-  ]
-}
-
-/** 산성 토사꾼: 굽은 부은 몸 · 목의 빛나는 산 주머니(예고 동안 부푼다) · 짧은 다리 */
-function spitterParts(): Part[] {
-  const skin = lambert(0x7a8458)
-  const dark = lambert(0x3e4430)
-  const sac = glow(0x9aff3a)
-  const eye = glow(0xffe05c)
-  return [
-    part(new THREE.SphereGeometry(0.5, 12, 10), skin, true, (a, o) => {
-      o.position.set(0, 0.5 + Math.abs(sin(a.walk)) * 0.03 * a.move, -0.04)
-      o.rotation.set(0.35 - a.wind * 0.2 + a.swing * 0.4, 0, sin(a.walk) * 0.06 * a.move)
-      o.scale.set(0.42 * (1 + a.squash * 0.3), 0.44 * (1 - a.squash * 0.3), 0.4)
-    }),
-    part(new THREE.SphereGeometry(0.5, 10, 8), skin, true, (a, o) => {
-      o.position.set(0, 0.8 - a.wind * 0.06, 0.2 + a.swing * 0.1)
-      o.rotation.set(0.2 - a.wind * 0.5, 0, 0)
-      o.scale.set(0.28, 0.24, 0.3)
-    }),
-    part(new THREE.SphereGeometry(0.5, 10, 8), sac, false, (a, o) => {
-      o.position.set(0, 0.64 - a.wind * 0.04, 0.3 + a.swing * 0.1)
-      o.scale.setScalar(0.16 + a.wind * 0.14)
-    }, false),
-    part(mergeGeometries([new THREE.SphereGeometry(0.03, 6, 5).translate(-0.07, 0, 0), new THREE.SphereGeometry(0.03, 6, 5).translate(0.07, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 0.84 - a.wind * 0.06, 0.34 + a.swing * 0.1)
-      o.scale.setScalar(1)
-    }, false),
-    ...[-1, 1].map((side) =>
-      part(cap(0.08, 0.18), dark, false, (a, o) => {
-        o.position.set(side * 0.16, 0.16, -0.02)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.5 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 관리인(보스): 검은 쇠 갑옷 거인 · 빛나는 눈 틈 · 오른손 쇠곤봉 · 왼손 등불. 내려찍기 예고 때 곤봉을 머리 위로 */
-function wardenParts(): Part[] {
-  const iron = lambert(0x4a4448)
-  const rust = lambert(0x6a4a34)
-  const dark = lambert(0x2a2628)
-  const eye = glow(0xff7a2a)
-  const lamp = glow(0xffd070)
-  return [
-    part(new THREE.SphereGeometry(0.5, 12, 10), iron, true, (a, o) => {
-      o.position.set(0, 0.62 + Math.abs(sin(a.walk)) * 0.03 * a.move, 0)
-      o.rotation.set(0.12 - a.wind * 0.15 + a.swing * 0.3, 0, sin(a.walk) * 0.05 * a.move)
-      o.scale.set(0.44 * (1 + a.squash * 0.2), 0.46 * (1 - a.squash * 0.2), 0.36)
-    }),
-    part(new THREE.CylinderGeometry(0.15, 0.17, 0.26, 10), dark, true, (a, o) => {
-      o.position.set(0, 1.02 - a.wind * 0.03, 0.04)
-      o.rotation.set(-a.wind * 0.2, 0, 0)
-      o.scale.setScalar(1)
-    }),
-    part(new THREE.BoxGeometry(0.2, 0.03, 0.02), eye, false, (a, o) => {
-      o.position.set(0, 1.04 - a.wind * 0.03, 0.2)
-      o.scale.setScalar(1 + a.wind * 0.4)
-    }, false),
-    // 어깨 판
-    part(mergeGeometries([new THREE.SphereGeometry(0.14, 8, 6).translate(-0.3, 0, 0), new THREE.SphereGeometry(0.14, 8, 6).translate(0.3, 0, 0)])!, rust, false, (a, o) => {
-      o.position.set(0, 0.86 + a.swing * 0.04, 0)
-      o.scale.set(1, 0.7, 1)
-    }),
-    // 쇠곤봉 (오른손) — 예고 때 뒤로 치켜들고, 휘두르면 앞으로 내리친다
-    part(mergeGeometries([cap(0.04, 0.5).translate(0, -0.2, 0), new THREE.CylinderGeometry(0.1, 0.1, 0.26, 8).translate(0, 0.14, 0)])!, rust, true, (a, o) => {
-      o.position.set(0.34, 0.86, 0.1)
-      o.rotation.set(0.9 - a.wind * 2.5 + a.swing * 2.2, 0, -0.2)
-      o.scale.setScalar(1)
-      o.translateY(0.3)
-    }),
-    // 등불 (왼손)
-    part(new THREE.SphereGeometry(0.08, 8, 6), lamp, false, (a, o) => {
-      o.position.set(-0.36, 0.52 + sin(a.walk) * 0.03 * a.move, 0.16)
-      o.scale.setScalar(1 + sin(a.walk * 0.5) * 0.05)
-    }, false),
-    ...[-1, 1].map((side) =>
-      part(cap(0.09, 0.26), dark, false, (a, o) => {
-        o.position.set(side * 0.16, 0.22, 0)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.45 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 그림자: 떠다니는 검보랏빛 두건 망령 · 보랏빛 눈 · 긴 발톱 팔. 순간이동 예고 때 오그라들며 흐려진다 */
-function shadeParts(): Part[] {
-  const cloak = bodyMat({ color: 0x2a1e34, transparent: true, opacity: 0.88 })
-  const claw = lambert(0x4a3a56)
-  const eye = glow(0xd89aff)
-  const fade = (a: Anim) => 1 - a.wind * 0.75
-  return [
-    part(new THREE.ConeGeometry(0.34, 1.0, 10, 1, true), cloak, true, (a, o) => {
-      o.position.set(0, 0.62 + sin(a.walk * 0.7) * 0.05, 0)
-      o.rotation.set(0.15 + a.swing * 0.3, 0, sin(a.walk) * 0.06 * a.move)
-      o.scale.setScalar(fade(a))
-    }),
-    part(new THREE.SphereGeometry(0.2, 10, 8), cloak, true, (a, o) => {
-      o.position.set(0, 1.12 + sin(a.walk * 0.7) * 0.05, 0.06 + a.swing * 0.1)
-      o.scale.set(fade(a), fade(a) * 1.1, fade(a))
-    }),
-    part(mergeGeometries([new THREE.SphereGeometry(0.03, 6, 5).translate(-0.06, 0, 0), new THREE.SphereGeometry(0.03, 6, 5).translate(0.06, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 1.12 + sin(a.walk * 0.7) * 0.05, 0.22 + a.swing * 0.1)
-      o.scale.setScalar(fade(a) * (1 + a.wind))
-    }, false),
-    ...[-1, 1].map((side) =>
-      part(cap(0.04, 0.5), claw, true, (a, o) => {
-        o.position.set(side * 0.26, 0.86, 0.08)
-        o.rotation.set(1.1 + a.swing * 1.4 - a.wind * 0.6, 0, side * 0.25)
-        o.scale.setScalar(fade(a))
-        o.translateY(-0.25)
-      }),
-    ),
-  ]
-}
-
-/** 포격 악마: 붉은 거구 · 굽은 뿔 · 빛나는 입 · 오른팔의 굵은 포신. 쏠 때 포신이 튄다 */
-function demonParts(): Part[] {
-  const skin = lambert(0x8a3222)
-  const horn = lambert(0xd8c8a8)
-  const iron = lambert(0x3a3432)
-  const mouth = glow(0xffa040)
-  return [
-    part(new THREE.SphereGeometry(0.5, 12, 10), skin, true, (a, o) => {
-      o.position.set(0, 0.64 + Math.abs(sin(a.walk)) * 0.03 * a.move, 0)
-      o.rotation.set(0.12 - a.wind * 0.1 + a.swing * 0.2, 0, sin(a.walk) * 0.05 * a.move)
-      o.scale.set(0.46 * (1 + a.squash * 0.2), 0.5 * (1 - a.squash * 0.2), 0.4)
-    }),
-    part(new THREE.SphereGeometry(0.5, 10, 8), skin, true, (_a, o) => {
-      o.position.set(0, 1.04, 0.1)
-      o.scale.set(0.3, 0.28, 0.3)
-    }),
-    part(mergeGeometries([new THREE.ConeGeometry(0.05, 0.28, 6).rotateZ(0.5).translate(-0.14, 0.12, 0), new THREE.ConeGeometry(0.05, 0.28, 6).rotateZ(-0.5).translate(0.14, 0.12, 0)])!, horn, false, (_a, o) => {
-      o.position.set(0, 1.12, 0.06)
-      o.scale.setScalar(1)
-    }),
-    part(new THREE.BoxGeometry(0.14, 0.04, 0.02), mouth, false, (a, o) => {
-      o.position.set(0, 0.98, 0.25)
-      o.scale.set(1, 1 + a.wind * 2, 1)
-    }, false),
-    // 포신 (오른팔): 예고 때 들어 올리고, 쏘면 뒤로 튄다
-    part(new THREE.CylinderGeometry(0.1, 0.12, 0.62, 10).rotateX(Math.PI / 2), iron, true, (a, o) => {
-      o.position.set(0.34, 0.74 + a.wind * 0.1, 0.22 - a.swing * 0.14)
-      o.rotation.set(-a.wind * 0.5, 0, 0)
-      o.scale.setScalar(1)
-    }),
-    part(new THREE.SphereGeometry(0.07, 8, 6), mouth, false, (a, o) => {
-      o.position.set(0.34, 0.74 + a.wind * 0.25, 0.54 - a.swing * 0.14)
-      o.scale.setScalar(0.5 + a.wind * 1.2)
-    }, false),
-    ...[-1, 1].map((side) =>
-      part(cap(0.09, 0.24), iron, false, (a, o) => {
-        o.position.set(side * 0.16, 0.2, 0)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.45 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-/** 심연의 군주(최종 보스): 검붉은 갑주 거인 · 뼈 뿔 왕관 · 붉게 갈라진 띠 · 등 뒤 거대한 날개 · 두 발톱 팔 */
-function lordParts(): Part[] {
-  const armor = lambert(0x6a2e34)
-  const bone = lambert(0xd8ccb0)
-  const crack = glow(0xff5a2a)
-  const eye = glow(0xffd24a)
-  const wing = bodyMat({ color: 0x7a2a30, side: THREE.DoubleSide })
-  const wingGeo = new THREE.BufferGeometry()
-  wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.9, 0.5, 0, 0.8, -0.35, 0, 0, 0, 0, 0.8, -0.35, 0, 0.35, -0.5, 0], 3))
-  wingGeo.computeVertexNormals()
-  return [
-    part(new THREE.SphereGeometry(0.5, 12, 10), armor, true, (a, o) => {
-      o.position.set(0, 0.7 + Math.abs(sin(a.walk)) * 0.03 * a.move, 0)
-      o.rotation.set(0.1 - a.wind * 0.12 + a.swing * 0.25, 0, sin(a.walk) * 0.04 * a.move)
-      o.scale.set(0.42 * (1 + a.squash * 0.2), 0.55 * (1 - a.squash * 0.2), 0.34)
-    }),
-    part(new THREE.TorusGeometry(0.34, 0.035, 5, 20).rotateX(Math.PI / 2), crack, false, (a, o) => {
-      o.position.set(0, 0.62, 0)
-      o.scale.setScalar(1 + a.wind * 0.12)
-    }, false),
-    part(new THREE.SphereGeometry(0.5, 10, 8), armor, true, (a, o) => {
-      o.position.set(0, 1.14 - a.wind * 0.03, 0.05)
-      o.rotation.set(-a.wind * 0.2, 0, 0)
-      o.scale.set(0.26, 0.28, 0.27)
-    }),
-    part(mergeGeometries([-0.12, -0.04, 0.04, 0.12].map((x) => new THREE.ConeGeometry(0.035, 0.26 - Math.abs(x) * 0.5, 5).translate(x, 0.12, 0)))!, bone, false, (a, o) => {
-      o.position.set(0, 1.24 - a.wind * 0.03, 0.03)
-      o.scale.setScalar(1)
-    }),
-    part(mergeGeometries([new THREE.SphereGeometry(0.03, 6, 5).translate(-0.06, 0, 0), new THREE.SphereGeometry(0.03, 6, 5).translate(0.06, 0, 0)])!, eye, false, (a, o) => {
-      o.position.set(0, 1.15 - a.wind * 0.03, 0.18)
-      o.scale.setScalar(1 + a.wind * 0.6)
-    }, false),
-    // 날개 (좌·우): 예고 때 크게 편다
-    ...[-1, 1].map((side) =>
-      part(wingGeo, wing, false, (a, o) => {
-        o.position.set(side * 0.18, 1.0, -0.2)
-        o.rotation.set(0.2, side * (0.9 - a.wind * 0.5) + (side > 0 ? 0 : Math.PI), sin(a.walk * 0.5) * 0.1)
-        o.scale.setScalar(1.1 + a.wind * 0.3)
-      }),
-    ),
-    ...[-1, 1].map((side) =>
-      part(cap(0.07, 0.52), armor, true, (a, o) => {
-        o.position.set(side * 0.34, 0.92, 0.08)
-        o.rotation.set(0.9 - a.wind * 1.8 + a.swing * 1.8, 0, side * 0.2)
-        o.scale.setScalar(1)
-        o.translateY(-0.28)
-      }),
-    ),
-    ...[-1, 1].map((side) =>
-      part(cap(0.09, 0.28), armor, false, (a, o) => {
-        o.position.set(side * 0.16, 0.22, 0)
-        o.rotation.set(sin(a.walk + (side > 0 ? 0 : Math.PI)) * 0.4 * a.move, 0, 0)
-        o.scale.setScalar(1)
-      }),
-    ),
-  ]
-}
-
-type GunKind = 'rifle' | 'shotgun' | 'smg' | 'sniper'
-/** ☀ 물총 색 (진행요원 별과 같다) · 🌙 검은 쇠 */
-const TOY_GUN: Record<GunKind, number> = { rifle: 0x3fc8ff, shotgun: 0xff5f9e, smg: 0xffc21f, sniper: 0xa77bff }
-/**
- * 총 (2026-10-17 총잡이): 손잡이가 원점 · 총구가 +z. 자세는 가슴 앞에서 앞을 겨눈다(도형 괴물) — 실사 모델에는 MODEL_EXTRAS 가
- * 손 · 가슴 뼈에 붙이고(rx 로 쉴 때 총구를 아래로), 예고 때 조금 들어 올린다
- */
-function gunPart(kind: GunKind): Part {
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)
-  const tube = (r: number, l: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, l, 8).rotateX(Math.PI / 2).translate(x, y, z)
-  const g =
-    kind === 'rifle'
-      ? [box(0.06, 0.08, 0.46, 0, 0.03, 0.12), tube(0.018, 0.26, 0, 0.04, 0.48), box(0.05, 0.1, 0.18, 0, 0.0, -0.18), box(0.04, 0.1, 0.05, 0, -0.06, 0.0), box(0.035, 0.1, 0.05, 0, -0.04, 0.14)]
-      : kind === 'shotgun'
-        ? [tube(0.026, 0.46, -0.026, 0.05, 0.3), tube(0.026, 0.46, 0.026, 0.05, 0.3), box(0.1, 0.09, 0.2, 0, 0.03, 0.02), box(0.06, 0.12, 0.2, 0, -0.01, -0.16), box(0.04, 0.1, 0.05, 0, -0.06, 0.0)]
-        : kind === 'smg'
-          ? [box(0.07, 0.09, 0.28, 0, 0.03, 0.06), tube(0.02, 0.12, 0, 0.04, 0.26), box(0.04, 0.16, 0.05, 0, -0.08, 0.1), box(0.04, 0.1, 0.05, 0, -0.06, -0.03)]
-          : [box(0.05, 0.07, 0.56, 0, 0.03, 0.12), tube(0.016, 0.4, 0, 0.04, 0.6), tube(0.03, 0.2, 0, 0.11, 0.1), box(0.05, 0.11, 0.2, 0, 0.0, -0.24), box(0.04, 0.1, 0.05, 0, -0.06, 0.0)]
-  return part(mergeGeometries(g)!, lambert(isBright() ? TOY_GUN[kind] : 0x34343c), false, (a, o) => {
-    const up = Math.max(a.wind, a.swing)
-    o.position.set(0.12, 0.84 + up * 0.04, 0.22 + up * 0.06)
-    o.rotation.set(0, 0, 0)
-    o.scale.setScalar(1)
-  })
-}
-/** 해골 소총수 · 심연 저격수: 궁수 뼈대에 활 대신 총 (부품 4) */
-function gunSkeletonParts(kind: GunKind, bone?: number, cloth?: number, eye?: number): Part[] {
-  const p = archerParts(bone, cloth, eye)
-  p[4] = gunPart(kind)
-  return p
-}
-/** 사냥꾼 구울: 갈색 구울 + 산탄총 (부품 8) */
-function hunterParts(): Part[] {
-  return [...ghoulParts(0x8a7a62, 0xffa040, 0x4a3a2a), gunPart('shotgun')]
-}
-/** 지하도 경비병: 방패 없는 방패병 + 기관단총 (부품 5) */
-function trooperParts(): Part[] {
-  const p = shieldParts()
-  return [p[0], p[1], p[2], p[5], p[6], gunPart('smg')]
-}
-
-/** 부품 목록: MONSTER_LIST 순서 */
-const BUILDERS = [
-  () => ghoulParts(), () => archerParts(), bloaterParts, butcherParts, goblinParts,
-  wolfParts, () => spiderParts(), shamanParts, () => spiderParts(true),
-  shieldParts, necroParts, spitterParts, wardenParts,
-  shadeParts, demonParts, lordParts,
-  () => gunSkeletonParts('rifle'), hunterParts, trooperParts, () => gunSkeletonParts('sniper', 0x6a5048, 0x401818, 0xffd060),
-]
-
 /** 머리 위 체력 바를 띄울 높이 (타일 단위) */
 // 도살자(3)는 실사 모델(Pig Demon)이 구부정해 1.05 → 0.8 · 포격 악마(14)는 네 발 짐승(balrog)이 되어 1.3 → 0.9 (2026-09-23 — 보스 이름표가 머리 위로 한참 떴다)
 // 고블린 · 주술사 · 방패병 · 강령술사 · 토사꾼 · 그림자는 2026-09-24 제 모델 키에 맞췄다 (0.85 · 1.2 · 1.3 · 1.3 · 0.7 · 1.3)
@@ -1098,14 +319,13 @@ export class MonsterView {
   /**
    * 보이는 몸의 키 (월드 단위) — 조준의 머리 판정용 (2026-11-13 사용자: "3인칭에서는 보이는 캐릭터보다 위에 쏴야 헤드샷 · 쿼터뷰도 조금 더 위에").
    * 이름표 높이(monsterTop)는 머리 위 여유가 있고 🌙 실사 모델 기준이라, ☀ 귀여운 모델(슬라임 0.7 · 선인장 1.0)은 머리 구역(위 30%)이
-   * 통째로 몸 위 허공이었다. 모델이 떠 있으면 구운 모델의 키, 아니면(도형 괴물) 이름표 높이에서 여유를 뺀 값
+   * 통째로 몸 위 허공이었다. 모델이 떠 있으면 구운 모델의 키, 아니면(형체) 이름표 높이에서 여유를 뺀 값
    */
   bodyTop(m: { kind: number; sum?: number; elite?: number }): number {
-    const mk = this.real ? this.models[m.kind] : undefined
+    const mk = this.models[m.kind]
     if (mk && typeof mk !== 'string' && mk.shown) return mk.baked.height * (MONSTER_LIST[m.kind].r / 13) * viewScale(isGiant(m), m.kind, m.elite ?? 0)
     return monsterTop(m) * 0.88
   }
-  private kinds: Part[][]
   private vis = new Map<number, MVis>()
   private corpses: Corpse[] = []
   private o = new THREE.Object3D()
@@ -1122,9 +342,10 @@ export class MonsterView {
   edgeShade: ((x: number, z: number) => number) | null = null
   /** 실사 모델 (종류 번호 → 받는 중 · 실패 · 준비됨). 2026-09-19 */
   private models: (ModelKind | 'loading' | 'failed' | undefined)[] = []
-  private mcounts: number[] = []
-  /** 실사 괴물을 쓸지 (Esc 메뉴 — 끄면 도형 괴물) */
-  private real = true
+  private mcounts: number[] = MONSTER_LIST.map(() => 0)
+  /** 모델이 오기 전의 형체 — 종류와 상관없이 한 묶음 (몸 · 빛나는 두 눈) */
+  private stand: InstancedMesh[]
+  private standN = 0
   private clock = 0
   private local = new THREE.Matrix4()
   // 뼈 자리 섞기용
@@ -1167,25 +388,19 @@ export class MonsterView {
   onStep: ((x: number, z: number, size: number, n: number) => void) | null = null
 
   constructor() {
-    this.kinds = BUILDERS.map((b) => b())
-    for (const parts of this.kinds)
-      for (const p of parts) {
-        this.group.add(p.mesh)
-        addNearFade(p.mesh.material as THREE.Material)
-      }
-    // 밝은 분위기: 도형 괴물(귀여운 모델이 구워지기 전 · 실사 끔)도 검게 보이지 않게 파스텔 쪽으로 (그림자 · 도깨비가 새까맸다)
-    if (isBright()) {
-      const done = new Set<THREE.Material>()
-      const white = new THREE.Color(0xffffff)
-      for (const parts of this.kinds)
-        for (const p of parts) {
-          const m = p.mesh.material as THREE.MeshStandardMaterial
-          if (done.has(m) || !m.color) continue
-          done.add(m)
-          m.color.lerp(white, 0.45)
-        }
+    const body = new THREE.MeshStandardMaterial({ color: this.bright ? 0xcdb8ea : 0x17121f, roughness: 0.85 })
+    addNearFade(body)
+    const eyes = [-1, 1].map((k) => new THREE.SphereGeometry(0.045, 8, 6).translate(k * 0.13, 0.74, 0.37))
+    this.stand = [
+      new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 20, 14).translate(0, 0.5, 0), body, CAP),
+      new THREE.InstancedMesh(mergeGeometries(eyes)!, new THREE.MeshBasicMaterial({ color: this.bright ? 0x3a2a4a : 0xff6a3a }), CAP),
+    ]
+    for (const m of this.stand) {
+      m.count = 0
+      m.frustumCulled = false
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      this.group.add(m)
     }
-    this.mcounts = this.kinds.map(() => 0)
     const c = document.createElement('canvas')
     c.width = c.height = 64
     const g = c.getContext('2d')!
@@ -1236,14 +451,10 @@ export class MonsterView {
     this.aura.renderOrder = -1
   }
 
-  /** 실사 괴물 켜기/끄기. 끄면 받은 모델은 두고 도형 괴물로 그린다 */
-  setReal(on: boolean): void {
-    this.real = on
-  }
-
   /** 구울 차례를 기다리는 종류 · 지금 굽는 중인가 (한 번에 하나씩 — 굽기가 몰리면 화면이 끊긴다) */
   private queue: number[] = []
   private baking = false
+  private hurry = false
   /** 구운 모델을 미리 데우는 함수 (renderer3d 가 넣어 준다). 다 데우면 show 를 부른다 */
   private warm: ((objs: THREE.Object3D[], show: () => void) => void) | null = null
   /** 지금 바로 비동기로 컴파일 (던전에서 데우지 못한 모델이 처음 나올 때 — 렌더러가 넣는다) */
@@ -1265,10 +476,16 @@ export class MonsterView {
    */
   prefetch(kinds: number[]): void {
     for (const k of kinds) {
-      if (!this.real || this.models[k] || !specOf(k) || this.queue.includes(k)) continue
+      if (this.models[k] || !specOf(k) || this.queue.includes(k)) continue
       this.queue.push(k)
     }
     this.pump()
+  }
+
+  /** 아직 못 보여 주는 모델이 있나 — 지역 덮개가 기다린다 (덮개 뒤에서는 쉬지 않고 굽는다) */
+  busy(): boolean {
+    this.hurry = true
+    return this.baking || this.queue.length > 0 || this.models.some((m) => m && typeof m !== 'string' && !m.shown)
   }
 
   /** 줄 세운 것을 하나씩 굽는다 */
@@ -1283,8 +500,8 @@ export class MonsterView {
     this.want(k, () => {
       this.baking = false
       // 0.4초 쉬었다 다음 것을 굽는다 — 굽기가 연달아 붙으면 그만큼 화면이 무거워진다 (2026-09-23 야영지 버벅임)
-      if (typeof setTimeout === 'function') setTimeout(() => this.pump(), 400)
-      else this.pump()
+      setTimeout(() => this.pump(), this.hurry ? 0 : 400)
+      this.hurry = false
     })
   }
 
@@ -1302,7 +519,7 @@ export class MonsterView {
   /**
    * 데우기가 끝나기 전에 이 괴물이 화면에 나왔다 (던전 · 후원 소환 · 저주받은 상자): 예전에는 바로 보이게 해 **그 장면에서** 셰이더를
    * 컴파일했다 — 한 번에 1초 넘게 멈춰 락스텝으로 같이 하는 모두가 기다렸다 (2026-10-08 사용자: "컴퓨터 셋으로 돌려 보니 괴물이 등장할 때
-   * 끊긴다"). 이제 비동기로 컴파일하고(KHR_parallel_shader_compile) 끝나면 보이게 한다 — 그동안은 도형 괴물로 그린다
+   * 끊긴다"). 이제 비동기로 컴파일하고(KHR_parallel_shader_compile) 끝나면 보이게 한다 — 그동안은 형체로 그린다
    */
   private askShow(mk: ModelKind): void {
     if (mk.shown || mk.asked) return
@@ -1344,9 +561,9 @@ export class MonsterView {
     return out
   }
 
-  /** 이 종류를 처음 만나면 모델을 받아 굽는다 (그동안은 도형 괴물). done = 다음 것을 구우라는 신호 */
+  /** 이 종류를 처음 만나면 모델을 받아 굽는다 (그동안은 형체). done = 다음 것을 구우라는 신호 */
   private want(kind: number, done?: () => void): void {
-    if (!this.real || this.models[kind] || !specOf(kind)) {
+    if (this.models[kind] || !specOf(kind)) {
       done?.()
       return
     }
@@ -1422,7 +639,7 @@ export class MonsterView {
         } else show()
       })
       .catch((err) => {
-        console.warn('실사 괴물 모델을 받지 못했다 — 도형 괴물로 그린다', kind, err)
+        console.warn('괴물 모델을 받지 못했다 — 형체로 그린다', kind, err)
         this.models[kind] = 'failed'
       })
       .finally(() => done?.())
@@ -1493,7 +710,6 @@ export class MonsterView {
    * prev 는 보간용 이전 틱 상태 (몬스터 배열이 줄어들 수 있어 id 로 찾는다)
    */
   /** inView(x, z, 반지름): 카메라 시야에 드나 — 밖이면 그리지 않는다(위치 shown 은 그대로 — 이름표 · 조준이 쓴다) */
-  private countsBuf: number[] = []
   private deadAnim: Anim = { walk: 0, move: 0, wind: 0, swing: 0, flash: 0, crit: false, dead: 0, squash: 0, squashV: 0, yaw: 0 }
   update(prev: GameState, curr: GameState, alpha: number, dt: number, hidden: (m: Monster) => boolean, inView: (x: number, z: number, r: number) => boolean = () => true): void {
     this.rankN = 0
@@ -1511,13 +727,11 @@ export class MonsterView {
     this.prevPos.forEach((o, id) => {
       if (o.f !== stamp) this.prevPos.delete(id)
     })
-    if (this.countsBuf.length !== this.kinds.length) this.countsBuf = this.kinds.map(() => 0)
-    const counts = this.countsBuf.fill(0)
     this.mcounts.fill(0)
     this.blobN = 0
+    this.standN = 0
     this.eyeN = 0
     this.clock += dt
-    NOW = this.clock
     for (const m of curr.monsters) {
       if (m.hp <= 0) continue
       let v = this.vis.get(m.id)
@@ -1575,7 +789,7 @@ export class MonsterView {
           v.stepN = st
         }
       }
-      this.put(m.kind, counts, x, z, v.yaw, v, 0)
+      this.put(m.kind, x, z, v.yaw, v, 0)
     }
     // 이번 프레임에 안 나온 괴물(쓰러짐 · 지역 옮김)의 동작 · 자리는 지운다 — 산 괴물은 위에서 자리(shown)에 이번 도장을 찍었다
     this.vis.forEach((_v, id) => {
@@ -1617,10 +831,10 @@ export class MonsterView {
       this.corpses[keep++] = c
       if (!inView(c.x, c.z, c.giant ? 9 : 2.5)) continue
       // 죽음 동작이 있는 모델은 동작을 0.8초에 걸쳐 튼다 (없으면 0.35초 만에 넘어진다)
-      const mk = this.real ? this.models[c.kind] : undefined
+      const mk = this.models[c.kind]
       dead.dead = Math.min(1, c.t / (mk && typeof mk !== 'string' && mk.baked.seg.death ? 0.8 : 0.35))
       dead.flash = Math.max(0, 1 - c.t * 6)
-      this.put(c.kind, counts, c.x, c.z, c.yaw, dead, pop ? 0 : Math.max(0, c.t - (CORPSE_LIFE - 1.5)), c.y)
+      this.put(c.kind, c.x, c.z, c.yaw, dead, pop ? 0 : Math.max(0, c.t - (CORPSE_LIFE - 1.5)), c.y)
     }
     this.corpses.length = keep
     // 빈 것(0 마리)은 숨긴다 (2026-10-22 최적화): three 는 count 0 인 InstancedMesh 도 화면 · 그림자 패스마다 셰이더 고르기 ·
@@ -1633,16 +847,14 @@ export class MonsterView {
       m.visible = this.rankN > 0
       if (this.rankN > 0) upload(m, this.rankN, true)
     }
-    this.kinds.forEach((parts, k) => {
-      for (const p of parts) {
-        p.mesh.count = counts[k]
-        p.mesh.visible = counts[k] > 0
-        if (counts[k] > 0) upload(p.mesh, counts[k], p.flashes)
-      }
-    })
+    for (const m of this.stand) {
+      m.count = this.standN
+      m.visible = this.standN > 0
+      if (this.standN > 0) upload(m, this.standN, false)
+    }
     this.models.forEach((mk, k) => {
       if (!mk || typeof mk === 'string') return
-      const n = this.real ? this.mcounts[k] : 0
+      const n = this.mcounts[k]
       for (const mesh of mk.meshes) {
         mesh.count = n
         // 데우기가 끝나기 전(shown 아님)에는 그대로 숨겨 둔다
@@ -1665,21 +877,21 @@ export class MonsterView {
     })
   }
 
-  private put(kind: number, counts: number[], x: number, z: number, yaw: number, a: Anim, corpseT: number, lift = 0): void {
-    const mk = this.real ? this.models[kind] : undefined
-    // 보일 준비가 된 모델만 (아직이면 비동기 컴파일을 부탁하고 이번에는 도형 괴물로 — askShow)
+  private put(kind: number, x: number, z: number, yaw: number, a: Anim, corpseT: number, lift = 0): void {
+    const mk = this.models[kind]
+    // 보일 준비가 된 모델만 (아직이면 비동기 컴파일을 부탁하고 이번에는 형체로 — askShow)
     const ready = mk && typeof mk !== 'string' ? mk : null
     if (ready && !ready.shown) this.askShow(ready)
     const model = ready && ready.shown ? ready : null
-    const i = model ? this.mcounts[kind] : counts[kind]
+    const i = model ? this.mcounts[kind] : this.standN
     if (i >= CAP) return
     if (model) this.mcounts[kind]++
-    else counts[kind]++
+    else this.standN++
     const def = MONSTER_LIST[kind]
     // 구울(13px) 기준 크기 · 정예·우두머리는 더 크게 · 보스 방의 막 보스는 네 배 (화면을 거의 채운다)
     const size = (def.r / 13) * viewScale(!!a.giant, kind, a.unique ? 64 : a.elite ? 1 : 0)
-    // 발밑 그림자: 실사 떼 괴물 (살아 있을 때 · 쓰러지는 동안은 옅게 사라진다)
-    if (model && !def.boss && corpseT === 0 && a.dead < 1 && this.blobN < CAP * 4) {
+    // 발밑 그림자: 떼 괴물 (살아 있을 때 · 쓰러지는 동안은 옅게 사라진다)
+    if (!def.boss && corpseT === 0 && a.dead < 1 && this.blobN < CAP * 4) {
       const r = size * (QUADRUPEDS.has(kind) ? 0.55 : 0.42) * (1 - a.dead * 0.6)
       this.o.position.set(x, 0.025, z)
       this.o.rotation.set(0, 0, 0)
@@ -1744,7 +956,7 @@ export class MonsterView {
       const pop = a.dead > 0 ? 0 : Math.max(0, f - 0.65) * 4
       this.col.setRGB(1 + f * 1.6 + pop, 1 + f * (a.crit ? 1.2 : -0.4) + pop, 1 + f * (a.crit ? -0.4 : -0.5) + pop)
     }
-    else if (w > 0) this.col.setRGB(1 + w * 0.9 + (kind === 2 ? sin(w * 30) * 0.5 * w : 0), 1 - w * 0.35, 1 - w * 0.4)
+    else if (w > 0) this.col.setRGB(1 + w * 0.9 + (kind === 2 ? Math.sin(w * 30) * 0.5 * w : 0), 1 - w * 0.35, 1 - w * 0.4)
     // 시체: 정예 금빛 맥박은 끈다(죽어서도 뛰었다) · ☀ 는 산 괴물과 같은 색이라 누운 것이 안 갈렸다 → 빛바랜 색으로 (2026-11-12 검토 — 🌙 는 그대로)
     else if (a.dead > 0) this.col.setScalar(this.bright ? 1 - a.dead * 0.38 : 1)
     // 분노한 막 보스: 몸이 붉게 달아올라 숨결처럼 일렁인다 (2026-11-13 2차 — 단계가 올라도 겉모습이 그대로였다)
@@ -1752,32 +964,21 @@ export class MonsterView {
     else if (a.elite) this.col.setRGB(1.25 + 0.1 * Math.sin(Date.now() / 200), 1.1, 0.75)
     else this.col.setRGB(1, 1, 1)
     if (this.edgeShade) this.col.multiplyScalar(this.edgeShade(x, z))
-    this.body(a, kind, !!model)
-    if (model) {
-      this.local.multiplyMatrices(this.root, this.o.matrix)
-      this.putModel(model, i, a)
-      return
-    }
-    this.root.multiply(this.o.matrix)
-    for (const p of this.kinds[kind]) {
-      this.o.position.set(0, 0, 0)
-      this.o.rotation.set(0, 0, 0)
-      this.o.scale.setScalar(1)
-      p.pose(a, this.o)
-      this.o.updateMatrix()
-      this.tmp.multiplyMatrices(this.root, this.o.matrix)
-      p.mesh.setMatrixAt(i, this.tmp)
-      if (p.flashes) p.mesh.setColorAt(i, this.col)
-    }
+    this.body(a, kind)
+    this.local.multiplyMatrices(this.root, this.o.matrix)
+    if (model) return this.putModel(model, i, a)
+    const h = MONSTER_TOP[kind] * 0.88
+    this.local.scale(this.ap.set(h * 0.62, h, h * 0.62))
+    for (const m of this.stand) m.setMatrixAt(i, this.local)
   }
 
   /**
    * 몸 전체의 동작을 this.o(뿌리에 곱할 로컬 행렬)에 채운다 (2026-11-13 2차 — 그림만 · 판의 틱은 그대로 읽는다).
-   * 숨쉬기 · 걸음의 무게(디딜 때 눌리고 좌우로 실린다) · ☀ 쓰러짐(cutePop)은 모델 · 도형 괴물 모두,
-   * 예고(웅크려 당긴다) · 내지름(뻗으며 늘어난다) · 쏜 반동 · 움찔은 모델만(도형 괴물은 부품마다 제 동작이 있다).
+   * 숨쉬기 · 걸음의 무게(디딜 때 눌리고 좌우로 실린다) · ☀ 쓰러짐(cutePop) ·
+   * 예고(웅크려 당긴다) · 내지름(뻗으며 늘어난다) · 쏜 반동 · 움찔.
    * 정예 · 우두머리는 폭이 크고 느리다 · 거대한 막 보스는 몸이 네 배라 폭을 줄인다.
    */
-  private body(a: Anim, kind: number, model: boolean): void {
+  private body(a: Anim, kind: number): void {
     const quad = QUADRUPEDS.has(kind)
     const K = a.giant ? 0.6 : a.unique ? 1.4 : a.elite ? 1.2 : 1
     let px = 0
@@ -1800,36 +1001,34 @@ export class MonsterView {
         rz += Math.sin(a.walk) * (quad ? 0.02 : 0.045) * K * a.move
         if (!quad) rx += (this.bright && CUTE_FAM[kind] === 2 ? 0.13 : 0.06) * a.move
       }
-      if (model) {
-        const e = smooth(a.wind)
-        const s = a.swing
-        const atk = MONSTER_LIST[kind].attack
-        if (atk === 'explode') {
-          // 부푼다 — 터지기 직전에는 떨린다
-          const sw = 0.2 * e + 0.035 * Math.sin(a.wind * 42) * e
-          sx += sw
-          sy += sw
-          sz += sw
-        } else if (atk === 'melee') {
-          // 웅크려 뒤로 당겼다가(끝에서 떨린다) 앞으로 뻗으며 늘어난다 — 네 발 짐승은 덮치듯 뛴다
-          sy -= 0.1 * K * e
-          sx += 0.05 * K * e
-          sz += 0.05 * K * e + 0.12 * K * s
-          rx += -0.17 * K * e + 0.2 * K * s
-          pz += -0.1 * K * e + 0.3 * K * s
-          px += Math.sin(this.clock * 50) * 0.012 * e * e
-          if (quad) py += 0.1 * K * Math.sin(Math.PI * s)
-        } else if (e > 0 || s > 0) {
-          // 쏘는 괴물: 겨누며 조금 낮추고, 쏜 순간 뒤로 밀린다
-          sy -= 0.04 * K * e
-          rx += -0.07 * K * e - 0.12 * K * s
-          pz += -0.03 * K * e - 0.09 * K * s
-        }
-        const q = a.squash * 0.25
-        sx *= 1 + q
-        sy *= 1 - q
-        sz *= 1 + q
+      const e = smooth(a.wind)
+      const s = a.swing
+      const atk = MONSTER_LIST[kind].attack
+      if (atk === 'explode') {
+        // 부푼다 — 터지기 직전에는 떨린다
+        const sw = 0.2 * e + 0.035 * Math.sin(a.wind * 42) * e
+        sx += sw
+        sy += sw
+        sz += sw
+      } else if (atk === 'melee') {
+        // 웅크려 뒤로 당겼다가(끝에서 떨린다) 앞으로 뻗으며 늘어난다 — 네 발 짐승은 덮치듯 뛴다
+        sy -= 0.1 * K * e
+        sx += 0.05 * K * e
+        sz += 0.05 * K * e + 0.12 * K * s
+        rx += -0.17 * K * e + 0.2 * K * s
+        pz += -0.1 * K * e + 0.3 * K * s
+        px += Math.sin(this.clock * 50) * 0.012 * e * e
+        if (quad) py += 0.1 * K * Math.sin(Math.PI * s)
+      } else if (e > 0 || s > 0) {
+        // 쏘는 괴물: 겨누며 조금 낮추고, 쏜 순간 뒤로 밀린다
+        sy -= 0.04 * K * e
+        rx += -0.07 * K * e - 0.12 * K * s
+        pz += -0.03 * K * e - 0.09 * K * s
       }
+      const q = a.squash * 0.25
+      sx *= 1 + q
+      sy *= 1 - q
+      sz *= 1 + q
     } else if (a.pop !== undefined) {
       const u = a.pop
       // 퐁: 쓰러지는 순간 부풀었다 돌아온다
@@ -1973,7 +1172,7 @@ export class MonsterView {
   }
 
   dispose(): void {
-    for (const m of [this.crown, this.aura]) {
+    for (const m of [this.crown, this.aura, ...this.stand]) {
       m.geometry.dispose()
       ;(m.material as THREE.Material).dispose()
       m.dispose()
@@ -1986,15 +1185,8 @@ export class MonsterView {
         mesh.dispose()
       }
       mk.depth.dispose()
-      // 겹쳐 그리는 부품의 지오메트리 · 재질은 도형 부품 것이라 그쪽에서 치운다
+      // 손에 든 것의 도형 · 재질은 소품 모형(kit) 것이라 지우지 않는다
       for (const ex of mk.extras) ex.mesh.dispose()
-    }
-    for (const parts of this.kinds) {
-      for (const p of parts) {
-        p.mesh.geometry.dispose()
-        ;(p.mesh.material as THREE.Material).dispose()
-        p.mesh.dispose()
-      }
     }
   }
 }

@@ -51,6 +51,7 @@ import { BASE_H, BASE_W, GL_PIXELS, Hud, RenderOptions, STAGE_SCALE, ScreenText,
 import { dropLabelPanel } from '../render/d4hud'
 import { renderMapTiles } from '../render/minimap'
 import { PITCH, YAW, worldDirToScreen } from './camera'
+import { kitPart } from './hd/kit'
 import { beam, chest, gate, kitMesh, rift, runeRing, tickProps, vortex, waypoint } from './hd/props'
 import { DC_AURA, DC_CIRCLE, DC_CONE, DC_LINE, DC_POOL, DC_RING, DC_WAVE, Decal, decal } from './hd/decal'
 import { CharacterRig, buildCharacter, buildGun, enableXray, setRigDisposer, setRigOpacity, makeShield } from './character3d'
@@ -269,8 +270,6 @@ const SAY_FONT = '"IBM Plex Sans KR", "Malgun Gothic", sans-serif'
 
 /** 빈 빛을 만들어 두는 수 (lightCount 의 가장 큰 값) */
 const LIGHT_MAX = 16
-/** 크기 1 (금화 인스턴스 행렬) */
-const ONE3 = new THREE.Vector3(1, 1, 1)
 /** 덮개 동안 함께 컴파일하는 셰이더 수 (prepStep) */
 const WARM_PAR = 8
 
@@ -448,17 +447,9 @@ export class Renderer3D {
    * 새로 만들고 주울 때 해제하지 않아 GPU 메모리가 샜다(몇 시간이면 수천 개).
    */
   private dropRes = {
-    coin: new THREE.CylinderGeometry(0.07, 0.07, 0.025, 10),
-    coinMat: new THREE.MeshLambertMaterial({ color: 0xffc84a, emissive: 0x6a4a0a, emissiveIntensity: 0.6 }),
-    flask: new THREE.SphereGeometry(0.11, 10, 8),
-    flaskMat: new THREE.MeshLambertMaterial({ color: 0xc81e28, emissive: 0x5a0a0a, emissiveIntensity: 0.8 }),
-    neck: new THREE.CylinderGeometry(0.035, 0.04, 0.12, 6),
-    neckMat: new THREE.MeshLambertMaterial({ color: 0xd8c8a8 }),
-    box: new THREE.BoxGeometry(0.22, 0.12, 0.3),
     /** 등급마다 빛기둥 · 바닥 고리 견본 하나 (도형 · 재질을 같이 쓴다) */
     beams: [] as THREE.Mesh[],
     rings: [] as THREE.Mesh[],
-    boxMats: [] as THREE.MeshLambertMaterial[],
     /** 떨어진 아이템 모형 (종류 · 등급마다 하나 — 떨어진 것마다 clone, 도형 · 재질은 같이 쓴다) */
     items: new Map<string, THREE.Object3D>(),
   }
@@ -488,6 +479,7 @@ export class Renderer3D {
   private renderScale = 1
   private readonly tmpColor = new THREE.Color()
   private readonly tmpV3 = new THREE.Vector3()
+  private readonly tmpS3 = new THREE.Vector3()
   private readonly tmpM4 = new THREE.Matrix4()
   private readonly tmpCol = new THREE.Color()
   private readonly tmpV2 = new THREE.Vector2()
@@ -843,7 +835,7 @@ export class Renderer3D {
       this.lightPads.push(l)
       this.scene.add(l)
     }
-    // 컴파일 전용 장면: 세계(buildDark)와 같은 반구광 하나 · 그림자 드리우는 해 하나 + 점광원
+    // 컴파일 전용 장면: 세계(buildWorld)와 같은 반구광 하나 · 그림자 드리우는 해 하나 + 점광원
     const wsun = new THREE.DirectionalLight(0xffffff, 1)
     wsun.castShadow = true
     this.warmScene.add(new THREE.HemisphereLight(0xffffff, 0x000000, 1), wsun)
@@ -1139,7 +1131,7 @@ export class Renderer3D {
 
   /** 덮개를 쥐어야 할 준비가 남았나 */
   private holdNeeds(): boolean {
-    return this.prepJobs.length > 0
+    return this.prepJobs.length > 0 || (!!this.lastCurr && this.lastCurr.mode === 'dungeon' && !isTown(this.lastCurr.curArea) && this.monsterView.busy())
   }
 
   /** 장면 재질의 텍스처를 모두 GPU 로 올린다 (이미 올린 것은 three 가 건너뛴다) */
@@ -1221,6 +1213,8 @@ export class Renderer3D {
     g.add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial()))
     g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: tex })))
     g.add(decal(DC_CIRCLE, 0xffffff, 0xffffff, false), vortex(0xffffff, 0xffffff, false), beam(0xffffff, false, 1, 1), kitMesh('d_barrel'), kitMesh('d_shrine'), this.skillFx.warm())
+    // 떨어지는 것: 처음 떨어질 때 받으면 빈 상자로 보인다 → 미리 받아 둔다
+    for (const n of ['gold', 'flask', 'medkit', 'grenade', 'cross', 'helm', 'armor', 'ring', 'neck']) g.add(kitMesh(`d_it_${n}`))
     // 법선 없는 도형(꼭짓점만 짠 이펙트) — three 는 법선 유무(vertexNormals)로 셰이더를 가른다 (2026-10-23 계측: 덮개 뒤 양면 투명 둘)
     const bare = new THREE.BufferGeometry()
     bare.setAttribute('position', plane.getAttribute('position'))
@@ -1591,11 +1585,6 @@ export class Renderer3D {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
       for (const mm of Array.isArray(m) ? m : m ? [m] : []) mm.needsUpdate = true
     })
-  }
-
-  /** 실사 괴물 켜기/끄기 (Esc 메뉴 — 2026-09-19) */
-  setRealMonsters(on: boolean): void {
-    this.monsterView.setReal(on)
   }
 
   /** 마우스 휠 줌 (2026-10-08 퀄리티 2차 5단계 G10): 가까이 · 보통 · 멀리 — 던전만. dir = +1 멀리 · -1 가까이 */
@@ -4608,12 +4597,7 @@ export class Renderer3D {
       const k = 1 + Math.sin(this.t * 2.2) * 0.06
       for (const c of this.markers.children) {
         if (c.userData.pulse) c.scale.setScalar(k)
-        else if (c.userData.swirl) {
-          // 시련의 문: 소용돌이가 돌고 바닥 룬이 숨 쉰다
-          ;(c.userData.swirl as THREE.Object3D).rotation.z = -this.t * 1.6
-          ;(c.userData.rune as THREE.Object3D).rotation.z = this.t * 0.4
-          ;(c.userData.rune as THREE.Object3D).scale.setScalar(k)
-        } else if (c.userData.npc !== undefined) {
+        else if (c.userData.npc !== undefined) {
           const p = this.t * 2.4 + c.userData.npc
           c.position.y = Math.abs(Math.sin(p)) * 0.035
           c.rotation.z = Math.sin(p * 0.5) * 0.035
@@ -4888,11 +4872,11 @@ export class Renderer3D {
   /** 바닥 금화 (인스턴스 하나 — updateDrops 가 프레임마다 다시 채운다 · 자석에 끌려 움직인다) */
   private coins: THREE.InstancedMesh | null = null
   private coinN = 0
-  private putCoin(x: number, y: number, z: number, rz: number): void {
+  private putGold(x: number, z: number, ry: number, k: number): void {
     let m = this.coins!
     if (this.coinN >= m.instanceMatrix.count) {
       // 모자라면 두 배로 (재질 · 도형은 같이 쓰니 셰이더는 그대로)
-      const bigger = new THREE.InstancedMesh(this.dropRes.coin, this.dropRes.coinMat, m.instanceMatrix.count * 2)
+      const bigger = new THREE.InstancedMesh(m.geometry, m.material, m.instanceMatrix.count * 2)
       bigger.frustumCulled = false
       for (let i = 0; i < this.coinN; i++) {
         m.getMatrixAt(i, this.tmpM4)
@@ -4903,8 +4887,8 @@ export class Renderer3D {
       this.scene.add(bigger)
       this.coins = m = bigger
     }
-    this.tmpQ.setFromEuler(this.tmpE.set(0, 0, rz))
-    this.tmpM4.compose(this.tmpV3.set(x, y, z), this.tmpQ, ONE3)
+    this.tmpQ.setFromEuler(this.tmpE.set(0, ry, 0))
+    this.tmpM4.compose(this.tmpV3.set(x, 0, z), this.tmpQ, this.tmpS3.setScalar(k))
     m.setMatrixAt(this.coinN++, this.tmpM4)
   }
 
@@ -4915,7 +4899,8 @@ export class Renderer3D {
       this.localForDrops = lp
     }
     if (!this.coins) {
-      this.coins = new THREE.InstancedMesh(this.dropRes.coin, this.dropRes.coinMat, 512)
+      const kit = kitPart('d_it_gold')
+      this.coins = new THREE.InstancedMesh(kit.geo, kit.mat, 256)
       this.coins.frustumCulled = false
       this.scene.add(this.coins)
     }
@@ -4925,21 +4910,14 @@ export class Renderer3D {
       if (d.owner !== lp && d.owner !== -1) continue
       live.add(d.id)
       if (!d.item && d.gold > 0) {
-        // 골드 더미(금화 몇 닢)는 인스턴스 하나에 모은다 — 더미마다 메시 2 ~ 6개라 후원 괴물 떼를 잡은 뒤 그리기 호출이 수백 번이었다 (2026-10-25 검토)
-        const n = Math.min(6, 2 + Math.floor(d.gold / 15))
-        for (let k = 0; k < n; k++) this.putCoin(d.x * U + ((k * 37) % 7) / 25 - 0.12, 0.02 + (k % 3) * 0.028, d.y * U + ((k * 53) % 5) / 20 - 0.1, (k % 2) * 0.3)
+        // 금화 더미는 인스턴스 하나에 모은다 — 많을수록 크다
+        this.putGold(d.x * U, d.y * U, d.id * 2.4, 0.75 + Math.min(4, d.gold / 15) * 0.12)
         continue
       }
       let g = this.dropMeshes.get(d.id)
       if (!g && !d.item) {
         // 물약(붉은 병)
-        g = new THREE.Group()
-        const R = this.dropRes
-        const flask = new THREE.Mesh(R.flask, R.flaskMat)
-        flask.position.y = 0.12
-        const neck = new THREE.Mesh(R.neck, R.neckMat)
-        neck.position.y = 0.26
-        g.add(flask, neck)
+        g = new THREE.Group().add(kitMesh('d_it_flask'))
         this.scene.add(g)
         this.dropMeshes.set(d.id, g)
       }
@@ -5323,13 +5301,13 @@ export class Renderer3D {
       live.add(t.id)
       let m = this.throwMeshes.get(t.id)
       if (!m) {
-        m = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshLambertMaterial({ color: 0x3d4a33 }))
-        m.castShadow = true
+        m = kitMesh('d_it_grenade')
         this.scene.add(m)
         this.throwMeshes.set(t.id, m)
       }
       const k = 1 - t.t / t.max
       m.position.set((t.x0 + (t.x - t.x0) * k) * U, 0.5 + Math.sin(k * Math.PI) * 2.2, (t.y0 + (t.y - t.y0) * k) * U)
+      m.rotation.set(k * 9, t.id, k * 4) // 구르며 난다
     }
     for (const [id, m] of this.throwMeshes) {
       if (live.has(id)) continue
@@ -5369,7 +5347,6 @@ export class Renderer3D {
    * 회복 구슬: **흰 테두리를 두른 초록 십자**가 떠서 맥박치듯 흔들린다 — 늘 화면 쪽을 본다 (2026-10-08 사용자: "체력 구슬은 알아보기 쉽게
    * 병원 표시나 초록 십자가 표시로" — 붉은 구슬은 괴물의 붉은 투사체 · 피와 헷갈렸다). 도형 · 재질은 모두 같이 쓴다
    */
-  private globeRes: { white: THREE.BoxGeometry[]; green: THREE.BoxGeometry[]; wm: THREE.MeshBasicMaterial; gm: THREE.MeshBasicMaterial } | null = null
   private updateGlobes(curr: GameState): void {
     const live = new Set<number>()
     for (const g0 of curr.globes) {
@@ -5378,29 +5355,18 @@ export class Renderer3D {
       if (!g) {
         g = new THREE.Group()
         if (g0.share) {
-          this.globeRes ??= {
-            white: [new THREE.BoxGeometry(0.5, 0.2, 0.05), new THREE.BoxGeometry(0.2, 0.5, 0.05)],
-            green: [new THREE.BoxGeometry(0.4, 0.12, 0.05).translate(0, 0, 0.03), new THREE.BoxGeometry(0.12, 0.4, 0.05).translate(0, 0, 0.03)],
-            wm: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-            gm: new THREE.MeshBasicMaterial({ color: 0x1fc85a }),
-          }
-          const res = this.globeRes
           const cross = new THREE.Group()
-          for (const geo of res.white) cross.add(new THREE.Mesh(geo, res.wm))
-          for (const geo of res.green) cross.add(new THREE.Mesh(geo, res.gm))
           cross.name = 'cross'
+          const m = kitMesh('d_it_cross')
+          m.position.y = -0.26 // 바닥이 원점인 모형 → 가운데로
+          cross.add(m)
           const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x4aff8a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7 }))
           halo.scale.setScalar(0.95)
           g.add(halo, cross)
         } else {
-          const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.42), new THREE.MeshLambertMaterial({ color: 0xf2f4f0 }))
-          box.castShadow = true
-          const crossMat = new THREE.MeshBasicMaterial({ color: 0xe4483a })
-          const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.02, 0.09), crossMat)
-          const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.26), crossMat)
-          bar1.position.y = 0.15
-          bar2.position.y = 0.15
-          g.add(box, bar1, bar2)
+          const m = kitMesh('d_it_medkit')
+          m.position.y = -0.15
+          g.add(m)
         }
         this.scene.add(g)
         this.globeMeshes.set(g0.id, g)
