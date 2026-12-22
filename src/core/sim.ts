@@ -454,7 +454,7 @@ function stepCurses(state: GameState, map: GameMap): void {
 
 function curseWave(state: GameState, map: GameMap, o: MapObj, pack: number): void {
   const act = areaDef(state.curArea).act
-  const pool = summonPool(act, state.tier)
+  const pool = summonPool(act, isRift(state.curArea) ? 0 : state.tier)
   if (pool.length === 0) return
   const lvl = areaLevel(state.curArea, state.tier)
   const tr = tierOf(state.tier)
@@ -3909,7 +3909,7 @@ function areaKinds(area: number, tier: number | undefined): number[] {
   return [...set].filter((k) => !MONSTER_LIST[k].boss && MONSTER_LIST[k].attack !== 'flee').sort((a, b) => a - b)
 }
 
-/** 막마다 부를 수 있는 괴물 종류 (막 무리 · 그 막 지역 무리에 나오는 것 — 도망치는 고블린 · 보스는 빼고) */
+/** 막마다 부를 수 있는 괴물 종류 (막 무리 · 그 막 지역 무리 · 악몽부터 손님 막에 나오는 것 — 시련은 부르는 쪽이 0 을 넘겨 손님을 뺀다 · 도망치는 고블린 · 보스는 빼고) */
 function summonPool(act: number, tier: number | undefined): number[] {
   return [...actPackKinds(act, tier)].filter((k) => !MONSTER_LIST[k].boss && MONSTER_LIST[k].attack !== 'flee').sort((a, b) => a - b)
 }
@@ -3936,7 +3936,7 @@ function summon(state: GameState, map: GameMap, p: PlayerState, tier: number, se
   const pow = Math.round(levelPow(lvl) * tr.pow * (rs?.pow ?? 1))
   // 좀비 떼는 이 지역에 나오는 괴물로 (없으면 막 전체)
   const here = tier === SUM_HORDE ? areaKinds(p.area, state.tier) : []
-  const pool = here.length ? here : summonPool(act, state.tier)
+  const pool = here.length ? here : summonPool(act, isRift(p.area) ? 0 : state.tier)
   const boss = AREAS.find((a) => a.act === act && a.boss !== undefined)?.boss
   const guns = tier === SUM_GUN ? GUN_KINDS : null
   const kind = tier === SUM_BOSS && boss !== undefined ? boss : guns ? guns[randInt(state.rng, 0, guns.length)] : pool[randInt(state.rng, 0, pool.length)] ?? GHOUL_KIND
