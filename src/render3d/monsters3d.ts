@@ -1222,9 +1222,9 @@ export class MonsterView {
       this.group.add(m)
       return m
     }
-    const gold = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.85, roughness: 0.28 })
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.9, roughness: 0.34 })
     gold.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * 0.45;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * 0.1;')
     }
     this.crown = mkRank(crownGeo, gold)
     // 발밑 마법진 (한 장 그림을 바닥에 눕힌다) — 🌙 는 더하기 빛 · ☀ 는 보통 섞기(밝은 바닥에 묻히지 않게)
@@ -1690,12 +1690,12 @@ export class MonsterView {
       const k = a.unique ? 1.5 : 1
       this.o.position.set(x, MONSTER_TOP[kind] * size + 0.1 + Math.sin(t * 2.6 + x) * 0.04, z)
       this.o.rotation.set(0, t * 1.4 + x, 0)
-      this.o.scale.setScalar(k * (0.9 + size * 0.25))
+      this.o.scale.setScalar(k * (0.42 + size * 0.1))
       this.o.updateMatrix()
       this.crown.setMatrixAt(this.rankN, this.o.matrix)
-      // 정예 = 금 · 우두머리 = 붉은 금 (🌙 에서는 더 밝게 빛난다)
+      // 정예 = 금 · 우두머리 = 붉은 금
       if (a.unique) this.col.setRGB(1.0, 0.36, 0.24)
-      else this.col.setRGB(1.0, 0.8, 0.22)
+      else this.col.setRGB(1.0, 0.72, 0.26)
       this.crown.setColorAt(this.rankN, this.col)
       const r = size * (QUADRUPEDS.has(kind) ? 0.7 : 0.52) * (a.unique ? 1.2 : 1) * (1 + 0.06 * Math.sin(t * 4 + z))
       this.o.position.set(x, 0.035, z)

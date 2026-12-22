@@ -33,7 +33,7 @@ import type { EmitterShape, FunctionValueGenerator, ValueGenerator } from 'three
 const TILE = { glow: 0, star: 1, confetti: 2, sparkle: 3, heart: 4, smoke: 5, drop: 6, note: 7 } as const
 
 /** 흰 모양을 그린 아틀라스 한 장 (색은 입자 색이 입힌다) */
-function atlas(bright: boolean): THREE.CanvasTexture {
+function atlas(): THREE.CanvasTexture {
   const S = 128
   const c = document.createElement('canvas')
   c.width = S * 8
@@ -90,13 +90,21 @@ function atlas(bright: boolean): THREE.CanvasTexture {
   cell(TILE.smoke, (cx, cy) => {
     for (const [dx, dy, r] of [[0, 0, 44], [-22, 10, 30], [24, 8, 32], [6, -18, 30]]) radial(cx + dx, cy + dy, r, [[0, 0.55], [0.6, 0.3], [1, 0]])
   })
+  // 핏줄기: 옅은 안개 + 크고 작은 방울 (한 덩이 별 모양은 만화 물감 같았다)
   cell(TILE.drop, (cx, cy) => {
-    g.beginPath()
-    g.ellipse(cx, cy, 40, 30, 0, 0, Math.PI * 2)
-    g.fill()
-    g.beginPath()
-    g.ellipse(cx + 34, cy + 22, 12, 10, 0, 0, Math.PI * 2)
-    g.fill()
+    radial(cx, cy, 40, [[0, 0.5], [0.5, 0.2], [1, 0]])
+    g.fillStyle = '#fff'
+    for (let k = 0; k < 34; k++) {
+      const u = (k * 0.618034) % 1
+      const a = k * 2.39996
+      const d = 4 + 54 * Math.pow(k / 34, 0.8)
+      const r = (1.2 + 6.5 * u * u) * (1.25 - d / 70)
+      g.globalAlpha = 0.65 + 0.35 * u
+      g.beginPath()
+      g.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r * (1.3 + u), r * 0.8, a, 0, Math.PI * 2)
+      g.fill()
+    }
+    g.globalAlpha = 1
   })
   cell(TILE.note, (cx, cy) => {
     g.beginPath()
@@ -107,7 +115,7 @@ function atlas(bright: boolean): THREE.CanvasTexture {
   })
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
-  // 연기 · 핏방울(🌙)은 그려 둔 그림으로 바꿔 끼운다 (받는 동안은 위의 모양)
+  // 연기는 그려 둔 그림으로 바꿔 끼운다 (받는 동안은 위의 모양)
   const im = new Image()
   im.onload = () => {
     const put = (to: number, from: number) => {
@@ -117,7 +125,6 @@ function atlas(bright: boolean): THREE.CanvasTexture {
       g.drawImage(im, (from % 4) * 256, Math.floor(from / 4) * 256, 256, 256, x + 2, y + 2, S - 4, S - 4)
     }
     put(TILE.smoke, FX.smoke[0])
-    if (!bright) put(TILE.drop, FX.splash)
     tex.needsUpdate = true
   }
   im.src = `${import.meta.env.BASE_URL}hd/fx/atlas.webp`
@@ -170,15 +177,15 @@ function presets(bright: boolean): Record<QuarksName, PresetDef> {
   const glowBlend = bright ? 'norm' : 'add'
   return {
     // 명중: 맞은 자리에서 작은 조각이 튄다
-    hit: { tile: bright ? TILE.confetti : TILE.drop, blend: 'norm', mode: RenderMode.BillBoard, shape: sphere(0.15), life: [0.35, 0.6], speed: [2, 3.6], size: [0.22, 0.34], colors: bright ? [0xff5f9e, 0x3fc8ff] : [0x7a0e0e, 0xb01818], palette: bright ? TOY : undefined, gravity: 9, spin: 8, fade: 0.5 },
+    hit: { tile: bright ? TILE.confetti : TILE.drop, blend: 'norm', mode: RenderMode.BillBoard, shape: sphere(0.15), life: [0.35, 0.6], speed: [2, 3.6], size: [0.22, 0.34], colors: bright ? [0xff5f9e, 0x3fc8ff] : [0x4a0707, 0x7a0e0e], palette: bright ? TOY : undefined, gravity: 9, spin: 8, fade: 0.5 },
     // 치명타 · 내 명중: 반짝 별
     hitBig: { tile: TILE.sparkle, blend: glowBlend, mode: RenderMode.BillBoard, shape: sphere(0.2), life: [0.25, 0.45], speed: [0.8, 1.8], size: [0.55, 0.85], colors: bright ? [0xffc21f, 0xffe066] : [0xffd27a, 0xffa040], sizeCurve: curve(0.4, 1.2, 1, 0), spin: 3 },
     // 처치 "퐁!": 별(☀) / 핏덩이(🌙) 가 위로 터져 떨어진다
-    pop: { tile: bright ? TILE.star : TILE.drop, blend: 'norm', mode: RenderMode.BillBoard, shape: new ConeEmitter({ radius: 0.2, angle: 0.9, thickness: 1 }), up: true, life: [0.65, 1.0], speed: [3.4, 5.8], size: [0.45, 0.7], colors: bright ? [0xffc21f, 0xff5f9e] : [0x5a0a0a, 0x8a1414], palette: bright ? [0xffc21f, 0xff5f9e, 0x3fc8ff] : undefined, gravity: 14, spin: 7, fade: 0.65 },
+    pop: { tile: bright ? TILE.star : TILE.drop, blend: 'norm', mode: RenderMode.BillBoard, shape: new ConeEmitter({ radius: 0.2, angle: 0.9, thickness: 1 }), up: true, life: [0.65, 1.0], speed: [3.4, 5.8], size: [0.45, 0.7], colors: bright ? [0xffc21f, 0xff5f9e] : [0x360505, 0x5e0b0b], palette: bright ? [0xffc21f, 0xff5f9e, 0x3fc8ff] : undefined, gravity: 14, spin: 7, fade: 0.65 },
     // 정예 · 보스 처치: 더 크게 · 반짝임
     popBig: { tile: TILE.sparkle, blend: glowBlend, mode: RenderMode.BillBoard, shape: sphere(0.4), life: [0.5, 0.9], speed: [2.4, 5], size: [0.7, 1.1], colors: bright ? [0xffc21f, 0xff8ac0] : [0xffc070, 0xff7030], sizeCurve: curve(0.3, 1.1, 0.9, 0), spin: 4 },
     // 처치 색종이(☀) · 핏방울(🌙) 비
-    chunks: { tile: bright ? TILE.confetti : TILE.drop, blend: 'norm', mode: RenderMode.BillBoard, shape: new ConeEmitter({ radius: 0.25, angle: 1.1, thickness: 1 }), up: true, life: [0.9, 1.4], speed: [2.6, 4.8], size: [0.22, 0.34], colors: bright ? [0x46d6a0, 0xa77bff] : [0x3a0606, 0x6a1010], palette: bright ? TOY : undefined, gravity: 8, spin: 10, fade: 0.7 },
+    chunks: { tile: bright ? TILE.confetti : TILE.drop, blend: 'norm', mode: RenderMode.BillBoard, shape: new ConeEmitter({ radius: 0.25, angle: 1.1, thickness: 1 }), up: true, life: [0.9, 1.4], speed: [2.6, 4.8], size: [0.22, 0.34], colors: bright ? [0x46d6a0, 0xa77bff] : [0x280404, 0x480808], palette: bright ? TOY : undefined, gravity: 8, spin: 10, fade: 0.7 },
     // 연기: ☀ 하얀 솜 / 🌙 어두운 연기
     smoke: { tile: TILE.smoke, blend: 'norm', mode: RenderMode.BillBoard, shape: sphere(0.3), life: [0.6, 1.0], speed: [0.3, 0.9], size: [1.3, 1.9], colors: bright ? [0xffffff, 0xfff4fa] : [0x2a2224, 0x3a3034], sizeCurve: curve(0.5, 0.9, 1.1, 1.3), spin: 1.2, fade: 0.25 },
     // 총구 불티: 조준 방향으로 늘어나며 튄다
@@ -218,7 +225,7 @@ export class QuarksFx {
   quality = 1
 
   constructor(bright: boolean) {
-    this.tex = atlas(bright)
+    this.tex = atlas()
     const mat = (blending: THREE.Blending) => new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, blending, depthWrite: false })
     const add = mat(THREE.AdditiveBlending)
     const norm = mat(THREE.NormalBlending)

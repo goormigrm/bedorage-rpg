@@ -691,7 +691,8 @@ export class Renderer3D {
         rail: new THREE.Color(0x6adcff), bolt: new THREE.Color(0xe8d8b0), boom: new THREE.Color(0xb8e060), flame: new THREE.Color(0xff8a3a),
         tracer: new THREE.Color(0xffc070).multiplyScalar(0.55),
       }
-  private particleGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1)
+  /** 🌙 모난 살점 · 돌 조각 · ☀ 네모 색종이 */
+  private particleGeo: THREE.BufferGeometry = isBright() ? new THREE.BoxGeometry(0.1, 0.1, 0.1) : new THREE.DodecahedronGeometry(0.055, 0).scale(1.3, 0.7, 0.9)
   private raycaster = new THREE.Raycaster()
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 
@@ -788,7 +789,7 @@ export class Renderer3D {
           }),
         ),
     )
-    this.partMesh = new THREE.InstancedMesh(this.particleGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), PART_MAX)
+    this.partMesh = new THREE.InstancedMesh(this.particleGeo, isBright() ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.35, flatShading: true }), PART_MAX)
     this.partMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PART_MAX * 3), 3)
     this.partMesh.count = 0
     this.partMesh.frustumCulled = false
