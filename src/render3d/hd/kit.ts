@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { KIT_SIZE } from './kitSizes'
+import { retry } from './load'
 
 export interface KitPart {
   geo: THREE.BufferGeometry
@@ -67,7 +68,7 @@ export function glbPart(name: string, size: [number, number, number], stand?: TH
   if (glow) addGlow(mat, glow)
   loader ??= import('three/examples/jsm/loaders/GLTFLoader.js').then((m) => new m.GLTFLoader())
   const ready = loader
-    .then((l) => l.loadAsync(`${import.meta.env.BASE_URL}hd/${name}.glb`))
+    .then((l) => retry(() => l.loadAsync(`${import.meta.env.BASE_URL}hd/${name}.glb`)))
     .then((g) => {
       let src: THREE.Mesh | undefined
       g.scene.updateMatrixWorld(true)

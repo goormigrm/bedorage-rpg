@@ -3,6 +3,7 @@
 
 import * as THREE from 'three'
 import type { GameMap } from '../../core/map'
+import { retry } from './load'
 import { MARGIN, type Splat } from './splat'
 
 const SIZE = 1024
@@ -10,7 +11,11 @@ const LAYERS = 4
 const cache = new Map<string, Promise<[THREE.DataArrayTexture, THREE.DataArrayTexture]>>()
 
 async function strip(url: string, srgb: boolean): Promise<THREE.DataArrayTexture> {
-  const bmp = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none' })
+  const bmp = await retry(async () => {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(`${r.status} ${url}`)
+    return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' })
+  })
   const c = new OffscreenCanvas(SIZE, SIZE * LAYERS)
   const g = c.getContext('2d', { willReadFrequently: true })!
   g.drawImage(bmp, 0, 0)
@@ -35,6 +40,7 @@ export function groundSet(key: string): Promise<[THREE.DataArrayTexture, THREE.D
   if (!p) {
     const url = `${import.meta.env.BASE_URL}hd/ground/${key}`
     p = Promise.all([strip(`${url}_c.webp`, true), strip(`${url}_n.webp`, false)])
+    p.catch(() => cache.delete(key)) // 끝내 못 받았으면 다음에 들를 때 처음부터
   }
   // 다시 쓴 것을 맨 뒤로 — 맨 앞이 가장 오래된 것
   cache.delete(key)

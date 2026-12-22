@@ -1,5 +1,9 @@
 // tools/art/kit.py 가 고친다 — 모형의 크기(칸): [가로, 높이, 세로]
 export const KIT_SIZE: Record<string, readonly number[]> = {
+  w_doublebarrel: [0.08, 0.22, 1],
+  w_shotgun: [0.09, 0.23, 1],
+  w_flamer: [1, 0.61, 0.34],
+  w_crossbow: [0.97, 0.19, 1],
   b_flower: [0.5, 0.5, 0.52],
   b_fence: [1.1, 0.63, 0.48],
   b_stallb: [1.66, 2.67, 2],

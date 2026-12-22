@@ -2,6 +2,7 @@
 // 동작을 프레임 몇 장으로 구워 모양 키로 넣는다. 자세한 설명은 monsterModels.ts.
 
 import * as THREE from 'three'
+import { retry } from './hd/load'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { FILE_ANCHORS, type AnchorName, type BakedModel, type ModelSpec, type SegName } from './monsterModels'
 import { bodyMat, monsterSkin } from './toon'
@@ -17,7 +18,7 @@ function loadFile(file: string): Promise<GLTF> {
   if (!p) {
     loaderP ??= import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
       const l = new GLTFLoader()
-      return { load: (url: string) => l.loadAsync(url) }
+      return { load: (url: string) => retry(() => l.loadAsync(url)) }
     })
     const url = `${import.meta.env.BASE_URL}hd/mon/${file}.glb`
     p = loaderP.then((l) => l.load(url))

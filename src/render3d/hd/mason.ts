@@ -4,6 +4,7 @@
 
 import * as THREE from 'three'
 import { hash } from '../brightFloor'
+import { loadTexture } from './load'
 
 export interface MasonLook {
   set: string
@@ -24,12 +25,11 @@ function wallMat(set: string, color: number, rough: number): { mat: THREE.MeshSt
   const key = `${set}:${color}:${rough}`
   const old = mats.get(key)
   if (old) return old
-  const L = new THREE.TextureLoader()
   const wait: Promise<unknown>[] = []
   const tex = (k: 'c' | 'n'): THREE.Texture => {
     let done: () => void = () => {}
     wait.push(new Promise<void>((r) => (done = r)))
-    const t = L.load(`${import.meta.env.BASE_URL}hd/wall/${set}_${k}.webp`, () => done(), undefined, () => done())
+    const t = loadTexture(`${import.meta.env.BASE_URL}hd/wall/${set}_${k}.webp`, () => done())
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.colorSpace = k === 'c' ? THREE.SRGBColorSpace : THREE.NoColorSpace
     t.anisotropy = 8

@@ -4,6 +4,7 @@
 // 쿼터뷰는 하늘이 보이지 않아 3인칭만.
 
 import * as THREE from 'three'
+import { loadTexture } from './hd/load'
 import type { HdLook } from './hd/look'
 
 /** 달의 방향 (세계 — 높이 22° · 고정). 3인칭 시선(input.yaw)으로는 π - MOON_AZ (tools/trailer.js 3인칭 영상) */
@@ -103,7 +104,7 @@ void main() {
   private load(name: string): THREE.Texture {
     let t = this.tex.get(name)
     if (!t) {
-      t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}hd/sky/${name}.webp`)
+      t = loadTexture(`${import.meta.env.BASE_URL}hd/sky/${name}.webp`)
       t.colorSpace = THREE.SRGBColorSpace
       t.wrapS = THREE.RepeatWrapping
       this.tex.set(name, t)

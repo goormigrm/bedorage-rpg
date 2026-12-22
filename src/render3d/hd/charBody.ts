@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { CHAR_SIZE } from './charSizes'
 import { KitPart, glbPart } from './kit'
+import { loadTexture } from './load'
 
 export type Face = 'normal' | 'blink' | 'fire' | 'hurt' | 'down' | 'joy'
 export const FACES = ['blink', 'fire', 'hurt', 'down', 'joy'] as const
@@ -22,7 +23,8 @@ export function charFace(id: string, face: Face): THREE.Texture | null {
   const old = faces.get(key)
   if (old !== undefined) return old
   faces.set(key, null)
-  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}hd/char/${key}.webp`, (t) => {
+  const t = loadTexture(`${import.meta.env.BASE_URL}hd/char/${key}.webp`, () => {
+    if (!t.image) return
     t.colorSpace = THREE.SRGBColorSpace
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.flipY = false
