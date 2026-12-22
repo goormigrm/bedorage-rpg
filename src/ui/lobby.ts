@@ -33,6 +33,7 @@ import { drawPortrait } from '../render/character'
 import { BonfireScene, SceneFrame } from './bonfire'
 import { drawMapPreview } from '../render/minimap'
 import { isTouchDevice } from '../game/touch'
+import { resumeConfig } from '../game/resume'
 import { ChatBox, cleanChat } from './chat'
 import { Skin, asSkin, bt, loadSkinPref, saveSkinPref, setSkin } from '../game/skin'
 import '../game/skinText'
@@ -1068,46 +1069,7 @@ export class Lobby {
         this.showJoining(3)
         clearTimeout(this.rejoinTimer)
         clearTimeout(this.waitTimer)
-        const c = m.cfg as {
-          chars: CharacterId[]
-          teams?: number[]
-          names: string[]
-          targetKills: number
-          deathRule?: number
-          tier?: number
-          kind?: string
-          skin?: string
-          seed: number
-          map: string
-          scale: number
-          delay: number
-          peerIds: string[]
-          bots?: boolean[]
-          difficulty?: Difficulty
-        }
-        const link = this.link!
-        this.launch({
-          mode: 'p2p',
-          chars: c.chars,
-          teams: c.teams,
-          names: c.names,
-          targetKills: c.targetKills,
-          seed: c.seed,
-          localPlayer: m.p,
-          mapId: isMapId(c.map) ? c.map : DEFAULT_MAP,
-          mapScale: c.scale as SessionConfig['mapScale'],
-          link,
-          delay: c.delay,
-          peerIds: c.peerIds,
-          bots: c.bots,
-          difficulty: c.difficulty,
-          deathRule: (c.deathRule === 1 || c.deathRule === 2 ? c.deathRule : 0) as DeathRule,
-          tier: Math.max(0, Math.min(2, Number(c.tier) || 0)),
-          kind: c.kind === 'arena' ? 'arena' : 'dungeon',
-          skin: asSkin(c.skin),
-          resumeState: m.state,
-          resumeTick: m.tick,
-        })
+        this.launch(resumeConfig(m, this.link))
         return
       }
       case 'rejoinNo': {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeTrystero } from './_mesh'
 vi.mock('trystero', () => fakeTrystero())
 import { Net, Player, diverged, room } from './_mesh'
-import { goneAction, stallAction } from '../src/game/peergone'
+import { goneAction, partedView, stallAction } from '../src/game/peergone'
 
 const run = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 const not = (x: string, y: string) => (a: string, b: string) => !((a === x && b === y) || (a === y && b === x))
@@ -143,6 +143,21 @@ describe('나간 사람', () => {
     expect(goneAction({ ...g, idx: undefined })).toBe('ignore')
     // 손님끼리만 끊긴 팀전을 손님이 혼자 끝내지 않는다
     expect(goneAction({ ...g, teamMatch: true })).toBe('ignore')
+  })
+
+  it('방장이 나간 것과 연결만 끊긴 것은 다른 창이다 — 끊긴 쪽에만 다시 들어가기 (C3)', () => {
+    expect(partedView('left', true, true).buttons).toEqual(['solo', 'lobby'])
+    expect(partedView('left', true, true).title).toBe('방장이 나갔습니다')
+    for (const k of ['lost', 'seat'] as const) {
+      const v = partedView(k, true, true)
+      expect(v.title).toBe('연결이 끊겼습니다')
+      expect(v.desc).not.toMatch(/방이 닫혔습니다/)
+      expect(v.buttons).toEqual(['back', 'solo', 'lobby'])
+    }
+    // 하드코어에서 탈락했거나 팀전이면 돌아갈 수 없다 · 난입하던 중이면 이어 할 판도 없다
+    expect(partedView('lost', false, false).buttons).toEqual(['lobby'])
+    // 다시 들어가기에 실패해도 또 누를 수 있고 혼자 이어 갈 수 있다 · 방장이 거절한 까닭을 그대로
+    expect(partedView('missed', true, true, '자리가 없습니다')).toMatchObject({ buttons: ['back', 'solo', 'lobby'], desc: expect.stringMatching(/^자리가 없습니다\./) })
   })
 
   it('입력이 안 올 때: 0.15초면 의심(손님만 · 방장 말고) · 0.4초면 1초에 한 번 다시 달라고', () => {

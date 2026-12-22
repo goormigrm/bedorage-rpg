@@ -45,3 +45,21 @@ export function stallAction(s: { isHost: boolean; me: number; missing: readonly 
     ask: s.waited > ASK_MS && s.sinceAsk >= ASK_EVERY ? others : [],
   }
 }
+
+/**
+ * 방장과 떨어졌을 때의 창 (2026-12-22 — 전에는 순간 끊김에도 "호스트가 나갔습니다 · 방이 닫혔습니다" 였다. 방은 그대로 있고 다시 들어갈 수 있는데도):
+ * left = 방장이 나갔다(나가기 · 탭 닫기 — 방이 닫힌다) · lost = 방장과의 연결만 끊겼다 · seat = 내 입력이 오래 안 닿아 방장이 자리를 비웠다 ·
+ * missed = 다시 들어가려 했는데 안 됐다(why). desc 는 HTML(문장마다 한 줄). 단추: back 다시 들어가기(누를 때만 — 저절로 다시 붙지 않는다) · solo 혼자 이어하기 · lobby
+ */
+export type Parted = 'left' | 'lost' | 'seat' | 'missed'
+export function partedView(kind: Parted, canSolo: boolean, canReturn: boolean, why = ''): { title: string; desc: string; buttons: ('back' | 'solo' | 'lobby')[] } {
+  const solo = canSolo ? '<br>지금 판을 그대로 혼자 이어 갈 수도 있습니다(봇 동료는 함께 남습니다).' : ''
+  const back = kind !== 'left' && canReturn
+  const buttons: ('back' | 'solo' | 'lobby')[] = [...(back ? (['back'] as const) : []), ...(canSolo ? (['solo'] as const) : []), 'lobby']
+  if (kind === 'left') return { title: '방장이 나갔습니다', desc: `방이 닫혔습니다.${solo}`, buttons }
+  if (kind === 'missed') return { title: '다시 들어가지 못했습니다', desc: `${why || '방장과 다시 연결되지 않았습니다 — 방이 닫혔을 수 있습니다'}.${solo}`, buttons }
+  const what = kind === 'lost' ? '방장과의 연결이 끊겼습니다.' : '내 입력이 한동안 방에 닿지 않아 자리가 비워졌습니다.'
+  return { title: '연결이 끊겼습니다', desc: `${what}${back ? '<br>방은 아직 열려 있을 수 있습니다 — 다시 들어가면 지금 캐릭터 그대로 이어집니다.' : ''}${solo}`, buttons }
+}
+/** 다시 들어가기를 누른 뒤 방장을 찾는 시간(ms) — 중계기에 다시 붙고(2초 ~) 서로 알리는(5초마다) 데 걸리는 만큼에 여유 */
+export const COME_BACK_MS = 30_000

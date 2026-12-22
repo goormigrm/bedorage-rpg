@@ -357,6 +357,8 @@ export interface RoomLink {
   onInput(cb: (buf: Uint8Array, from: string) => void): void
   onPeerJoin(cb: (id: string) => void): void
   onPeerLeave(cb: (id: string) => void): void
+  /** 걸어 둔 콜백을 모두 뗀다 — 같은 통로로 세션을 새로 열 때 (끊겼다 다시 들어가기 — session comeBack). 옛 세션이 남아 답하지 않게 */
+  detach(): void
   leave(): void
 }
 
@@ -412,6 +414,10 @@ export interface NetStats {
 const leftRooms = new WeakSet<Room>()
 
 export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
+  // 탭을 닫거나 새로 고칠 때 "나간다" 를 먼저 말한다 — 말없이 끊기면 남은 사람은 연결이 끊긴 것으로 알고 돌아오길 기다린다(game/peergone.ts).
+  // Trystero 도 이때 연결을 거두므로(room.js beforeunload) **그보다 먼저** 걸어야 이 말이 나간다
+  const bye = () => link.sendCtl({ t: 'leave' })
+  if (typeof window !== 'undefined') window.addEventListener('beforeunload', bye)
   const room: Room = joinTrystero(`room-${code}`)
   if (leftRooms.has(room)) {
     // 나간 방을 다시 받았다: 릴레이 구독·방송은 살아 있고 피어 연결은 아래 leave 가 끊어 두었으므로, 상대가 다시 제안하면 이 객체로도 붙는다.
@@ -591,15 +597,15 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
     onPeerLeave(cb) {
       leaveCbs.push(cb)
     },
+    detach() {
+      for (const cbs of [joinCbs, leaveCbs, lackCbs, ctlCbs, inCbs]) cbs.length = 0
+    },
     leave() {
       hostId = ''
+      if (typeof window !== 'undefined') window.removeEventListener('beforeunload', bye)
       for (const id of [...fast.keys()]) closeFast(id)
       clearInterval(pingTimer)
-      joinCbs.length = 0
-      leaveCbs.length = 0
-      lackCbs.length = 0
-      ctlCbs.length = 0
-      inCbs.length = 0
+      link.detach()
       leftRooms.add(room)
       const conns = Object.values(room.getPeers())
       ;(room.leave() as Promise<void>).catch(() => {})

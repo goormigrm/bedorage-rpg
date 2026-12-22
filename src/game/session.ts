@@ -34,7 +34,7 @@ import { PvpBotMemory, makePvpBot, pvpBotInput } from '../core/pvpbot'
 import { Sheet, gearScore, sanitizeSheet } from '../core/items'
 import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, realMonstersOn, settingsHtml, toggleFullscreen } from '../ui/settings'
 
-import { activeSlot, commitSheet, playerSheet } from './save'
+import { activeSlot, commitSheet, playerSheet, sheetOf } from './save'
 import { Inventory } from '../ui/inventory'
 import { WEAPONS } from '../core/weapons'
 import { drawPortrait } from '../render/character'
@@ -48,7 +48,8 @@ import { Renderer3D, VIEWER_TAG } from '../render3d/renderer3d'
 import { Sfx } from '../audio/sfx'
 import { LocalInput } from './localInput'
 import { TouchControls, enterLandscape, isTouchDevice } from './touch'
-import { goneAction, stallAction } from './peergone'
+import { COME_BACK_MS, Parted, goneAction, partedView, stallAction } from './peergone'
+import { resumeConfig } from './resume'
 import { Ticker, shouldDraw } from './ticker'
 import { APP_VERSION, rejectGuestText, sameVersion } from '../ui/update'
 
@@ -293,6 +294,8 @@ export class Session {
     /** 이 시각(performance.now)까지 준비가 안 되면 끊는다 */
     deadline: number
   } | null = null
+  /** 방장: 앞사람이 앉기를 기다리는 난입 요청 */
+  private joinQueue: { char: CharacterId; name: string; peerId: string; sheet?: Sheet }[] = []
   /** 난입자 쪽: 아직 판에 들어가지 않은 관전 상태 (자리 배정 확정 전) */
   private joiningIn = false
   /** 난입자 쪽: 내리 고르게(0.1초 안) 그려진 프레임 수 · 세션을 연 시각 (checkJoinReady) */
@@ -588,8 +591,10 @@ export class Session {
       // 메시는 피어마다 다른 시점에 완성된다. 평소 패킷은 최근 8틱만 겹치므로,
       // 8틱 넘게 늦게 붙은 피어에게는 지난 입력을 몰아 보내야 그쪽이 멈추지 않는다
       cfg.link.onPeerJoin((id) => {
+        if (this.disposed) return
         this.lockstep?.resendTo(id)
         this.checkJoinReady()
+        this.askBack()
       })
       if (this.joiningIn) {
         // 세션이 열리기 전에 온 패킷은 받을 곳이 없었다 → 모두에게 지난 입력을 다시 달라고 한다
@@ -1604,7 +1609,7 @@ export class Session {
   }
 
   /** 피어가 나갔다 (연결 끊김 또는 leave 메시지) — 무엇을 할지는 game/peergone.ts goneAction */
-  private onPeerGone(id: string): void {
+  private onPeerGone(id: string, left = false): void {
     if (this.disposed) return
     const idx = this.peerIndex.get(id)
     const act = goneAction({
@@ -1630,18 +1635,7 @@ export class Session {
     if (act === 'hostGone') {
       this.dropped.add(idx)
       this.lockstep?.drop(idx)
-      // 호스트가 나가면 방은 끝. 던전이면 **지금 판 그대로 혼자 이어하기**를 고를 수 있다(2026-09-19 M8) —
-      // 판은 모두가 똑같이 들고 있으므로(락스텝) 내 것을 그대로 쓰면 된다
-      // 여기서 창을 닫아 버려도 지금까지 키운 것이 남게 먼저 저장한다 (2026-11-12 — 멈춘 동안에는 30초 자동 저장이 돌지 않는다)
-      this.saveMine(false)
-      const buttons = [{ label: '로비로', primary: !this.canContinueSolo(), onClick: () => this.exit() }]
-      if (this.canContinueSolo()) buttons.unshift({ label: '혼자 이어하기', primary: true, onClick: () => this.continueSolo() })
-      this.showOverlay(
-        '호스트가 나갔습니다',
-        this.canContinueSolo() ? '방이 닫혔습니다. 지금 판을 그대로 혼자 이어 갈 수 있습니다(봇 동료는 함께 남습니다).' : '방이 닫혔습니다.',
-        buttons,
-      )
-      this.paused = true
+      this.showParted(left ? 'left' : 'lost')
       return
     }
     // 나가면 곧 자리를 비운다. 비어야 남들이 **난입**으로 들어올 수 있다.
@@ -1651,6 +1645,77 @@ export class Session {
     setTimeout(() => {
       if (this.message.startsWith(this.names[idx])) this.message = ''
     }, 4000)
+  }
+
+  /**
+   * 방장과 떨어졌다 (partedView): 던전이면 **지금 판 그대로 혼자 이어하기**를 고를 수 있다(2026-09-19 M8) — 판은 모두가 똑같이 들고 있으므로
+   * (락스텝) 내 것을 그대로 쓰면 된다. 여기서 창을 닫아 버려도 지금까지 키운 것이 남게 먼저 저장한다 (2026-11-12 — 멈춘 동안에는 30초 자동 저장이 돌지 않는다)
+   */
+  private showParted(kind: Parted, why = ''): void {
+    clearTimeout(this.backTimer)
+    this.backTimer = 0
+    this.saveMine(false)
+    this.paused = true
+    const me = this.state.players[this.cfg.localPlayer]
+    const v = partedView(kind, this.canContinueSolo(), !!this.cfg.onRestart && !this.joiningIn && !!me && !me.out && !isTeamMatch(this.state), why)
+    const on = { back: { label: '다시 들어가기', onClick: () => this.comeBack() }, solo: { label: '혼자 이어하기', onClick: () => this.continueSolo() }, lobby: { label: '로비로', onClick: () => this.exit() } }
+    this.showOverlay(v.title, v.desc, v.buttons.map((b, i) => ({ ...on[b], primary: i === 0 })))
+  }
+
+  /**
+   * 다시 들어가기 (2026-12-22): 이 창 그대로 같은 방에 난입한다. Trystero 는 끊긴 뒤에도 방을 계속 알리므로 망이 돌아오면 방장과 다시 붙는다 —
+   * 붙어 있으면 곧바로, 아니면 붙는 순간(onPeerJoin → askBack) 자리를 달라고 한다. 로비를 거치지 않아, 못 찾아도 혼자 이어하기가 남는다
+   */
+  private backTimer = 0
+  private comeBack(): void {
+    this.waitBack('방장을 찾고 있습니다. 몇 초 걸립니다.')
+    this.askBack()
+  }
+
+  private waitBack(desc: string): void {
+    clearTimeout(this.backTimer)
+    this.backTimer = window.setTimeout(() => this.showParted('missed'), COME_BACK_MS)
+    this.showOverlay('다시 들어가는 중…', desc, [{ label: '그만두기', primary: false, onClick: () => this.showParted('lost') }])
+  }
+
+  /** 다시 들어가기를 눌렀고 방장과 붙어 있으면 자리를 달라고 한다 */
+  private askBack(): void {
+    const host = this.cfg.peerIds?.[0]
+    const me = this.state.players[this.cfg.localPlayer]
+    if (!this.backTimer || !host || !me || !this.cfg.link?.peers.has(host)) return
+    this.cfg.link.sendCtl({ t: 'joinAsk', char: me.char, name: this.cfg.names?.[this.cfg.localPlayer] ?? '', sheet: this.mySheet(), ver: APP_VERSION }, host)
+    // 방장이 살아 있다 — 앞사람이 앉는 동안 줄을 서기도 하니 제한 시간을 새로 센다
+    this.waitBack('방장과 다시 연결됐습니다. 자리를 기다리는 중입니다.')
+  }
+
+  /**
+   * 끊긴 순간의 내 캐릭터 한 벌 (레벨 · 장비 · 가방 · 퀘스트). 세이브가 아니라 판에서 뜬다 — 하드코어는 던전에서 저장하지 않아
+   * 세이브로 돌아오면 이번에 얻은 것을 잃는다(같은 판으로 돌아오는 것이라 잃을 까닭이 없다). 난이도 칸은 commitSheet 와 같은 규칙
+   */
+  private mySheet(): Sheet {
+    const me = this.state.players[this.cfg.localPlayer]
+    const base = sheetOf(me.char)
+    const tier = this.state.tier ?? 0
+    if (tier === 0) return { ...base, ...playerSheet(me) }
+    const tq = (base.tq ?? []).slice()
+    const twps = Array.from({ length: tier + 1 }, (_, i) => base.twps?.[i] ?? 0)
+    tq[tier] = me.quests
+    twps[tier] = me.wps
+    return { ...base, ...playerSheet(me), quests: base.quests, wps: base.wps, tq, twps }
+  }
+
+  /** 방장이 판을 보내 줬다: 이 세션을 접고 같은 통로로 새로 연다 (로비에서 난입할 때와 같은 설정 — game/resume.ts) */
+  private enterBack(m: Extract<CtlMessage, { t: 'resume' }>): void {
+    const link = this.cfg.link
+    const restart = this.cfg.onRestart
+    if (!link || !restart) return
+    clearTimeout(this.backTimer)
+    const chatLog = this.chat?.history()
+    // 통로는 새 세션이 이어 쓴다 — dispose 가 닫지 않게 떼어 낸다
+    link.detach()
+    this.cfg = { ...this.cfg, link: undefined }
+    this.dispose()
+    restart({ ...resumeConfig(m, link), chatLog })
   }
 
   /**
@@ -1737,13 +1802,6 @@ export class Session {
       if (d.tick <= t) {
         dropPlayer(this.state, d.p)
         this.reseatBot(d.p)
-        // 호스트가 **나를** 비웠다(내 입력이 오래 안 갔다): 판에 남아 있어 봐야 유령이다 → 안내하고 로비로
-        if (d.p === this.cfg.localPlayer && !this.isHost && this.overlay.hidden) {
-          this.showOverlay('연결이 끊겼습니다', '내 입력이 한동안 방에 닿지 않아 자리가 비워졌습니다. 로비에서 다시 난입할 수 있습니다.', [
-            { label: '로비로', primary: true, onClick: () => this.exit() },
-          ])
-          this.paused = true
-        }
       } else keep.push(d)
     }
     this.pendingDrops = keep
@@ -1830,6 +1888,9 @@ export class Session {
         this.dropped.add(m.p)
         this.lockstep?.drop(m.p, m.last + 1)
         this.pendingDrops.push({ p: m.p, tick: m.tick })
+        // 방장이 **나를** 비웠다(내 입력이 오래 안 갔다): 판에 남아 있어 봐야 유령이다. 비우는 틱까지 기다리지 않는다 — 멈춰 있으면 그 틱이
+        // 오지 않아 안내도 없이 갇혔다 (2026-12-22)
+        if (m.p === this.cfg.localPlayer) this.showParted('seat')
         break
       }
       case 'joinAsk': {
@@ -1964,7 +2025,13 @@ export class Session {
         if (this.peerIndex.get(from) === 0) this.restart(m.seed)
         break
       case 'leave':
-        this.onPeerGone(from)
+        this.onPeerGone(from, true)
+        break
+      case 'resume':
+        if (this.backTimer && this.peerIndex.get(from) === 0) this.enterBack(m)
+        break
+      case 'rejoinNo':
+        if (this.backTimer && this.peerIndex.get(from) === 0) this.showParted('missed', m.why)
         break
       default:
         break
@@ -3244,8 +3311,10 @@ export class Session {
     const seated = this.peerIndex.get(peerId)
     if (seated !== undefined && !this.dropped.has(seated)) return
     if (this.pendingRejoin) {
-      if (this.pendingRejoin.peerId === peerId) return
-      this.cfg.link?.sendCtl({ t: 'rejoinNo', why: '다른 사람이 먼저 들어오는 중입니다' }, peerId)
+      if (this.pendingRejoin.peerId === peerId || this.joinQueue.some((q) => q.peerId === peerId)) return
+      // 한 번에 한 사람씩 앉는다 — 뒤에 온 사람은 줄을 선다. 방장의 망이 잠깐 끊기면 모두가 거의 같이 "다시 들어가기" 를 누른다 (2026-12-22 —
+      // 전에는 "다른 사람이 먼저 들어오는 중입니다" 로 돌려보내 다시 눌러야 했다)
+      this.joinQueue.push({ char, name, peerId, sheet })
       return
     }
     // 아무도 없는 자리 → 용병 자리 → 방 봇 자리 (앉아 있던 쪽은 그 사람이 앉는 틱에 물러난다). 앞사람이 앉기로 한 자리는 뺀다 —
@@ -3281,7 +3350,11 @@ export class Session {
    */
   private serveJoin(): void {
     const r = this.pendingRejoin
-    if (!r) return
+    if (!r) {
+      const q = this.joinQueue.shift()
+      if (q && this.cfg.link?.peers.has(q.peerId)) this.onJoinAsk(q.char, q.name, q.peerId, q.sheet)
+      return
+    }
     if (!r.sent) {
       // 앉거나 나가기로 정해진 사람이 있으면 그 틱이 지난 뒤의 판을 보낸다 — 그 약속은 이미 있던 사람들에게만 알려서, 지금 판으로 들어오면
       // 나간 사람의 입력을 기다리거나 막 앉은 사람을 빈 자리로 알고 어긋났다 (2026-12-22 · 길어야 4초)
@@ -3537,6 +3610,7 @@ export class Session {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    clearTimeout(this.backTimer)
     this.chat?.dispose()
     this.chat = null
     this.unlistenStream?.()
