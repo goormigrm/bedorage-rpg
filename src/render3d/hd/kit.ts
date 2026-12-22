@@ -6,9 +6,12 @@ import * as THREE from 'three'
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { KIT_SIZE } from './kitSizes'
 import { retry } from './load'
+import { addLod, setLod } from './lod'
 
 export interface KitPart {
   geo: THREE.BufferGeometry
+  /** 멀리서 쓰는 가벼운 판 (정점은 geo 와 같은 것) */
+  far: THREE.BufferGeometry
   mat: THREE.MeshStandardMaterial
   size: [number, number, number]
   ready: Promise<void>
@@ -66,10 +69,20 @@ export function glbPart(name: string, size: [number, number, number], stand?: TH
   const mat = new THREE.MeshStandardMaterial({ map: blank(tint, true), normalMap: blank('#8080ff', false), roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1 })
   const glow = GLOW[name.replace('kit/', '')]
   if (glow) addGlow(mat, glow)
+  const far = new THREE.BufferGeometry()
+  const share = (): void => {
+    for (const k of ['position', 'normal', 'uv']) far.setAttribute(k, geo.getAttribute(k))
+    far.setIndex(geo.index)
+    far.userData.lod = geo.userData.lod
+    if (geo.userData.lod) setLod(far, true)
+    else far.setDrawRange(0, Infinity)
+    far.computeBoundingSphere()
+  }
+  share()
   loader ??= import('three/examples/jsm/loaders/GLTFLoader.js').then((m) => new m.GLTFLoader())
   const ready = loader
     .then((l) => retry(() => l.loadAsync(`${import.meta.env.BASE_URL}hd/${name}.glb`)))
-    .then((g) => {
+    .then(async (g) => {
       let src: THREE.Mesh | undefined
       g.scene.updateMatrixWorld(true)
       g.scene.traverse((o) => {
@@ -94,14 +107,17 @@ export function glbPart(name: string, size: [number, number, number], stand?: TH
       geo.setAttribute('normal', new THREE.BufferAttribute(n, 3))
       geo.setAttribute('uv', from.getAttribute('uv'))
       geo.setIndex(from.index)
+      await addLod(geo, 900)
       geo.computeBoundingSphere()
+      far.dispose()
+      share()
       const m = src.material as THREE.MeshStandardMaterial
       pour(mat.map!, m.map)
       pour(mat.normalMap!, m.normalMap)
       pour(orm, m.roughnessMap ?? m.aoMap)
     })
     .catch((e) => console.warn('모형을 받지 못했다', name, e))
-  const part: KitPart = { geo, mat, size, ready }
+  const part: KitPart = { geo, far, mat, size, ready }
   parts.set(name, part)
   return part
 }

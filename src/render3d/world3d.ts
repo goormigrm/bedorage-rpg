@@ -25,6 +25,7 @@ import { buildGround } from './hd/ground'
 import { buildGrass } from './hd/grass'
 import { Flame, buildFlames } from './hd/flame'
 import { buildMason } from './hd/mason'
+import { detail } from './hd/lod'
 import { Lamp, placeKit } from './hd/place'
 import { kitMesh, loadProps } from './hd/props'
 import * as THREE from 'three'
@@ -325,7 +326,6 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   }
   if (kit) {
     for (const m of kit.rest) group.add(m)
-    made.push(...kit.rest)
     ready = Promise.all([ready, kit.ready])
   } else if (bwall) bwall({ map, vis, t, wallH: look.wallH, inst, put, isWall, isFloor, shade: groundShade, toy, disposables })
   else if (look.wall === 'stone') {
@@ -774,6 +774,8 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
   if (bags) pinned.add(bags)
   chunkInstances(made.filter((m) => !pinned.has(m)))
 
+  /** 화질이 내려가면 숨기는 풀 (세 가지 포기 가운데 둘) */
+  const thin = group.children.filter((o) => o.userData.thin)
   let lastPick = -1
   return {
     group,
@@ -800,8 +802,11 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
       // 0.25초마다 가까운 횃불을 고른다. 이미 비추는 횃불의 빛은 그대로 두고, 새로 든 횃불에만 빈 빛을 옮겨 0.3초에 걸쳐 밝힌다 —
       // 전에는 가까운 순서대로 빛을 통째로 다시 놓아 걸을 때마다 빛 웅덩이가 툭툭 켜지고 꺼졌다(3인칭에서 잘 보였다 · 2026-10-25 검토)
       const pick = Math.floor(time * 4)
+      if (pick !== lastPick) {
+        for (const l of kit?.lods ?? []) l.m.geometry = Math.hypot(l.x - x, l.z - z) - l.r > (detail.rich ? 7 : -4) ? l.far : l.near
+        for (const o of thin) o.visible = detail.rich
+      }
       if (pick !== lastPick && lights.length) {
-        lastPick = pick
         const want = new Set(
           torchSpots
             .map((s, i) => ({ i, d: (s.x - x) ** 2 + (s.z - z) ** 2 }))
@@ -825,6 +830,7 @@ function buildDark(map: GameMap, style: WorldStyle, painted?: THREE.CanvasTextur
           l.userData.fire = s === fireLight
         }
       }
+      lastPick = pick
       for (let k = 0; k < lights.length; k++) {
         const big = lights[k].userData.fire
         const fade = Math.min(1, Math.max(0, (time - lights[k].userData.t0) / 0.3))

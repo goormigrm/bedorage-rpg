@@ -57,6 +57,7 @@ import { FACES, Face, charFace } from './hd/charBody'
 import { itemMesh } from './weapon3d'
 import { VIEW_RADIUS_TILES, Viewer, Vision, canSee, fogStructures, setBossHole, setNearFade } from './vision'
 import { fitMiniLabel } from '../render/miniLabel'
+import { detail } from './hd/lod'
 import { Sky } from './sky'
 import { envFor } from './hd/env'
 import { PUSH } from './hd/grass'
@@ -137,8 +138,11 @@ const PART_MAX = 1200
 const WHITE = new THREE.Color(1, 1, 1)
 const RING_MAX = 80
 const IMPACT_MAX = 80
-/** 동시에 켜 둘 점광원 (넘치면 카메라에서 먼 것부터 잠깐 끈다 — 빛 수가 늘면 셰이더를 다시 컴파일해 화면이 멈춘다) */
-const LIGHT_BUDGET = 16
+/**
+ * 켜 두는 점광원 수 — 늘 이만큼 (모자라면 빈 빛으로 채우고 · 넘치면 카메라에서 먼 것부터 끈다). three 는 빛 수를 셰이더에 상수로 박아, 수가 바뀌면 재질 모두가 셰이더를 다시 만든다.
+ * 전에는 0 · 4 · 8 · 12 · 16 다섯 단계를 미리 컴파일했다 — 셰이더 250개, 첫 던전 덮개 5초, 단계가 바뀔 때 0.3 ~ 1.2초 멈춤 (2026-12-23 계측). ☀ 는 햇빛이 다 하므로 절반
+ */
+const lightCount = (): number => (isBright() ? 8 : 16) / (detail.rich ? 1 : 2)
 const MINIMAP_PX_PER_TILE = 7
 
 /** 파편 한 알 (그리기는 인스턴스 하나로 모아서 — partMesh) */
@@ -262,16 +266,10 @@ interface Slash {
 /** 말풍선 · 후원 이름표 글꼴 */
 const SAY_FONT = '"IBM Plex Sans KR", "Malgun Gothic", sans-serif'
 
-/** 점광원 수를 이 단위로 맞춘다 (빈 빛은 최대 LIGHT_STEP-1 개 — 셰이더 비용이 그만큼 는다) */
-const LIGHT_STEP = 4
-/** 미리 컴파일하는 가장 큰 빛 수 = 빛 상한(LIGHT_BUDGET). 24 → 16 (2026-09-23 — 넘치면 먼 빛을 끄므로 새 컴파일이 없다) */
+/** 빈 빛을 만들어 두는 수 (lightCount 의 가장 큰 값) */
 const LIGHT_MAX = 16
 /** 크기 1 (금화 인스턴스 행렬) */
 const ONE3 = new THREE.Vector3(1, 1, 1)
-/** 미리 컴파일하는 빛 수 차례 — 던전에서 흔한 것부터 (등불만 4 · 드랍 빛 8 …, 0 은 모두 쓰러졌을 때뿐) */
-const WARM_ORDER = [4, 8, 12, 16, 0]
-/** 덮개 동안 끝내야 하는 빛 수 — 던전 싸움에서 나오는 것 (등불 넷 + 횃불 · 섬광). 이 차례로 먼저 한다 */
-const WARM_HOLD = [12, 16, 8]
 /** 덮개 동안 함께 컴파일하는 셰이더 수 (prepStep) */
 const WARM_PAR = 8
 
@@ -595,7 +593,7 @@ export class Renderer3D {
    *   ② 그 텍스처를 GPU 로 올리고 재질 셰이더를 컴파일하기 → `prepStep`
    *   ③ **점광원 수가 바뀌면 모든 재질의 셰이더를 다시 컴파일한다**(three 는 빛 수가 셰이더에 박힌다). 마을은 횃불 빛 6 개,
    *      들판은 0 개라 들어서는 순간 화면의 모든 재질이 다시 컴파일됐고, 첫 싸움에서 드랍 · 구슬 · 투사체 빛이 늘 때마다
-   *      처음 보는 빛 수가 나와 또 컴파일됐다. → 빛 수를 LIGHT_STEP 단위로 맞추고(`padLights`), 그 단위마다 마을에서 미리 컴파일한다.
+   *      처음 보는 빛 수가 나와 또 컴파일됐다. → 빛 수를 늘 lightCount 로 맞추고(`padLights`) 마을에서 미리 컴파일한다.
    * v0.43.1 (사용자: "야영지에서도 몇 초 후 약간 버벅인다 — 컴파일에 제한을 둬서 천천히 나눠서"): 한 걸음을 더 잘게 —
    *   바닥은 6 줄씩 · 셰이더는 **새로 만드는 것 하나씩, 다 될 때까지 기다렸다가** 다음 · 텍스처 올리기도 한 걸음에 하나.
    *   컴파일은 본 장면이 아니라 빛만 둔 컴파일 전용 장면(`warmScene`)에 대고 한다 — 본 장면에 대고 하면 그때마다
@@ -604,11 +602,10 @@ export class Renderer3D {
   private prebuilt = new Map<GameMap, { world: World3D; vision: Vision }>()
   /** 만드는 중인 지역 (한 걸음씩 — prebuildGen) */
   private prebuilding = new Map<GameMap, Generator<void, void>>()
-  /** 빛 수 맞추기용 빈 점광원 (세기 0 · 멀리) — 본 장면에는 LIGHT_STEP-1 개면 된다 */
+  /** 빛 수 맞추기용 빈 점광원 (세기 0 · 멀리) */
   private lightPads: THREE.PointLight[] = []
-  /** 맞춰 둔 점광원 수(LIGHT_STEP 의 배수)와 그보다 적어도 되는 프레임 수 — padLights 의 내려가기 늦추기 */
+  /** 지금 맞춰 둔 점광원 수 (padLights) */
   private lightSlots = 0
-  private slotsLow = 0
   /** InstancedMesh 몫 그림자 깊이 재질 (instanceColor 없음 · 있음) — splitDepth */
   private readonly instDepth = [new THREE.MeshDepthMaterial(), new THREE.MeshDepthMaterial()]
   /** 컴파일 전용 장면: 반구광 · 해(그림자) · 빈 점광원 LIGHT_MAX 개. 본 장면과 빛 종류 · 수만 같게 맞춘다 */
@@ -736,7 +733,7 @@ export class Renderer3D {
     // 셰이더 오류 확인은 개발 · 화면 시험(?shot=1 — tools/uitest.mjs 가 빌드한 판에서 콘솔의 셰이더 오류를 잡는다)에서만 (2026-11-12):
     // 켜 두면 처음 쓰는 셰이더마다 컴파일 로그를 동기로 물어 10 ~ 35ms 멈추고, 락스텝이라 모두가 기다린다
     // 계측용 `?shot=1&nocheck=1`: 계측 훅(__session)은 쓰되 확인은 배포판처럼 끈다 (2026-11-13 난입 순간 방장 막힘을 빌드한 판에서 다시 잼)
-    this.gl.debug.checkShaderErrors = import.meta.env.DEV || (typeof location !== 'undefined' && location.search.includes('shot=1') && !location.search.includes('nocheck=1'))
+    this.gl.debug.checkShaderErrors = (import.meta.env.DEV || (typeof location !== 'undefined' && location.search.includes('shot=1'))) && !location.search.includes('nocheck=1')
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap
     this.gl.outputColorSpace = THREE.SRGBColorSpace
@@ -1039,7 +1036,7 @@ export class Renderer3D {
     }
     this.splitDepth(this.scene)
     this.stageOk.clear()
-    this.padLights()
+    this.padLights(true)
     const wait = Promise.all([this.compileAsync(this.scene, this.scene), this.world.ready])
     void Promise.race([wait, new Promise((r) => setTimeout(r, this.world.ready ? 8000 : 2500))]).then(done, done)
   }
@@ -1139,9 +1136,9 @@ export class Renderer3D {
   private holdTex = false
   private warmGood = 0
 
-  /** 덮개를 쥐어야 할 준비가 남았나: 텍스처 · 할 일 · 던전 빛 수(WARM_HOLD)의 데우기 */
+  /** 덮개를 쥐어야 할 준비가 남았나 */
   private holdNeeds(): boolean {
-    return this.prepJobs.some((j) => j.t !== 'warm' || WARM_HOLD.includes(j.n))
+    return this.prepJobs.length > 0
   }
 
   /** 장면 재질의 텍스처를 모두 GPU 로 올린다 (이미 올린 것은 three 가 건너뛴다) */
@@ -1273,18 +1270,12 @@ export class Renderer3D {
         warm.push({ obj: o, key: `${m.uuid}|${shape}`, lit })
       }
     })
-    // 빛을 안 받는 재질도 셰이더 열쇠에 점광원 수가 들어간다(three) — 장면 것은 첫 빛 수 하나만(모두 하면 덮개가 9초까지 길어졌다),
-    // 견본 묶음(warmKit — 싸움 이펙트 갈래)은 모든 빛 수로
-    const kit = root === this.warmKitGroup
-    for (const n of WARM_ORDER) {
-      for (const w of warm) {
-        // 견본은 싸움에서 나오는 빛 수만 (8 · 12 · 16) · 빛을 안 받는 재질은 0 만 뺀다(12 · 16 만이던 때 3인칭 들판에서 4 · 8 로 처음 그리며 몇 ms 씩 멈췄다 — 2026-10-25 계측, 몇 개뿐이다)
-        if (kit ? n < 8 : !w.lit && n === 0) continue
-        const k = `${w.key}|${w.lit || kit ? n : '-'}`
-        if (this.warmKeys.has(k)) continue
-        this.warmKeys.add(k)
-        this.prepJobs.push({ t: 'warm', obj: w.obj, n, k })
-      }
+    const n = lightCount()
+    for (const w of warm) {
+      const k = `${w.key}|${n}`
+      if (this.warmKeys.has(k)) continue
+      this.warmKeys.add(k)
+      this.prepJobs.push({ t: 'warm', obj: w.obj, n, k })
     }
   }
 
@@ -1459,7 +1450,7 @@ export class Renderer3D {
   }
 
   /** 빛 단계 n 을 지금 써도 되나 — 처음이면 장면을 그 빛 수로 나눠 컴파일하고(real = 지금 켜진 진짜 빛 수), 다 되면 true */
-  private stageReady(n: number, real: number): boolean {
+  private stageReady(n: number, real: THREE.PointLight[]): boolean {
     const st = this.stageOk.get(n)
     if (st === true) return true
     // 덮개 뒤 · 시작 전에는 기다릴 까닭이 없다 (그 단계로 장면을 컴파일한다 — setMap · prepareStart)
@@ -1474,11 +1465,14 @@ export class Renderer3D {
       j = this.stageJob = { ...this.sliceJob(), n }
       this.stageOk.set(n, false)
     }
-    // 빈 빛으로 그 순간만 빛 수를 맞춘다 (compile 은 부르는 동안 동기로 빛 · 재질을 훑는다). 진짜 빛이 더 많으면(오를 때는 없다) 그대로 둔다
+    // 그 순간만 빛 수를 맞춘다 (compile 은 부르는 동안 동기로 빛 · 재질을 훑는다): 모자라면 빈 빛 · 넘치면 끈다
     const vis = this.lightPads.map((l) => l.visible)
-    this.lightPads.forEach((l, i) => (l.visible = i < n - real))
+    this.lightPads.forEach((l, i) => (l.visible = i < n - real.length))
+    const over = real.slice(n)
+    for (const l of over) l.visible = false
     const ok = this.sliceStep(j, false)
     this.lightPads.forEach((l, i) => (l.visible = vis[i]))
+    for (const l of over) l.visible = true
     if (!ok) return false
     this.stageOk.set(n, true)
     this.stageJob = null
@@ -1526,23 +1520,14 @@ export class Renderer3D {
     this.stageOk.clear()
   }
 
-  /** 켜진 점광원 수를 LIGHT_STEP 의 배수로 맞춘다 — 빛 수가 몇 가지로만 나와 미리 컴파일한 셰이더를 다시 쓴다 */
-  private padLights(): void {
+  /** 켜진 점광원 수를 늘 lightCount 로 맞춘다 (화질이 바뀔 때만 다른 수로 — 그 수의 셰이더를 나눠 만든 뒤에) */
+  private padLights(pick = !this.covering): void {
     let lights = this.realLights()
-    const real0 = Math.min(lights.length, LIGHT_BUDGET)
-    const want = real0 >= LIGHT_MAX ? real0 : Math.ceil(real0 / LIGHT_STEP) * LIGHT_STEP
-    // 빛 수가 경계(4 · 8 …)에서 오르내리면(총구 섬광 · 맞은 빛) 그때마다 빛 받는 재질 모두가 셰이더를 다시 골랐다(2026-10-22 계측 —
-    // 싸움 중 세 프레임에 한 번). 오를 때는 바로, 내려갈 때는 한 단계까지 1초 늦게
-    if (want >= this.lightSlots || want + LIGHT_STEP < this.lightSlots || ++this.slotsLow > 60) {
-      // 처음 가는 단계는 컴파일이 끝난 뒤에 (stageReady) — 그동안은 지금 단계
-      if (want === this.lightSlots || this.stageReady(want, real0)) {
-        this.lightSlots = want
-        this.slotsLow = 0
-      }
-    }
-    // 빛 상한(· 아직 못 오른 단계): 넘치면 카메라가 보는 곳에서 먼 것부터 이번 프레임만 끈다 (다음 프레임 draw 처음에 되살린다)
+    const want = lightCount()
+    if (pick && want !== this.lightSlots && (this.lightSlots === 0 || this.stageReady(want, lights))) this.lightSlots = want
+    // 넘치면 카메라가 보는 곳에서 먼 것부터 이번 프레임만 끈다 (다음 프레임 draw 처음에 되살린다)
     // 켜진 수는 늘 단계와 같아야 한다 — 어중간한 수(5 · 6 …)는 그 수의 셰이더를 새로 만든다
-    const cap = Math.min(LIGHT_BUDGET, this.lightSlots)
+    const cap = this.lightSlots
     if (lights.length > cap) {
       // 3인칭은 시선 앞(lightRef) — 몸 둘레로 고르면 등 뒤 빛이 앞의 빛보다 먼저 남았다
       const cx = this.lightRef.x
@@ -1611,6 +1596,7 @@ export class Renderer3D {
 
   /** 그림자 켜고 끄기 (화질 낮음 · 가장 낮은 자동 단계). 바꾸면 재질 셰이더를 한 번 다시 고른다 */
   setShadows(on: boolean): void {
+    detail.rich = on
     if (this.gl.shadowMap.enabled === on) return
     this.gl.shadowMap.enabled = on
     this.scene.traverse((o) => {
@@ -3054,9 +3040,6 @@ export class Renderer3D {
             return false
           })
           this.queueWarm(this.scene)
-          // 던전에서 나오는 빛 수부터 (덮개는 그것만 끝나면 걷힌다 — holdNeeds). 빛 4 · 0 은 덮개를 늘리지 않게 뒤로 (2026-10-23: 다 하면 판마다 4 ~ 9초)
-          const rank = (j: (typeof this.prepJobs)[number]) => (j.t !== 'warm' ? 0 : WARM_HOLD.indexOf(j.n) >= 0 ? 1 + WARM_HOLD.indexOf(j.n) : 9)
-          this.prepJobs.sort((a, b) => rank(a) - rank(b))
         }
         // 준비 줄(빛 수마다의 셰이더 · 텍스처)을 덮개 뒤에서 마저 한다 — 방을 만들고 마을에서 곧장 나오면 남아 있어,
         // 첫 싸움에서 빛 수가 바뀔 때마다 모든 재질을 다시 컴파일하며 0.3초씩 멈췄다 (2026-10-17 계측)

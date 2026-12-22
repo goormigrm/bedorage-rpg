@@ -40,6 +40,10 @@ export interface KitLook {
   out?: { n: number; list: Pick[] }
 }
 
+/** 구역 하나: 가까우면 near · 멀면 far */
+export interface Lod { m: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; x: number; z: number; r: number }
+const CHUNK = 12
+
 export interface Ground {
   w: number
   h: number
@@ -58,7 +62,7 @@ const choose = (list: Pick[], r: number): Pick => {
 }
 
 /** 놓은 묶음들: cover = 부서질 수 있는 상자 칸 (coverParts 가 칸으로 붙잡는다) · rest = 나머지 */
-export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh[]; rest: THREE.InstancedMesh[]; flames: Flame[]; lights: Lamp[]; ready: Promise<unknown> } {
+export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh[]; rest: THREE.InstancedMesh[]; flames: Flame[]; lights: Lamp[]; lods: Lod[]; ready: Promise<unknown> } {
   const flames: Flame[] = []
   const lights: Lamp[] = []
   type Spot = { x: number; z: number; s: number; r: number; y: number; k: number }
@@ -128,8 +132,22 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
   const up = new THREE.Vector3(0, 1, 0)
   const c = new THREE.Color()
   const wait: Promise<void>[] = []
+  const lods: Lod[] = []
+  // 구역(CHUNK 칸 네모)마다 나눠 화면 · 그림자 밖을 거르고, 먼 구역은 가벼운 판으로. (삼각형 수를 보고 나누는 chunkInstances 에 맡겼더니 — 받기 전엔 상자 12면이라
+  // 처음 들어간 지역은 나뉘지 않고 맵 전체가 늘 그려졌다)
+  const split = (at: Spot[]): Spot[][] => {
+    if (at.length < 6) return [at]
+    const by = new Map<number, Spot[]>()
+    for (const a of at) {
+      const k = Math.floor(a.z / CHUNK) * 1000 + Math.floor(a.x / CHUNK)
+      const l = by.get(k)
+      if (l) l.push(a)
+      else by.set(k, [a])
+    }
+    return [...by.values()]
+  }
   const build = (bin: number): THREE.InstancedMesh[] =>
-    [...bins[bin]].map(([n, { pick, at }]) => {
+    [...bins[bin]].flatMap(([n, { pick, at: all }]) => split(all).map((at) => {
       const part = kitPart(n)
       wait.push(part.ready)
       const m = new THREE.InstancedMesh(part.geo, part.mat, at.length)
@@ -139,9 +157,11 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
       })
       m.castShadow = !pick.flat
       m.receiveShadow = true
+      m.computeBoundingSphere()
+      lods.push({ m, near: part.geo, far: part.far, x: m.boundingSphere!.center.x, z: m.boundingSphere!.center.z, r: m.boundingSphere!.radius })
       return m
-    })
+    }))
   const rest = build(0)
   const cover = build(1)
-  return { cover, rest, flames, lights, ready: Promise.all(wait) }
+  return { cover, rest, flames, lights, lods, ready: Promise.all(wait) }
 }

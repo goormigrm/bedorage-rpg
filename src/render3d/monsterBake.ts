@@ -3,6 +3,7 @@
 
 import * as THREE from 'three'
 import { retry } from './hd/load'
+import { addLod } from './hd/lod'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { FILE_ANCHORS, type AnchorName, type BakedModel, type ModelSpec, type SegName } from './monsterModels'
 import { bodyMat, monsterSkin } from './toon'
@@ -26,6 +27,9 @@ function loadFile(file: string): Promise<GLTF> {
   }
   return p
 }
+
+/** 굽는 장수의 상한 (가장 많은 종류가 37) */
+const MORPHS = 40
 
 /** 명세 하나를 받아 굽는다 */
 export async function bakeModel(spec: ModelSpec): Promise<BakedModel> {
@@ -202,7 +206,10 @@ async function bake(gltf: GLTF, spec: ModelSpec): Promise<BakedModel> {
     }
     geo.morphAttributes.position = pos[idx[0]].map((_, f) => new THREE.BufferAttribute(cat(idx.map((i) => pos[i][f])), 3))
     geo.morphAttributes.normal = nrm[idx[0]].map((_, f) => new THREE.BufferAttribute(cat(idx.map((i) => nrm[i][f])), 3))
+    // 동작 장수를 모든 종류가 같게 (빈 칸은 첫 장): 셰이더가 장수를 상수로 박아, 종류마다 장수가 다르면(16 ~ 37) 괴물 종류 × 빛 수만큼 셰이더를 따로 만들었다
+    for (const l of [geo.morphAttributes.position, geo.morphAttributes.normal]) while (l.length < MORPHS) l.push(l[0])
     geo.morphTargetsRelative = false
+    await addLod(geo, 3000)
     geo.computeBoundingSphere()
     parts.push({ geo, mat: toBody(srcMat as THREE.MeshStandardMaterial, spec) })
   }

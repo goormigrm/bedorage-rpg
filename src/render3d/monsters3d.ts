@@ -15,6 +15,7 @@ import { AnchorName, BakedModel, CUTE_SPECS, loadMonsterModel, specOf } from './
 import { isBright } from '../game/skin'
 import { bodyMat } from './toon'
 import { kitPart } from './hd/kit'
+import { detail, setLod } from './hd/lod'
 
 /** 실사 모델 한 종류: 부품(재질)마다 InstancedMesh + 마리마다 고른 프레임(aFrame) + 겹쳐 그리는 도형 부품 */
 interface ModelKind {
@@ -1370,7 +1371,7 @@ export class MonsterView {
           mesh.castShadow = !!MONSTER_LIST[kind].boss
           mesh.customDepthMaterial = depth
           // InstancedMesh 는 가중치 배열을 비워 둔다(setMorphAt 을 쓰라고) — 셰이더가 aFrame 을 쓰지만 three 가 이 배열을 읽는다
-          mesh.morphTargetInfluences = new Array(baked.frames).fill(0)
+          mesh.morphTargetInfluences = new Array(p.geo.morphAttributes.position!.length).fill(0)
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
           const white = new THREE.Color(1, 1, 1)
           for (let i = 0; i < CAP; i++) mesh.setColorAt(i, white)
@@ -1414,7 +1415,7 @@ export class MonsterView {
           // 그림자(customDepthMaterial)는 그림자 맵을 그릴 때 따로 컴파일된다 — 그것도 데운다
           const probes = baked.parts.map((part) => {
             const probe = new THREE.InstancedMesh(part.geo, depth, 1)
-            probe.morphTargetInfluences = new Array(baked.frames).fill(0)
+            probe.morphTargetInfluences = new Array(part.geo.morphAttributes.position!.length).fill(0)
             return probe
           })
           this.warm([...meshes, ...probes], show)
@@ -1647,6 +1648,8 @@ export class MonsterView {
         // 데우기가 끝나기 전(shown 아님)에는 그대로 숨겨 둔다
         mesh.visible = mk.shown && n > 0
         if (n === 0) continue
+        // 자세한 판(9,000면)은 3인칭에서 몇 마리만 코앞에 있을 때와 보스만 — 쿼터뷰의 졸개는 손가락 두 마디라 3,000면이면 같아 보인다
+        setLod(mesh.geometry, !(detail.rich && (MONSTER_LIST[k].boss || (this.faceCam && n <= 12))))
         upload(mesh, n, true)
       }
       if (n > 0) {

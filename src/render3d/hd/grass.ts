@@ -116,6 +116,7 @@ export function buildGrass(map: GameMap, sp: Splat, look: GrassLook, time: { val
       m.setColorAt(k, c.setRGB(dry * dry, lum, 0))
     }
     m.receiveShadow = true
+    m.userData.thin = i > 0
     return m
   })
   return {

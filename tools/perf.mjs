@@ -1,5 +1,5 @@
 // 프레임 비용 계측 (2026-10-22 사용자: "철면수심전용맵이 그래픽이 높아서 렉 · 무서운 버전도 최대한 최적화").
-// 개발 서버(5173)를 띄운 채로:  node tools/perf.mjs [bright|dark] [지역 번호 …]
+// 개발 서버(${process.env.PORT ?? 5173})를 띄운 채로:  node tools/perf.mjs [bright|dark] [지역 번호 …]
 // 화질 '높게' 고정(자동으로 내려가지 않게) · 1920×1080 · 소리 끔 · 4인 봇 파티를 지역마다 옮겨 6초씩 잰다.
 // 재는 것: 한 프레임 CPU ms(그중 3D 그리기) · GPU ms(EXT_disjoint_timer_query) · 그리기 호출 · 삼각형 · 켜진 빛 · 화면 간격.
 // 깔린 Chrome 을 쓴다 (playwright 가 받은 크로미움은 이 PC 에서 실행이 막힌다 — spawn UNKNOWN).
@@ -13,6 +13,8 @@ const PROF = args.includes('prof=1')
 const WHY = args.includes('why=1')
 // view=tpp: 3인칭(B)으로 잰다 — 재는 동안 시선을 천천히 한 바퀴 돌린다 (2026-10-24 v1.10.17)
 const TPP = args.includes('view=tpp')
+// low=1: 자동 화질의 맨 아래 단계(해상도 절반 · 그림자 · 후처리 끔)로 — 약한 PC 에서 바닥이 얼마나 가벼운가
+const LOW = args.includes('low=1')
 const skin = args[0] === 'dark' ? 'dark' : 'bright'
 const areas = args.slice(1).filter((a) => !a.includes('=')).map(Number).filter((n) => n >= 0)
 const AREAS = areas.length ? areas : [0, 1, 9, 17]
@@ -29,7 +31,7 @@ await page.addInitScript(() => {
   }
 })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-await page.goto('http://localhost:5173/bedorage-rpg/?shot=1&gfx=high')
+await page.goto(`http://localhost:${process.env.PORT ?? 5173}/bedorage-rpg/?shot=1&gfx=high`)
 await page.waitForFunction(() => !!document.querySelector('#btn-host'), null, { timeout: 60000 })
 await sleep(2000)
 await page.evaluate(async (skin) => {
@@ -49,8 +51,13 @@ await page.evaluate(async (skin) => {
 }, skin)
 await page.waitForFunction(() => window.__bd?.phase?.() === 'playing' && window.__session?.renderer?.ready, null, { timeout: 120000 })
 await sleep(3000)
-const gpuName = await page.evaluate(async () => {
+const gpuName = await page.evaluate(async (low) => {
   const S = window.__session
+  if (low) {
+    S.gfx.level = 4
+    S.applyGfxLevel()
+    await new Promise((r) => setTimeout(r, 6000))
+  }
   S.sfx?.setMuted?.(true)
   // 첫 판 소개 글(시작하기) 닫기 — 덮인 채로 재면 그 창 그리기까지 들어간다
   document.querySelector('.ending.intro .ending-go')?.click()
@@ -100,8 +107,8 @@ const gpuName = await page.evaluate(async () => {
   }
   const e = gl.getExtension('WEBGL_debug_renderer_info')
   return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?'
-})
-console.log('GPU:', gpuName, '· 분위기:', skin, TPP ? '· 3인칭' : '')
+}, LOW)
+console.log('GPU:', gpuName, '· 분위기:', skin, LOW ? '· 가장 낮은 화질' : '', TPP ? '· 3인칭' : '')
 if (TPP) {
   await page.keyboard.press('KeyB')
   await page.waitForFunction(() => window.__session.input.fps, null, { timeout: 10000 })
