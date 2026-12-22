@@ -6,11 +6,12 @@
 // 그래서 Trystero 에게 **끊기지 않는 것처럼 보이는 연결**(RelaySocket)을 준다: 안에서 다시 붙고, 살아 있는 구독을 다시 보낸다.
 
 /**
- * 쓰는 중계기 여덟. Trystero 기본 목록에서 앱 ID 로 뽑히던 10곳은 **신호가 실제로 오가는 곳이 넷뿐**이었다(2026-12-22 — 다섯은 안 붙음 ·
+ * 쓰는 중계기 여덟. Trystero 기본 목록에서 앱 ID 로 뽑히던 10곳은 **신호가 실제로 오가는 곳이 넷뿐**이었다(2026-12-22 — 넷은 안 붙음 ·
  * nostromo 는 "white-list" 거절 · fountain 은 이 종류의 구독을 안 받는다). 45곳에 Trystero 와 같은 모양의 신호를 보내고 받아 보고 고른 기준:
- * 보낸 것이 모두 닿는다(여러 번) · 1초에 하나씩 1분을 보내도 거절이 없다(게임은 5초에 둘 — damus 는 여섯 번에 막혔고 notoshi 는 1분에 열) ·
+ * 보낸 것이 모두 닿는다(1시간 남짓 여섯 번 되풀이 — nostr-01.yakihonne · fanfares.nostr1 은 두 번씩 안 붙어 뺐다) ·
+ * 1초에 하나씩 1분을 보내도 거절이 없다(게임은 5초에 둘 — damus 는 여섯 번에 막혔고 notoshi 는 1분에 열) ·
  * 같은 신호를 두 번 돌려주지 않는다(ditto) · 한국에서 가깝거나, 운영자 · 있는 곳이 서로 다르다(한 곳이 죽어도 나머지로).
- * 사람마다 모두에 붙어 5초마다 알리므로 더 늘리지 않는다. 죽은 곳이 늘면 목록만 바꾸면 된다 — 판 번호가 다르면 어차피 같이 못 하니 옛 판과 달라도 된다
+ * 사람마다 모두에 붙어 5초마다 알리므로 더 늘리지 않는다. 죽은 곳이 늘면 목록만 바꾸면 된다(예비: nostrelay.circum.space) — 판 번호가 다르면 어차피 같이 못 하니 옛 판과 달라도 된다
  */
 export const RELAY_URLS = [
   // 도쿄 · 아시아 (왕복 0.1초)
@@ -19,11 +20,12 @@ export const RELAY_URLS = [
   // 유럽
   'wss://nos.lol',
   'wss://nostr.sathoarder.com',
-  // 미국 · Cloudflare 를 거치는 곳
+  // Cloudflare 를 거치는 곳
   'wss://relay.primal.net',
   'wss://nostr.overmind.lol',
-  'wss://nostr-01.yakihonne.com',
-  'wss://fanfares.nostr1.com',
+  // 아메리카 (DigitalOcean · 코스타리카)
+  'wss://relay.mostro.network',
+  'wss://no.str.cr',
 ]
 
 /** 다시 붙기까지 (ms): 처음 · 끝. 실패할 때마다 두 배 */
