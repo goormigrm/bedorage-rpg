@@ -64,7 +64,9 @@ void main() {
     float wd = line ? uS.x : uS.x;
     float full = 1.0 - smoothstep( uK - 0.015, uK + 0.015, f );
     float front = uK > 0.985 ? 0.0 : exp( - abs( f - uK ) * wd * 7.0 ) * in1;
-    al = rim + glow * ( 0.22 + 0.4 * n ) + in1 * ( uBody * 0.45 + full * uBody * ( 0.9 + 0.8 * n + 1.6 * veins ) ) + front * 0.6 + outer;
+    // 웅덩이 · 불바다는 고르게 채우지 않는다 — 식은 데는 바닥이 비치고 갈라진 틈이 밝다
+    float fill = uShape > 3.5 ? 0.25 + 1.1 * n * n + 2.2 * veins : 0.9 + 0.8 * n + 1.6 * veins;
+    al = rim + glow * ( 0.22 + 0.4 * n ) + in1 * ( uBody * ( uShape > 3.5 ? 0.1 : 0.45 ) + full * uBody * fill ) + front * 0.6 + outer;
     hot = rim * 0.55 + front * 0.6 + veins * full * in1 * 0.7;
   }
   // 네모 판의 끝이 드러나지 않게

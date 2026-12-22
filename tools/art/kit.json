@@ -280,11 +280,6 @@
   "w": 1.15,
   "faces": 2500
  },
- "d_well": {
-  "p": "an old round stone water well with a small wooden roof, rope and bucket",
-  "h": 2.0,
-  "faces": 3500
- },
  "d_stall": {
   "p": "a medieval market stall with wooden counter, striped cloth awning, crates of goods and hanging lantern",
   "w": 2.0,
@@ -660,31 +655,172 @@
   "h": 1.3,
   "faces": 3000
  },
-  "w_rifle": {"p": "a battle rifle with dark blued steel receiver, warm polished walnut wood stock and handguard, curved magazine, iron sights", "w": 1, "faces": 5000, "yaw": -90},
-  "w_crossbow": {"p": "Top-down view from directly above of a heavy medieval crossbow lying flat, pointing to the right: a long carved dark walnut stock along the horizontal axis, wide black steel bow limbs spread vertically up and down near the right end, taut bowstring pulled back to the middle, a loaded bolt with red feathers, brass fittings. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
-  "w_smg": {"p": "Side view of a very compact short submachine gun pointing to the right, small boxy receiver, very short barrel with a fat perforated shroud, long thin straight vertical magazine, folded wire stock, matte black and gunmetal. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
-  "w_flamer": {"p": "Side view of a flamethrower weapon pointing to the right, wide flared scorched steel nozzle, a big glossy red fuel tank under the body, brass valves, a pressure gauge on top, black hoses, pistol grip. No fire, no flame, no smoke. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 6000, "yaw": -90, "raw": 1},
-  "w_shotgun": {"p": "a pump action shotgun with thick dark steel barrel, polished walnut wood stock and ribbed pump, a row of red shells on the side saddle", "w": 1, "faces": 5000, "yaw": -90},
-  "w_doublebarrel": {"p": "Side view from slightly above of an antique double barrel shotgun pointing to the right, two long thick steel barrels side by side both clearly visible, ornate engraved brass receiver, two hammers, rich carved walnut stock. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
-  "w_sniper": {"p": "a long precision sniper rifle with a large scope with blue glass lens, long fluted barrel with muzzle brake, dark olive stock with cheek rest, bolt handle, folded bipod", "w": 1, "faces": 5000, "yaw": -90},
-  "w_railgun": {"p": "a futuristic railgun with two long parallel rails, glowing cyan energy core and coil rings, dark gunmetal armored housing, glowing cyan side panels", "w": 1, "faces": 5000, "yaw": -90},
-  "w_mg": {"p": "Side view of a huge belt-fed heavy machine gun pointing to the right, long thick perforated barrel jacket, big rectangular ammunition box hanging under the middle with a brass cartridge belt feeding in, top carry handle, folded bipod under the front, solid stock, dark steel. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
-  "w_launcher": {"p": "Side view of a six-shot revolver grenade launcher pointing to the right, with a huge fat round revolving cylinder drum in the middle that is much thicker than the gun, a short very wide barrel, front grip, pistol grip, short stock, olive drab and dark steel with brass details. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 1, "faces": 5000, "yaw": -90, "raw": 1},
-  "w_pan": {"p": "a heavy cast iron frying pan with a riveted dark wood handle, brass hanging ring, seen from directly above, handle on the left, round pan on the right", "w": 1, "faces": 3500, "yaw": -90},
-  "w_wok": {"p": "a big hammered steel wok with a long wooden handle, slightly scorched rim, seen from directly above, handle on the left, round wok on the right", "w": 1, "faces": 3500, "yaw": -90},
-  "w_violin": {"p": "a violin sculpted out of frozen marbled raw beef meat, bone neck and pegs, white fat streaks, frost crystals, strings, seen from the front lying horizontally, neck on the left, body on the right", "w": 1, "faces": 5000, "yaw": -90},
-  "w_violin_c": {"p": "a violin sculpted out of golden crispy fried chicken with crunchy batter, a chicken drumstick bone as the neck, strings, seen from the front lying horizontally, bone neck on the left, body on the right", "w": 1, "faces": 5000, "yaw": -90},
-  "w_violin_d": {"p": "a violin sculpted out of glossy dark roasted peking duck with orange glaze stripes, a bone neck and pegs, strings, seen from the front lying horizontally, neck on the left, body on the right", "w": 1, "faces": 5000, "yaw": -90},
-  "w_rapier": {"p": "an elegant long thin steel sword with an ornate golden swept hilt guard, dark blue leather grip, blade pointing to the right", "w": 1, "faces": 5000, "yaw": -90},
-  "w_katana": {"p": "a long curved japanese katana with a gleaming tempered blade, round engraved golden guard, dark red wrapped handle, blade pointing to the right", "w": 1, "faces": 5000, "yaw": -90},
-  "w_bow": {"p": "a dark twisted bone and black wood war bow with iron tips and taut bowstring, bow standing vertically upright", "h": 1, "faces": 3500},
-  "w_shield": {"p": "Exact straight front view of a battered iron heater shield, flat top and pointed bottom, perfectly symmetrical, riveted rusty rim, dark crimson painted skull emblem in the middle, scratches and dents. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "h": 1, "faces": 3500, "raw": 1},
-  "w_watergun": {"p": "a chunky toy water blaster gun with a transparent sky blue water tank on top, glossy white and pink plastic body, yellow nozzle, cute smiley sticker", "w": 1, "faces": 5000, "yaw": -90},
-  "w_waterspray": {"p": "a chunky toy water sprayer gun with a wide flower-shaped yellow shower nozzle, glossy pink and white plastic body, transparent water tank", "w": 1, "faces": 5000, "yaw": -90},
-  "w_watersmg": {"p": "a chunky compact toy water blaster gun with a round transparent yellow water drum, glossy orange and white plastic body, blue nozzle", "w": 1, "faces": 5000, "yaw": -90},
-  "w_watersniper": {"p": "a very long toy water blaster gun with a big toy scope, glossy purple and white plastic body, transparent lilac water tank, yellow nozzle", "w": 1, "faces": 5000, "yaw": -90},
-  "d_it_helm": {"p": "an ornate steel knight helmet with golden trim and a small red plume, floating item", "w": 0.32, "faces": 2500, "tex": 512},
-  "d_it_armor": {"p": "an ornate steel breastplate cuirass with golden engraved trim and leather straps, floating item, no stand", "w": 0.32, "faces": 2500, "tex": 512},
-  "d_it_ring": {"p": "a thick golden ring with a big faceted white crystal gem, engraved band", "w": 0.32, "faces": 2500, "tex": 512},
-  "d_it_neck": {"p": "A golden amulet pendant with a big faceted white crystal gem, hanging on a small closed oval loop of thick golden chain, the entire chain loop is visible, compact. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.", "w": 0.32, "faces": 2500, "tex": 512, "raw": 1}
+ "w_rifle": {
+  "p": "a battle rifle with dark blued steel receiver, warm polished walnut wood stock and handguard, curved magazine, iron sights",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_crossbow": {
+  "p": "Top-down view from directly above of a heavy medieval crossbow lying flat, pointing to the right: a long carved dark walnut stock along the horizontal axis, wide black steel bow limbs spread vertically up and down near the right end, taut bowstring pulled back to the middle, a loaded bolt with red feathers, brass fittings. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90,
+  "raw": 1
+ },
+ "w_smg": {
+  "p": "Side view of a very compact short submachine gun pointing to the right, small boxy receiver, very short barrel with a fat perforated shroud, long thin straight vertical magazine, folded wire stock, matte black and gunmetal. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90,
+  "raw": 1
+ },
+ "w_flamer": {
+  "p": "Side view of a flamethrower weapon pointing to the right, wide flared scorched steel nozzle, a big glossy red fuel tank under the body, brass valves, a pressure gauge on top, black hoses, pistol grip. No fire, no flame, no smoke. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "w": 1,
+  "faces": 6000,
+  "yaw": -90,
+  "raw": 1
+ },
+ "w_shotgun": {
+  "p": "a pump action shotgun with thick dark steel barrel, polished walnut wood stock and ribbed pump, a row of red shells on the side saddle",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_doublebarrel": {
+  "p": "Side view from slightly above of an antique double barrel shotgun pointing to the right, two long thick steel barrels side by side both clearly visible, ornate engraved brass receiver, two hammers, rich carved walnut stock. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90,
+  "raw": 1
+ },
+ "w_sniper": {
+  "p": "a long precision sniper rifle with a large scope with blue glass lens, long fluted barrel with muzzle brake, dark olive stock with cheek rest, bolt handle, folded bipod",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_railgun": {
+  "p": "a futuristic railgun with two long parallel rails, glowing cyan energy core and coil rings, dark gunmetal armored housing, glowing cyan side panels",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_mg": {
+  "p": "Side view of a huge belt-fed heavy machine gun pointing to the right, long thick perforated barrel jacket, big rectangular ammunition box hanging under the middle with a brass cartridge belt feeding in, top carry handle, folded bipod under the front, solid stock, dark steel. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90,
+  "raw": 1
+ },
+ "w_launcher": {
+  "p": "Side view of a six-shot revolver grenade launcher pointing to the right, with a huge fat round revolving cylinder drum in the middle that is much thicker than the gun, a short very wide barrel, front grip, pistol grip, short stock, olive drab and dark steel with brass details. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90,
+  "raw": 1
+ },
+ "w_pan": {
+  "p": "a heavy cast iron frying pan with a riveted dark wood handle, brass hanging ring, seen from directly above, handle on the left, round pan on the right",
+  "w": 1,
+  "faces": 3500,
+  "yaw": -90
+ },
+ "w_wok": {
+  "p": "a big hammered steel wok with a long wooden handle, slightly scorched rim, seen from directly above, handle on the left, round wok on the right",
+  "w": 1,
+  "faces": 3500,
+  "yaw": -90
+ },
+ "w_violin": {
+  "p": "a violin sculpted out of frozen marbled raw beef meat, bone neck and pegs, white fat streaks, frost crystals, strings, seen from the front lying horizontally, neck on the left, body on the right",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_violin_c": {
+  "p": "a violin sculpted out of golden crispy fried chicken with crunchy batter, a chicken drumstick bone as the neck, strings, seen from the front lying horizontally, bone neck on the left, body on the right",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_violin_d": {
+  "p": "a violin sculpted out of glossy dark roasted peking duck with orange glaze stripes, a bone neck and pegs, strings, seen from the front lying horizontally, neck on the left, body on the right",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_rapier": {
+  "p": "an elegant long thin steel sword with an ornate golden swept hilt guard, dark blue leather grip, blade pointing to the right",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_katana": {
+  "p": "a long curved japanese katana with a gleaming tempered blade, round engraved golden guard, dark red wrapped handle, blade pointing to the right",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_bow": {
+  "p": "a dark twisted bone and black wood war bow with iron tips and taut bowstring, bow standing vertically upright",
+  "h": 1,
+  "faces": 3500
+ },
+ "w_shield": {
+  "p": "Exact straight front view of a battered iron heater shield, flat top and pointed bottom, perfectly symmetrical, riveted rusty rim, dark crimson painted skull emblem in the middle, scratches and dents. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "h": 1,
+  "faces": 3500,
+  "raw": 1
+ },
+ "w_watergun": {
+  "p": "a chunky toy water blaster gun with a transparent sky blue water tank on top, glossy white and pink plastic body, yellow nozzle, cute smiley sticker",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_waterspray": {
+  "p": "a chunky toy water sprayer gun with a wide flower-shaped yellow shower nozzle, glossy pink and white plastic body, transparent water tank",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_watersmg": {
+  "p": "a chunky compact toy water blaster gun with a round transparent yellow water drum, glossy orange and white plastic body, blue nozzle",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "w_watersniper": {
+  "p": "a very long toy water blaster gun with a big toy scope, glossy purple and white plastic body, transparent lilac water tank, yellow nozzle",
+  "w": 1,
+  "faces": 5000,
+  "yaw": -90
+ },
+ "d_it_helm": {
+  "p": "an ornate steel knight helmet with golden trim and a small red plume, floating item",
+  "w": 0.32,
+  "faces": 2500,
+  "tex": 512
+ },
+ "d_it_armor": {
+  "p": "an ornate steel breastplate cuirass with golden engraved trim and leather straps, floating item, no stand",
+  "w": 0.32,
+  "faces": 2500,
+  "tex": 512
+ },
+ "d_it_ring": {
+  "p": "a thick golden ring with a big faceted white crystal gem, engraved band",
+  "w": 0.32,
+  "faces": 2500,
+  "tex": 512
+ },
+ "d_it_neck": {
+  "p": "A golden amulet pendant with a big faceted white crystal gem, hanging on a small closed oval loop of thick golden chain, the entire chain loop is visible, compact. Single isolated game weapon asset, AAA action game weapon model, realistic materials, fine wear on the edges. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "w": 0.32,
+  "faces": 2500,
+  "tex": 512,
+  "raw": 1
+ }
 }
