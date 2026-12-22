@@ -10,7 +10,7 @@ import { CHARACTERS } from '../core/characters'
 import { CMD_BAGUP, CMD_DROP, CMD_EQUIP, CMD_EQUIP_BEST, CMD_LOCK, CMD_SELL, CMD_SORT, CMD_STASH_PUT, CMD_UNEQUIP } from '../core/input'
 import {
   AFFIXES, BAG_MAX, BAG_STEP, Item, LEGENDS, RARITY_NAMES, SETS, SLOT_COUNT, SLOT_NAMES, SLOT_WEAPON, ST_COUNT, WEAPON_IDS,
-  affixText, affixValue, armorBase, bagUpPrice, computeStats, goldText, hasImplicit, itemColor, itemName, itemScore, myGoldText, setCounts, weaponBaseDmg, xpNeed,
+  affixText, affixValue, armorBase, bagUpPrice, computeStats, goldText, hasImplicit, itemColor, itemName, wearGain, myGoldText, setCounts, weaponBaseDmg, xpNeed,
 } from '../core/items'
 import { PlayerState } from '../core/state'
 import { WEAPONS, weaponDps } from '../core/weapons'
@@ -68,12 +68,11 @@ function cellTag(it: Item): string {
 
 /**
  * 끼고 있는 것과 견준 표 (2026-10-23 사용자: "좋으면 빨간 위쪽 화살표 · 비슷하면 - · 아래면 파란 아래쪽 화살표").
- * 수준(itemScore — 아이템 레벨 · 강화 · 등급) 차이 1 까지는 비슷하다. 그 부위가 비어 있으면 위. 못 끼는 무기는 표 없음
+ * "좋은 장비 끼기"와 같은 잣대(wearGain — 수준 + 전설 효과 · 맞춘 세트)로 차이 1 까지는 비슷하다. 그 부위가 비어 있으면 위. 못 끼는 무기는 표 없음
  */
 function cmpMark(it: Item, me: PlayerState): string {
   if (it.slot === SLOT_WEAPON && !canWield(me, it)) return ''
-  const eq = me.equip[it.slot]
-  const d = eq ? itemScore(it) - itemScore(eq) : 99
+  const d = wearGain(it, me.equip)
   return d > 1 ? '<i class="cmpm up" title="끼고 있는 것보다 좋다">▲</i>' : d < -1 ? '<i class="cmpm dn" title="끼고 있는 것보다 낮다">▼</i>' : '<i class="cmpm eq" title="끼고 있는 것과 비슷하다">-</i>'
 }
 

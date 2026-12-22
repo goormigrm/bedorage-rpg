@@ -398,7 +398,19 @@ export function itemValue(it: Item): number {
 
 /** 마을 값 (GUIDE 9장): 상인 진열은 파는 값의 4배 · 대장장이 강화 = 파는 값의 절반 × 다음 단계 · 도박 = 60 + 레벨×25 */
 export const buyPrice = (it: Item) => itemValue(it) * 4 * (it.rarity >= 3 ? 2 : 1)
-export const gamblePrice = (level: number) => 60 + level * 25
+/**
+ * 난이도의 장사 (2026-12-22 — monsters.ts TIERS 의 lvl · gold): 물건 레벨은 그 난이도만큼 높고 값에는 그 난이도의 골드 배율이 붙는다.
+ * 전에는 악몽 · 지옥에서도 도박 한 번 810 골드 · 물건 레벨 32 그대로라, 버는 골드(보통 21만 → 지옥 66만)를 다 도박하면 전설이
+ * 사냥보다 두세 배 나왔는데 정작 레벨은 낀 것보다 18 낮았다. 보통은 그대로다(lvl 0 · gold 1)
+ */
+export type TradeTier = { lvl: number; gold: number }
+const NORMAL_TRADE: TradeTier = { lvl: 0, gold: 1 }
+/** 진열의 물건 값 (할인 전) */
+export const shopPrice = (it: Item, t: TradeTier = NORMAL_TRADE) => Math.round(buyPrice(it) * t.gold)
+export const gamblePrice = (level: number, t: TradeTier = NORMAL_TRADE) => Math.round((60 + (level + t.lvl) * 25) * t.gold)
+/** 도박 · 진열에서 나오는 물건의 레벨 (상한 60) */
+export const gambleIlvl = (level: number, t: TradeTier = NORMAL_TRADE) => Math.min(60, level + 2 + t.lvl)
+export const shopIlvl = (level: number, t: TradeTier = NORMAL_TRADE) => Math.min(60, level + 1 + t.lvl)
 /**
  * 도박 **천장** (2026-09-25 사용자 고른 개선 6 — "10연을 계속 해도 허탕인 답답함"): 전설 이상 없이 GAMBLE_PITY 번 뽑으면
  * 그다음 한 번은 전설 이상. 전설 이상이 나오면 다시 0 부터 센다. 캐릭터마다 세이브에 남는다(Sheet.gpity)
@@ -415,7 +427,7 @@ export function stashUpPrice(stashMax: number): number {
   return STASH_UP_PRICES[Math.floor((stashMax - STASH_SIZE) / STASH_STEP)] ?? 0
 }
 /** 상인 진열을 새로 받는 값 (2026-09-25 — 돈 쓸 곳. 도박보다 싸고, 판 전체의 진열이 바뀐다) */
-export const shopNewPrice = (level: number) => 150 + level * 20
+export const shopNewPrice = (level: number, t: TradeTier = NORMAL_TRADE) => Math.round((150 + (level + t.lvl) * 20) * t.gold)
 /**
  * 상인 진열은 시간이 지나면 저절로 새로 들어온다 (2026-10-17 RPG 기능 후보 "상인 재고 새로고침 — 골드 또는 시간"):
  * 마지막으로 새로 깐 뒤 이만큼(틱) 지나 누군가 마을에 들어서면 공짜로 새로 (골드로 새로 받기는 그대로)
@@ -513,6 +525,31 @@ export function forgeMaterials(bag: Item[], stash: Item[] = [], rarity = 2): num
     .filter(({ it }) => it.rarity === rarity && !it.lk && it.set === undefined)
     .sort((a, b) => itemValue(a.it) - itemValue(b.it) || a.k - b.k)
     .map((o) => o.k)
+}
+/**
+ * **세트 바꾸기** (2026-12-22 사용자 "너의 권고대로 다 진행해" — E3): 벼리기 장인에게 세트 조각 둘과 골드를 주면 **고른 세트 · 고른 부위**의 조각
+ * 하나(신화)가 나온다. 조각은 한 바퀴에 하나쯤인데 열두 가지라, 지옥까지 깨도 세 부위를 맞추는 사람이 열에 하나였고 겹친 조각은 파는 것뿐이었다.
+ * CMD_FORGE 의 arg = FORGE_SET + 세트 × SLOT_COUNT + 부위 (한 바이트 — 등급 벼리기는 16 ~ 52)
+ */
+export const FORGE_SET = 64
+export const SET_SWAP_NEED = 2
+/** 값: 한 바퀴 버는 골드의 십분의 일쯤 (레벨 31 에 약 2만 · 난이도 골드 배율을 곱한다) */
+export const setSwapPrice = (ilvl: number, gold = 1) => Math.round(((6 + ilvl * 3) * 200 * gold) / 100) * 100
+/**
+ * 재료가 될 세트 조각 (가방 + 보관함 · 잠근 것 빼고). **지금 맞추려는 세트의 다른 부위는 빼 둔다** — 같은 부위가 둘이면 하나만 남긴다.
+ * 다른 세트의 것부터, 그 안에서 싼 것부터 — 결정론
+ */
+export function setMaterials(bag: Item[], stash: Item[], equip: (Item | null)[], set: number, slot: number): number[] {
+  const all = [...bag.map((it, i) => ({ it, k: i })), ...stash.map((it, i) => ({ it, k: STASH_AT + i }))]
+    .filter(({ it }) => it.set !== undefined && !it.lk)
+    .sort((a, b) => itemValue(b.it) - itemValue(a.it) || a.k - b.k)
+  const kept = new Set(equip.flatMap((it) => (it && it.set === set ? [it.slot] : [])))
+  const free = all.filter(({ it }) => {
+    if (it.set !== set || it.slot === slot || kept.has(it.slot)) return true
+    kept.add(it.slot)
+    return false
+  })
+  return free.sort((a, b) => Number(a.it.set === set) - Number(b.it.set === set) || itemValue(a.it) - itemValue(b.it) || a.k - b.k).map((o) => o.k)
 }
 /** 벼려 나올 아이템 레벨 — 재료 평균 + 1 (좋은 재료를 넣을 값어치가 있게) */
 export function forgeIlvl(bag: Item[], stash: Item[], mats: number[]): number {
@@ -616,6 +653,19 @@ export function itemScore(it: Item): number {
   for (let k = 0; k < it.aff.length; k += 2) p += affixValue(it, k) / (AFFIXES[it.aff[k]]?.per ?? 1)
   const [a, b] = SCORE_FIT[it.slot] ?? SCORE_FIT[0]
   return (p - b) / a + 6
+}
+/**
+ * "좋은 장비 끼기" · 가방 칸의 ▲ ▼ 가 견주는 잣대 (2026-12-22): 끼고 있는 것보다 얼마나 나은가 (0 보다 크면 바꿔 낀다).
+ * 수치만 보면(itemScore) 한 바퀴에 두세 번 낀 전설을 효과 없는 것으로 바꿨고, 맞춘 세트를 한 부위씩 뜯어 갔다 →
+ * 다른 칸에 없는 전설 효과는 LEG_SCORE 만큼 쳐 주고, 두 부위 이상 맞춘 세트의 부위는 같은 세트끼리만 바꾼다
+ */
+export const LEG_SCORE = 6
+export function wearGain(it: Item, equip: (Item | null)[]): number {
+  const cur = equip[it.slot]
+  if (!cur) return 99
+  const leg = (x: Item) => (x.rarity >= 3 && x.leg !== undefined && !equip.some((q, i) => q && i !== it.slot && q.rarity >= 3 && q.leg === x.leg) ? LEG_SCORE : 0)
+  const d = itemScore(it) + leg(it) - itemScore(cur) - leg(cur)
+  return cur.set !== undefined && it.set !== cur.set && setCounts(equip)[cur.set] >= 2 ? Math.min(d, 0) : d
 }
 export function gearScore(equip: (Item | null)[] | undefined): number {
   if (!equip || equip.length === 0) return 0

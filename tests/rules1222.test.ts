@@ -1,12 +1,17 @@
 // 2026-12-22 규칙 · 밸런스 (docs/개선-검토-2026-12.md B · E · H · I)
 import { describe, expect, it } from 'vitest'
-import { BTN_FIRE, BTN_SKILL1, BTN_ULT, CMD_QUEST, CMD_RESPEC, Input } from '../src/core/input'
+import { BTN_FIRE, BTN_SKILL1, BTN_ULT, CMD_BUY, CMD_EQUIP_BEST, CMD_FORGE, CMD_GAMBLE, CMD_QUEST, CMD_RESPEC, Input } from '../src/core/input'
 import { CharacterId, PLAYABLE } from '../src/core/characters'
 import { makeMonster } from '../src/core/dungeon'
 import { buildMap } from '../src/core/map'
 import { GameState, MS_CHASE } from '../src/core/state'
 import { botSheet } from '../src/core/botsheet'
-import { QUEST_ALL, ST_CDR, Sheet, emptySheet, sanitizeSheet } from '../src/core/items'
+import {
+  FORGE_SET, Item, LEG_BLOOD, QUEST_ALL, RARITY_MYTHIC, SETS, SLOT_AMULET, SLOT_ARMOR, SLOT_COUNT, SLOT_HELM, SLOT_RING, ST_CDR, Sheet, emptySheet, gamblePrice, itemScore, itemValue,
+  rollItem, sanitizeSheet, setMaterials, setSwapPrice, shopPrice,
+} from '../src/core/items'
+import { TIERS } from '../src/core/monsters'
+import { makeRng } from '../src/core/rng'
 import { createState, joinPlayer, step } from '../src/core/sim'
 import {
   FX_GUARD, FX_WHIRL, GUARD_UPTIME, MAX_RANK, TREE_SIZE, ULT_NODE, defaultBuild, focusCost, freePoints, modNames, nodeSkill, rankText, spentPoints, SKILLS,
@@ -217,5 +222,135 @@ describe('B3 집중은 무기마다 다르게 찬다', () => {
     const v = (['uwon', 'chim', 'magic', 'oknyang', 'seungwoo', 'cheolmyeon', 'juwoojae'] as CharacterId[]).map(gain)
     expect(Math.min(...v)).toBeGreaterThan(5)
     expect(Math.max(...v) / Math.min(...v)).toBeLessThan(2.6)
+  })
+})
+
+/** 마을 상인들 곁의 한 사람 */
+function townsman(npc: string, tier = 0, sheet: Partial<Sheet> = {}) {
+  const map = buildAreaMap(5, 0)
+  const s = createState({ seed: 5, chars: ['chim'], area: 0, tier, sheets: [{ ...emptySheet(), level: 30, gold: 9_999_999, ...sheet }] }, map)
+  const p = s.players[0]
+  const e = townNpcs(0).find((q) => q.id === npc)!
+  p.x = e.x
+  p.y = e.y + 30
+  return { s, p, cmd: (c: number, arg: number) => step(s, map, [{ ...idle(), cmd: c, arg }]) }
+}
+const piece = (uid: number, slot: number, set: number, ilvl = 30, up = 0): Item => {
+  const it = rollItem(makeRng(uid * 7 + 1), uid, ilvl, 'rifle', 'forge', 0, RARITY_MYTHIC, slot)
+  it.set = set
+  delete it.leg
+  if (up) it.up = up
+  return it
+}
+
+describe('E1 도박 · 상인은 난이도를 따른다', () => {
+  it('보통은 값도 물건 레벨도 그대로 · 악몽 · 지옥은 물건이 그 난이도만큼 높고 값에 골드 배율이 붙는다', () => {
+    const at = [0, 1, 2].map((tier) => {
+      const t = townsman('gambler', tier)
+      const g = t.p.gold
+      t.cmd(CMD_GAMBLE, 1)
+      const m = townsman('merchant', tier)
+      const it = m.s.shop[0]
+      const g2 = m.p.gold
+      m.cmd(CMD_BUY, it.uid & 255)
+      return { ilvl: t.p.bag[0].ilvl, paid: g - t.p.gold, shop: it.ilvl, shopPaid: g2 - m.p.gold, want: shopPrice(it, TIERS[tier]) }
+    })
+    expect(at[0]).toMatchObject({ ilvl: 32, paid: 810, shop: 31 })
+    expect([at[1].ilvl, at[2].ilvl]).toEqual([42, 52])
+    expect([at[1].shop, at[2].shop]).toEqual([41, 51])
+    for (const [tier, a] of at.entries()) {
+      expect(a.paid).toBe(gamblePrice(30, TIERS[tier]))
+      expect(a.shopPaid).toBe(a.want)
+    }
+    expect(at[1].paid).toBeGreaterThan(at[0].paid * TIERS[1].gold)
+  })
+})
+
+describe('E2 "좋은 장비 끼기" 는 전설 효과와 맞춘 세트를 본다', () => {
+  const ring = (uid: number, rarity: number, ilvl: number) => rollItem(makeRng(uid), uid, ilvl, 'rifle', 'forge', 0, rarity, SLOT_RING)
+  it('수치가 조금 나은 희귀 때문에 전설 효과를 버리지 않는다 · 훨씬 나으면 바꾼다', () => {
+    const { p, cmd } = townsman('stash')
+    const leg = ring(1, 3, 20)
+    leg.leg = LEG_BLOOD
+    // 수준이 전설보다 2 ~ 5 높은 희귀 / 10 넘게 높은 희귀
+    const find = (lo: number, hi: number) => {
+      for (let u = 100; u < 4000; u++) {
+        const it = ring(u, 2, 20 + (u % 25))
+        const d = itemScore(it) - itemScore(leg)
+        if (d > lo && d < hi) return it
+      }
+      throw new Error('없음')
+    }
+    p.equip[SLOT_RING] = leg
+    p.bag = [find(2, 5)]
+    cmd(CMD_EQUIP_BEST, 0)
+    expect(p.equip[SLOT_RING]!.uid).toBe(leg.uid)
+    const big = find(10, 30)
+    p.bag.push(big)
+    cmd(CMD_EQUIP_BEST, 0)
+    expect(p.equip[SLOT_RING]!.uid).toBe(big.uid)
+  })
+
+  it('두 부위 맞춘 세트는 뜯지 않고 같은 세트의 더 좋은 조각으로만 바꾼다 · 한 부위면 바꾼다', () => {
+    const { p, cmd } = townsman('stash')
+    p.equip[SLOT_HELM] = piece(1, SLOT_HELM, 0, 20)
+    p.equip[SLOT_ARMOR] = piece(2, SLOT_ARMOR, 0, 20)
+    const better = piece(3, SLOT_HELM, 3, 40)
+    p.bag = [better]
+    cmd(CMD_EQUIP_BEST, 0)
+    expect(p.equip[SLOT_HELM]!.uid).toBe(1)
+    const same = piece(4, SLOT_HELM, 0, 30)
+    p.bag.push(same)
+    cmd(CMD_EQUIP_BEST, 0)
+    expect(p.equip[SLOT_HELM]!.uid).toBe(4)
+    p.equip[SLOT_ARMOR] = null
+    cmd(CMD_EQUIP_BEST, 0)
+    expect(p.equip[SLOT_HELM]!.uid).toBe(3)
+  })
+})
+
+describe('E3 세트 조각 둘 → 고른 세트 · 부위', () => {
+  const arg = (set: number, slot: number) => FORGE_SET + set * SLOT_COUNT + slot
+  it('고른 조각 하나가 나오고 재료 둘과 골드가 든다 · 높은 강화는 이어받는다', () => {
+    const { p, cmd } = townsman('forger', 1)
+    p.bag = [piece(1, SLOT_HELM, 1, 30), piece(2, SLOT_RING, 2, 34, 3)]
+    const g = p.gold
+    cmd(CMD_FORGE, arg(0, SLOT_AMULET))
+    expect(p.bag.length).toBe(1)
+    expect(p.bag[0]).toMatchObject({ set: 0, slot: SLOT_AMULET, rarity: RARITY_MYTHIC, ilvl: 33, up: 3 })
+    expect(p.bag[0].leg).toBeUndefined()
+    expect(g - p.gold).toBe(setSwapPrice(33, TIERS[1].gold))
+    expect(sanitizeSheet({ ...emptySheet(), bag: p.bag }).bag.length).toBe(1)
+  })
+
+  it('맞추는 세트의 다른 부위 · 잠근 것은 녹이지 않는다 (같은 부위 둘째는 녹인다)', () => {
+    const lock = { ...piece(9, SLOT_RING, 2), lk: 1 as const }
+    const bag = [piece(1, SLOT_HELM, 0), piece(2, SLOT_ARMOR, 0), lock]
+    expect(setMaterials(bag, [], [null, null, null, null, null], 0, SLOT_AMULET)).toEqual([])
+    const twice = [...bag, piece(3, SLOT_HELM, 0), piece(4, SLOT_ARMOR, 1)]
+    const use = setMaterials(twice, [], [null, null, null, null, null], 0, SLOT_AMULET).map((k) => twice[k].uid)
+    expect(use.length).toBe(2)
+    expect(use).toContain(4)
+    expect([1, 3].filter((u) => use.includes(u)).length).toBe(1)
+    // 끼고 있는 부위가 있으면 가방의 같은 부위는 녹여도 된다
+    const equip = [null, piece(7, SLOT_HELM, 0), null, null, null]
+    expect(setMaterials(bag, [], equip, 0, SLOT_AMULET).map((k) => bag[k].uid)).toEqual([1])
+  })
+
+  it('조각이 모자라거나 · 그 세트에 없는 부위거나 · 골드가 없으면 아무 일도 없다', () => {
+    const { p, cmd } = townsman('forger')
+    p.bag = [piece(1, SLOT_HELM, 1), piece(2, SLOT_RING, 2)]
+    const bad = SETS.findIndex((d) => !d.slots.includes(SLOT_RING))
+    cmd(CMD_FORGE, arg(bad, SLOT_RING))
+    expect(p.bag.length).toBe(2)
+    p.gold = 100
+    cmd(CMD_FORGE, arg(0, SLOT_AMULET))
+    expect(p.bag.length).toBe(2)
+    p.gold = 9e6
+    p.bag.pop()
+    cmd(CMD_FORGE, arg(0, SLOT_AMULET))
+    expect(p.bag.length).toBe(1)
+    expect(arg(SETS.length - 1, SLOT_COUNT - 1)).toBeLessThan(256)
+    expect(itemValue(p.bag[0])).toBeGreaterThan(0)
   })
 })

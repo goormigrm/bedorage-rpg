@@ -13,7 +13,7 @@ import {
   TOWN_BLOCKED,
 } from './input'
 import {
-  AUTOPICK_ALL, attrFree, GAMBLE_PITY, BAG_MAX, BAG_SIZE, BAG_STEP, bagUpPrice, STASH_MAX, STASH_STEP, stashUpPrice, shopNewPrice, SHOP_RESTOCK_TICKS, QUEST_PICK, QUEST_ALL, FORGE_MAX, FORGE_MIN, forgeIlvl, forgeMaterials, forgeNeed, forgeOdds, forgePrice, takeMaterials, LEG_AMMO, LEG_BLOOD, LEG_CHAIN, LEG_CORPSE, LEG_FOCUS, LEG_FRENZY, LEG_FROST, LEG_ECHO, LEG_EMBER, LEG_GOLD, LEG_GRACE, LEG_LINGER, LEG_SHARE, LEG_GUARD, LEG_UNDYING, LEVEL_CAP, STASH_SIZE, legMask, buyPrice, gamblePrice, itemScore, itemValue, upgradeMaterials, upgradeNeed, upgradePrice, upgradeResult, relevel, relevelPrice, relevelTo, matAt, UPGRADE_MAX, LootSource, SLOT_COUNT, SLOT_WEAPON, ST_CDR, ST_CRIT, ST_DMG, ST_DR, ST_HP, ST_LIFEKILL, ST_ELITEDMG, ST_RATE, ST_SKILLPOW, ST_SPEED,
+  AUTOPICK_ALL, attrFree, GAMBLE_PITY, BAG_MAX, BAG_SIZE, BAG_STEP, bagUpPrice, STASH_MAX, STASH_STEP, stashUpPrice, shopNewPrice, SHOP_RESTOCK_TICKS, QUEST_PICK, QUEST_ALL, FORGE_MAX, FORGE_MIN, forgeIlvl, forgeMaterials, forgeNeed, forgeOdds, forgePrice, takeMaterials, LEG_AMMO, LEG_BLOOD, LEG_CHAIN, LEG_CORPSE, LEG_FOCUS, LEG_FRENZY, LEG_FROST, LEG_ECHO, LEG_EMBER, LEG_GOLD, LEG_GRACE, LEG_LINGER, LEG_SHARE, LEG_GUARD, LEG_UNDYING, LEVEL_CAP, STASH_SIZE, legMask, shopPrice, gambleIlvl, shopIlvl, wearGain, FORGE_SET, SET_SWAP_NEED, setMaterials, setSwapPrice, SETS, RARITY_MYTHIC, gamblePrice, itemScore, itemValue, upgradeMaterials, upgradeNeed, upgradePrice, upgradeResult, relevel, relevelPrice, relevelTo, matAt, UPGRADE_MAX, LootSource, SLOT_COUNT, SLOT_WEAPON, ST_CDR, ST_CRIT, ST_DMG, ST_DR, ST_HP, ST_LIFEKILL, ST_ELITEDMG, ST_RATE, ST_SKILLPOW, ST_SPEED,
   ST_STAMINA, ST_XP, Item, Sheet, WEAPON_IDS, computeStats, isJunk, rollItem, sortItems, xpNeed, MASTERY_CAP, MASTERY_XP, masteryFree,
 } from './items'
 import { COVER_DIST, GameMap, SANDBAG_HP, TILE, TILE_CRATE, TILE_FLOOR, TILE_SANDBAG, isWallAt, nearSandbag, rayBlocked, rayCast } from './map'
@@ -944,7 +944,7 @@ function restockShop(state: GameState, level: number, rng: Rng): void {
   state.shop.length = 0
   state.shopAt = state.tick
   const kinds = WEAPON_IDS.filter((id) => !WEAPONS[id].retired)
-  for (let k = 0; k < 10; k++) state.shop.push(rollItem(rng, state.nextItemUid++, level + 1, kinds[k % kinds.length], 'shop', 0, 1))
+  for (let k = 0; k < 10; k++) state.shop.push(rollItem(rng, state.nextItemUid++, shopIlvl(level, tierOf(state.tier)), kinds[k % kinds.length], 'shop', 0, 1))
 }
 
 /**
@@ -968,7 +968,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
     // 진열 열 가지는 uid 가 이어져 있어 아래 8비트가 겹치지 않는다 · 이미 팔린 물건이면 아무 일도 없다)
     const k = state.shop.findIndex((q) => (q.uid & 255) === (arg & 255))
     const it = state.shop[k]
-    const g = it ? Math.round(buyPrice(it) * questDiscount(p.quests)) : 0
+    const g = it ? Math.round(shopPrice(it, tierOf(state.tier)) * questDiscount(p.quests)) : 0
     if (!it || p.gold < g || p.bag.length >= p.bagMax) return
     p.gold -= g
     state.shop.splice(k, 1)
@@ -1024,6 +1024,28 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
   } else if (cmd === CMD_FORGE && npc === 'forger') {
     // 벼리기 (2026-09-20 등급 사다리): arg = 재료 등급 × 16 + 부위.
     // 같은 등급 여럿 + 골드 → 그 **윗 등급**이 나올 확률을 굴린다. 실패해도 같은 등급 하나는 나온다.
+    if (arg >= FORGE_SET) {
+      // 세트 바꾸기: 세트 조각 둘 + 골드 → 고른 세트 · 부위 하나 (items.ts setMaterials)
+      const set = Math.floor((arg - FORGE_SET) / SLOT_COUNT)
+      const at = (arg - FORGE_SET) % SLOT_COUNT
+      if (!SETS[set]?.slots.includes(at) || p.bag.length >= p.bagMax) return
+      const use = setMaterials(p.bag, p.stash, p.equip, set, at).slice(0, SET_SWAP_NEED)
+      if (use.length < SET_SWAP_NEED) return
+      const lvl = forgeIlvl(p.bag, p.stash, use)
+      const price = setSwapPrice(lvl, tierOf(state.tier).gold)
+      if (p.gold < price) return
+      p.gold -= price
+      const up = use.reduce((a, k) => Math.max(a, matAt(p.bag, p.stash, k)?.up ?? 0), 0)
+      takeMaterials(p.bag, p.stash, use)
+      const it = rollItem(state.rng, state.nextItemUid++, lvl, p.weapon, 'forge', 0, RARITY_MYTHIC, at, legFor(p))
+      it.set = set
+      delete it.leg
+      if (up > 0) it.up = up
+      p.bag.push(it)
+      trade('forge', -price, it.uid)
+      state.events.push({ type: 'forge', p: p.id, uid: it.uid, rarity: it.rarity, up: true })
+      return
+    }
     const slot = arg & 15
     const rar = arg >> 4
     if (slot < 0 || slot >= SLOT_COUNT || rar < FORGE_MIN || rar > FORGE_MAX || p.bag.length >= p.bagMax) return
@@ -1050,7 +1072,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
     const slot = arg & 15
     const times = arg & 16 ? 10 : 1
     if (slot < 0 || slot >= SLOT_COUNT) return
-    const g = gamblePrice(p.level)
+    const g = gamblePrice(p.level, tierOf(state.tier))
     const uids: number[] = []
     let spent = 0
     for (let k = 0; k < times; k++) {
@@ -1059,7 +1081,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
       spent += g
       // 천장: 전설 없이 GAMBLE_PITY 번이면 이번은 전설 이상
       const pity = p.gpity >= GAMBLE_PITY
-      const it = rollItem(state.rng, state.nextItemUid++, p.level + 2, p.weapon, 'gamble', tierOf(state.tier).loot, pity ? 3 : 0, slot, legFor(p))
+      const it = rollItem(state.rng, state.nextItemUid++, gambleIlvl(p.level, tierOf(state.tier)), p.weapon, 'gamble', tierOf(state.tier).loot, pity ? 3 : 0, slot, legFor(p))
       p.gpity = it.rarity >= 3 ? 0 : p.gpity + 1
       p.bag.push(it)
       uids.push(it.uid)
@@ -1129,7 +1151,7 @@ function townCommand(state: GameState, p: PlayerState, cmd: number, arg: number)
     trade('stashUp', -price, p.stashMax)
   } else if (cmd === CMD_SHOPNEW && npc === 'merchant') {
     // 진열 새로 받기 — 판의 rng 로 굴리므로 모두의 화면에서 같은 물건이 깔린다(진열은 파티 공용)
-    const price = shopNewPrice(p.level)
+    const price = shopNewPrice(p.level, tierOf(state.tier))
     if (p.gold < price) return
     p.gold -= price
     restockShop(state, p.level, state.rng)
@@ -4336,13 +4358,12 @@ function runCommand(state: GameState, map: GameMap, p: PlayerState, cmd: number,
     wear(arg)
   } else if (cmd === CMD_EQUIP_BEST) {
     for (let s = 0; s < SLOT_COUNT; s++) {
-      const cur = p.equip[s]
       let best = -1
-      let bs = cur ? itemScore(cur) : -1
+      let bs = 0
       for (let i = 0; i < p.bag.length; i++) {
         const it = p.bag[i]
         if (it.slot !== s || !wieldable(it)) continue
-        const sc = itemScore(it)
+        const sc = p.equip[s] ? wearGain(it, p.equip) : 99 + itemScore(it)
         if (sc > bs) {
           bs = sc
           best = i

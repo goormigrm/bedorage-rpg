@@ -11,7 +11,7 @@ import { CMD_BAGUP, CMD_BUY, CMD_FORGE, CMD_GAMBLE, CMD_HIRE, CMD_SELL, CMD_SELL
 import { CHARACTERS, PLAYABLE, ROLE_INFO } from '../core/characters'
 import { mercPrice } from '../core/sim'
 import {
-  BAG_MAX, BAG_STEP, GAMBLE_PITY, QUEST_ALL, QUEST_PICK, itemColor, FORGE_MAX, FORGE_MIN, SETS, STASH_AT, STASH_MAX, STASH_STEP, bagUpPrice, forgeIlvl, forgeMaterials, forgeNeed, forgeOdds, forgePrice, goldText, isJunk, Item, LEGENDS, myGoldText, RARITY_COLORS, RARITY_NAMES, shopNewPrice, SLOT_COUNT, SLOT_NAMES, stashUpPrice, UPGRADE_MAX, affixText, affixValue, buyPrice, gamblePrice, itemName, itemValue,
+  BAG_MAX, BAG_STEP, GAMBLE_PITY, QUEST_ALL, QUEST_PICK, itemColor, FORGE_MAX, FORGE_MIN, FORGE_SET, SET_SWAP_NEED, setMaterials, setSwapPrice, RARITY_MYTHIC, SETS, STASH_AT, STASH_MAX, STASH_STEP, bagUpPrice, forgeIlvl, forgeMaterials, forgeNeed, forgeOdds, forgePrice, goldText, isJunk, Item, LEGENDS, myGoldText, RARITY_COLORS, RARITY_NAMES, shopNewPrice, SLOT_COUNT, SLOT_NAMES, stashUpPrice, UPGRADE_MAX, affixText, affixValue, shopPrice, gambleIlvl, gamblePrice, itemName, itemValue,
   upgradeMaterials, upgradeNeed, upgradePrice, upgradeResult, matAt, relevelPrice, relevelTo,
 } from '../core/items'
 import { tierOf } from '../core/monsters'
@@ -171,8 +171,9 @@ export class TownPanel {
   private sellArmed = false
   /** 대장장이 모루에 올린 아이템 uid (-1 = 없음 — 가방 · 장비 칸에서 끌어다 놓는다) */
   private smithUid = -1
-  /** 벼리기에서 고른 재료 등급 (1 마법 · 2 희귀 · 3 전설) */
+  /** 벼리기에서 고른 재료 (1 마법 · 2 희귀 · 3 전설 · FORGE_SET 세트 조각) · 세트 조각이면 받을 세트 */
   private forgeRarity = 2
+  private forgeSet = 0
   /** 마지막 벼리기 결과 (창 위에 카드로 — 2026-09-20 "뭐가 나왔는지 확실하게") */
   private lastForge: { it: Item; up: boolean } | null = null
   /** 마지막 도박 결과 (2026-09-25 "뽑았을 때 어떤 아이템을 뽑았는지 알려 줘") */
@@ -229,6 +230,27 @@ export class TownPanel {
     if (this.open === 'gambler') this.render()
   }
 
+  /** 벼리기 장인 · 세트 바꾸기 (2026-12-22): 받을 세트를 고르면 부위마다 한 줄 — 무엇이 녹는지 적고 단추 하나 */
+  private setSwapHtml(me: PlayerState, gold: number): string {
+    const set = SETS[this.forgeSet]
+    const own = (sl: number) => [me.equip[sl], ...me.bag, ...me.stash].some((it) => it?.set === this.forgeSet && it.slot === sl)
+    const rows = set.slots.map((sl) => {
+      const use = setMaterials(me.bag, me.stash, me.equip, this.forgeSet, sl).slice(0, SET_SWAP_NEED)
+      const enough = use.length >= SET_SWAP_NEED
+      const lvl = forgeIlvl(me.bag, me.stash, use)
+      const price = setSwapPrice(lvl, gold)
+      const names = use.map((k) => itemName(matAt(me.bag, me.stash, k)!)).map(esc).join(' + ')
+      return `<div class="smith-act"><b>${SLOT_NAMES[sl]}${own(sl) ? ' <small class="ok">있음</small>' : ''}</b><span>${
+        enough ? `녹일 것: ${names} · 레벨 ${lvl} · <b class="${me.gold >= price ? 'ok' : 'bad'}">${goldText(price)}</b>` : `녹일 세트 조각 <b class="bad">${use.length}/${SET_SWAP_NEED}</b>`
+      }</span><button class="btn" data-cmd="${CMD_FORGE}" data-arg="${FORGE_SET + this.forgeSet * SLOT_COUNT + sl}" ${enough && me.gold >= price && me.bag.length < me.bagMax ? '' : 'disabled'}>만들기</button></div>`
+    })
+    const fx = (l: [number, number][]) => l.map(([k, v]) => affixText(k, v)).join(' · ')
+    return `<div class="seg forge-tier">${SETS.map((d, i) => `<button data-fset="${i}" class="${i === this.forgeSet ? 'on' : ''}" style="--rc:${RARITY_COLORS[RARITY_MYTHIC]}">${esc(d.tag)}<small>${d.slots.map((sl) => SLOT_NAMES[sl]).join(' · ')}</small></button>`).join('')}</div>
+      <p class="tp-note"><b>〔${esc(set.name)}〕</b> 두 부위 ${fx(set.two)} — 세 부위 ${fx(set.three)}<br>
+        모아 둔 이 세트의 다른 부위는 녹이지 않는다.</p>
+      ${rows.join('')}${me.bag.length >= me.bagMax ? '<p class="tp-empty">가방이 가득 찼다.</p>' : ''}`
+  }
+
   show(npc: NpcId | null): void {
     // 대사는 창을 새로 열 때만 한 글자씩 (같은 창을 다시 그릴 때는 이어서)
     if (npc !== this.talkFor) {
@@ -266,7 +288,7 @@ export class TownPanel {
   private sigOf(me: PlayerState, s: GameState): string {
     const items = (l: Item[]) => l.map((i) => i.uid + ':' + (i.up ?? 0) + (i.lk ? 'L' : '')).join(';')
     // 용병 자리(들이고 내보내기 — 골드가 안 바뀌는 내보내기도 다시 그리게)
-    return `${s.players.map((q) => `${q.merc}${q.left ? 'L' : ''}${q.level}`).join(',')}|${this.tab}|${this.forgeRarity}|${this.smithUid}|${this.sellArmed}|${this.stashTab}|${this.query}|${me.quests.join('')}|${me.gold}|${me.bagMax}|${me.stashMax}|${items(me.bag)}|${me.equip
+    return `${s.players.map((q) => `${q.merc}${q.left ? 'L' : ''}${q.level}`).join(',')}|${this.tab}|${this.forgeRarity}|${this.forgeSet}|${this.smithUid}|${this.sellArmed}|${this.stashTab}|${this.query}|${me.quests.join('')}|${me.gold}|${me.bagMax}|${me.stashMax}|${items(me.bag)}|${me.equip
       .map((i) => (i ? i.uid + ':' + (i.up ?? 0) : '-'))
       .join(';')}|${items(me.stash)}|${s.shop.map((i) => i.uid).join(';')}|${this.lastGamble?.items.map((i) => i.uid).join(';') ?? ''}|${this.riftStage}|${me.riftBest}|${
       s.rift ? `${s.rift.area}:${s.rift.boss}:${Math.floor((s.rift.kills / Math.max(1, s.rift.need)) * 20)}:${s.players.some((q) => !q.left && q.area === s.rift!.area)}` : ''
@@ -285,7 +307,7 @@ export class TownPanel {
       const list =
         this.tab === 'buy'
           ? s.shop.map((it) => {
-              const price = Math.round(buyPrice(it) * questDiscount(me.quests))
+              const price = Math.round(shopPrice(it, tierOf(s.tier)) * questDiscount(me.quests))
               return row(it, `${price} 골드`, `data-cmd="${CMD_BUY}" data-arg="${it.uid & 255}"`, me.gold < price || me.bag.length >= me.bagMax)
             }).join('') || '<p class="tp-empty">다 팔렸다. 다음 게임에 새로 들어온다.</p>'
           : me.bag.map((it, i) => row(it, it.lk ? '🔒 잠금' : `+${itemValue(it)} 골드`, it.lk ? '' : `data-cmd="${CMD_SELL}" data-arg="${i}"`, !!it.lk)).join('') || '<p class="tp-empty">가방이 비었다.</p>'
@@ -311,7 +333,7 @@ export class TownPanel {
       let shopSvc = ''
       if (this.tab === 'buy') {
         const bu = bagUpPrice(me.bagMax)
-        const nw = shopNewPrice(me.level)
+        const nw = shopNewPrice(me.level, tierOf(s.tier))
         const bagBtn =
           me.bagMax >= BAG_MAX
             ? `<button class="btn secondary" disabled>가방을 끝까지 늘렸다<small>${BAG_MAX}칸</small></button>`
@@ -326,7 +348,8 @@ export class TownPanel {
     } else if (npc === 'forger') {
       // 벼리기 장인 (2026-10-23 사용자: 강화 · 벼리기 NPC 를 따로 — 전에는 대장장이의 두 번째 탭). 같은 등급 여럿 → 윗 등급을 노린다
       // 재료 등급을 고르면 그 **윗 등급**을 노린다 (2026-09-20 요청). 재료는 가방 + 보관함
-      const rar = this.forgeRarity
+      const setMode = this.forgeRarity === FORGE_SET
+      const rar = setMode ? FORGE_MIN : this.forgeRarity
       const need = forgeNeed(rar)
       const mats = forgeMaterials(me.bag, me.stash, rar)
       const have = mats.length
@@ -337,20 +360,23 @@ export class TownPanel {
       const fromStash = use.filter((k) => k >= STASH_AT).length
       const carry = have >= need ? use.reduce((a, k) => Math.max(a, matAt(me.bag, me.stash, k)?.up ?? 0), 0) : 0
       const tier = (r: number) =>
-        `<button data-frar="${r}" class="${r === rar ? 'on' : ''}" style="--rc:${RARITY_COLORS[r]}">${RARITY_NAMES[r]} ${forgeNeed(r)}개<small>→ ${RARITY_NAMES[r + 1]} ${Math.round(forgeOdds(r) * 100)}%</small></button>`
+        `<button data-frar="${r}" class="${r === this.forgeRarity ? 'on' : ''}" style="--rc:${RARITY_COLORS[r]}">${RARITY_NAMES[r]} ${forgeNeed(r)}개<small>→ ${RARITY_NAMES[r + 1]} ${Math.round(forgeOdds(r) * 100)}%</small></button>`
+      const setTier = `<button data-frar="${FORGE_SET}" class="${setMode ? 'on' : ''}" style="--rc:${RARITY_COLORS[RARITY_MYTHIC]}">세트 ${SET_SWAP_NEED}개<small>→ 고른 세트 조각</small></button>`
       const lf = this.lastForge
       const card = lf
         ? `<div class="forge-out ${lf.up ? 'win' : 'lose'}" style="--rc:${itemColor(lf.it)}">
-            <div class="fo-h"><b>${lf.up ? '한 단계 올랐다' : '등급 그대로'}</b><span>방금 벼린 것 — 가방에 들어갔다</span></div>
+            <div class="fo-h"><b>${lf.it.set !== undefined ? '세트 조각' : lf.up ? '한 단계 올랐다' : '등급 그대로'}</b><span>방금 벼린 것 — 가방에 들어갔다</span></div>
             ${itemHtml(lf.it)}
           </div>`
         : ''
       body =
         card +
-        `<p class="tp-note">같은 등급 여럿을 녹여 <b>한 단계 위</b>를 노린다. 실패해도 <b>같은 등급</b> 하나는 나온다.
+        `<p class="tp-note">${setMode ? '세트 조각 <b>둘</b>을 녹여 <b>고른 세트의 고른 부위</b> 하나를 만든다. 운에 맡기지 않는다.' : '같은 등급 여럿을 녹여 <b>한 단계 위</b>를 노린다. 실패해도 <b>같은 등급</b> 하나는 나온다.'}
           재료는 가방과 <b>보관함</b>에서 <b>싼 것부터</b> 쓴다(잠근 것은 빼고).</p>
-        <div class="seg forge-tier">${[FORGE_MIN, 2, FORGE_MAX].map(tier).join('')}</div>
-        <div class="forge-st"><span>${RARITY_NAMES[rar]} 재료 <b class="${have >= need ? 'ok' : 'bad'}">${Math.min(have, need)}/${need}</b>${
+        <div class="seg forge-tier">${[FORGE_MIN, 2, FORGE_MAX].map(tier).join('')}${setTier}</div>` +
+        (setMode
+          ? this.setSwapHtml(me, tierOf(s.tier).gold)
+          : `<div class="forge-st"><span>${RARITY_NAMES[rar]} 재료 <b class="${have >= need ? 'ok' : 'bad'}">${Math.min(have, need)}/${need}</b>${
           use.length > 0 ? ` <small>(가방 ${use.length - fromStash} · 보관함 ${fromStash})</small>` : ''
         }</span>
           <span>아이템 레벨 <b>${have >= need ? ilvl : '—'}</b> <small>(재료 평균 + 1)</small>${carry > 0 ? ` · 강화 <b class="tp-carry">+${carry} 이어받기</b>` : ''}</span>
@@ -362,7 +388,7 @@ export class TownPanel {
             : me.bag.length >= me.bagMax
               ? '<p class="tp-empty">가방이 가득 찼다.</p>'
               : ''
-        }`
+        }`)
     } else if (npc === 'smith') {
       // 대장장이 (2026-10-24 사용자: "끼고 있는 템 또는 가방의 템 하나를 끌고 와서 하나를 강화하는 식으로 — 모든 템이 늘어서 있어 어떤 걸 강화하는지 명확하지 않다"):
       // 가방 · 장비 칸의 아이템 하나를 이 창에 끌어다 놓거나 누르면 **모루**에 올라간다. 그 하나만 강화 · 레벨 올리기
@@ -401,7 +427,7 @@ export class TownPanel {
       }
     } else if (npc === 'gambler') {
       // 2026-09-25 요청: **10연 뽑기** 와 **뭐가 나왔는지** 카드로
-      const price = gamblePrice(me.level)
+      const price = gamblePrice(me.level, tierOf(s.tier))
       const room = me.bagMax - me.bag.length
       const canOne = me.gold >= price && room >= 1
       const g = this.lastGamble
@@ -420,7 +446,7 @@ export class TownPanel {
       }
       body =
         card +
-        `<p class="tp-note">칸을 고르면 그 칸의 아이템 (레벨 ${me.level + 2} · 등급은 운) — 한 번 <b>${goldText(price)}</b> · 10연 <b>${goldText(price * 10)}</b>.</p>
+        `<p class="tp-note">칸을 고르면 그 칸의 아이템 (레벨 ${gambleIlvl(me.level, tierOf(s.tier))} · 등급은 운) — 한 번 <b>${goldText(price)}</b> · 10연 <b>${goldText(price * 10)}</b>.</p>
         <p class="tp-note gb-pity">전설 천장 <b>${me.gpity} / ${GAMBLE_PITY}</b> — ${me.gpity >= GAMBLE_PITY ? '<b style="color:#ff9a3a">다음 한 번은 전설 이상</b>' : `전설 없이 ${GAMBLE_PITY - me.gpity}번 더 뽑으면 그다음은 전설 이상`}</p>
         <div class="gb-grid">${Array.from({ length: SLOT_COUNT }, (_, k) => `<div class="gb-slot"><b>${SLOT_NAMES[k]}</b>
             <button class="btn secondary" data-cmd="${CMD_GAMBLE}" data-arg="${k}" ${canOne ? '' : 'disabled'}>한 번</button>
@@ -650,6 +676,12 @@ export class TownPanel {
     this.el.querySelectorAll<HTMLButtonElement>('[data-frar]').forEach((b) => {
       b.onclick = () => {
         this.forgeRarity = Number(b.dataset.frar)
+        this.render()
+      }
+    })
+    this.el.querySelectorAll<HTMLButtonElement>('[data-fset]').forEach((b) => {
+      b.onclick = () => {
+        this.forgeSet = Number(b.dataset.fset)
         this.render()
       }
     })
