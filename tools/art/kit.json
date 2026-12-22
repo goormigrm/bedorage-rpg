@@ -81,9 +81,10 @@
   "faces": 1800
  },
  "d_shroom": {
-  "p": "a cluster of tall bioluminescent teal glowing mushrooms on a mossy rock",
+  "p": "a cluster of fat round-capped cave mushrooms of different heights with thick stems and softly glowing teal gills, growing on a small dark mossy rock",
   "h": 0.8,
-  "faces": 1800
+  "faces": 3500,
+  "fill": 2
  },
  "d_minecart": {
   "p": "an old rusty iron mine cart filled with rocks and ore, wooden wheels",
@@ -123,7 +124,8 @@
  "d_altar": {
   "p": "a carved gothic stone altar table draped with a torn dark red cloth, candles and an open old book on top",
   "w": 1.1,
-  "faces": 3500
+  "faces": 6000,
+  "fill": 2
  },
  "d_sarco": {
   "p": "a carved stone sarcophagus with a knight effigy on the lid, cracked and dusty",
@@ -133,32 +135,35 @@
  "d_urn": {
   "p": "three old clay burial urns of different sizes, cracked, dusty, with faded carvings",
   "w": 0.8,
-  "faces": 2200
+  "faces": 2200,
+  "fill": 2
  },
  "d_rack": {
   "p": "a grim wooden rack with rusty chains, iron hooks and butcher tools hanging from it",
   "h": 1.8,
-  "faces": 3500
+  "faces": 7000
  },
  "d_cage": {
   "p": "a rusty iron hanging cage standing on the floor, thick bars, chain on top",
   "h": 1.6,
-  "faces": 3500
+  "faces": 7000
  },
  "d_block": {
   "p": "a heavy old butcher chopping block table made of stained dark wood with a big rusty cleaver stuck in it",
   "w": 0.95,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_sacks": {
   "p": "a pile of old dirty burlap grain sacks tied with rope next to a small wooden crate",
   "w": 1.0,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_tree_c": {
   "p": "a huge ancient gnarled forest tree trunk with thick twisted roots, dark mossy bark, a few heavy bare branches",
   "h": 3.6,
-  "faces": 4500
+  "faces": 7000
  },
  "d_pine": {
   "p": "a tall dark spruce tree with dense layered needle branches down to the ground, night forest",
@@ -168,47 +173,52 @@
  "d_log": {
   "p": "a fallen mossy rotten hollow tree log with small mushrooms and ferns",
   "w": 1.2,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_root": {
   "p": "a tangle of thick twisted black tree roots bursting out of dark soil forming an arch",
   "w": 1.4,
-  "faces": 3500
+  "faces": 5000
  },
  "d_mangrove": {
   "p": "a twisted swamp mangrove tree with tall exposed stilt roots and hanging moss vines, dark",
   "h": 3.2,
-  "faces": 5000
+  "faces": 8000
  },
  "d_reeds": {
   "p": "a dense clump of tall swamp reeds and cattails, dry brown and dark green",
   "h": 1.3,
-  "faces": 3000
+  "faces": 6000
  },
  "d_egg": {
   "p": "a cluster of large leathery alien insect eggs with glowing amber membranes in sticky dark resin",
   "w": 1.1,
-  "faces": 2800
+  "faces": 2800,
+  "fill": 2
  },
  "d_hive": {
   "p": "a tall organic insect hive wall chunk made of dark amber resin with hexagonal honeycomb holes, glossy",
   "h": 2.0,
-  "faces": 3500
+  "faces": 5000,
+  "fill": 2
  },
  "d_web": {
   "p": "a cocooned skeleton wrapped in thick white spider silk leaning on a rock",
   "h": 1.2,
-  "faces": 2800
+  "faces": 5000
  },
  "d_pipe": {
   "p": "a big rusty cast iron sewer pipe valve assembly with a round wheel handle and bolts, dripping slime",
   "h": 1.4,
-  "faces": 3500
+  "faces": 3500,
+  "fill": 2
  },
  "d_grate": {
   "p": "a large broken concrete and brick rubble pile with a bent rusty iron grate",
   "w": 1.1,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_fountain": {
   "p": "an old round stone water basin with carved lion head spout, wet, algae",
@@ -218,62 +228,71 @@
  "d_arch": {
   "p": "a ruined ancient sandstone archway, two columns with a broken arch on top, carved runes",
   "h": 3.0,
-  "faces": 3500
+  "faces": 5000
  },
  "d_obelisk": {
   "p": "a tall black stone obelisk covered with glowing red engraved runes, cracked base",
   "h": 2.6,
-  "faces": 1800
+  "faces": 1800,
+  "fill": 2
  },
  "d_shelf": {
   "p": "a tall old gothic wooden bookshelf packed with ancient leather books, scrolls and skulls, dusty",
   "h": 2.2,
-  "faces": 3500
+  "faces": 7000,
+  "fill": 2
  },
  "d_desk": {
   "p": "an old wooden scholar writing desk covered with stacked ancient books, parchment scrolls, candle and ink",
   "w": 1.1,
-  "faces": 3500
+  "faces": 6000,
+  "fill": 2
  },
  "d_bed": {
   "p": "an old rusty iron hospital bed with a torn stained mattress",
   "w": 1.3,
-  "faces": 3000
+  "faces": 6000,
+  "fill": 2
  },
  "d_cabinet": {
   "p": "a tall old medical glass cabinet with broken doors, dusty bottles and jars on shelves",
   "h": 1.9,
-  "faces": 3000
+  "faces": 6000,
+  "fill": 2
  },
  "d_lava": {
   "p": "a jagged black volcanic basalt rock with glowing orange lava cracks",
   "h": 1.7,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_spike": {
   "p": "a cluster of huge curved black demonic bone spikes rising from scorched rock",
   "h": 2.4,
-  "faces": 2800
+  "faces": 2800,
+  "fill": 2
  },
  "d_demonp": {
   "p": "a tall demonic stone pillar carved with screaming skull faces and horns, chains wrapped around, faint red glow in the eye sockets",
   "h": 3.0,
-  "faces": 4500
+  "faces": 7000,
+  "fill": 2
  },
  "d_burnt": {
   "p": "a charred burnt dead tree trunk with glowing ember cracks in the bark, bare broken branches",
   "h": 3.0,
-  "faces": 3500
+  "faces": 5000
  },
  "d_throne": {
   "p": "a huge menacing demon king throne made of black iron, horns and skulls, dark red velvet seat",
   "h": 3.2,
-  "faces": 6000
+  "faces": 9000,
+  "fill": 2
  },
  "d_tent": {
   "p": "a worn medieval canvas camp tent with wooden poles, patched dirty fabric, open front flap",
   "w": 2.6,
-  "faces": 3500
+  "faces": 12000
  },
  "d_palis": {
   "p": "a section of a wooden palisade wall made of thick sharpened logs tied with rope",
@@ -283,7 +302,7 @@
  "d_stall": {
   "p": "a medieval market stall with wooden counter, striped cloth awning, crates of goods and hanging lantern",
   "w": 2.0,
-  "faces": 5000
+  "faces": 10000
  },
  "d_lamp": {
   "p": "a wrought iron medieval street lantern post with a glowing warm glass lamp",
@@ -298,7 +317,8 @@
  "d_shrine": {
   "p": "a small ancient stone shrine with a floating glowing purple crystal above an ornate carved bowl",
   "h": 1.5,
-  "faces": 3500
+  "faces": 5000,
+  "fill": 2
  },
  "b_hedge": {
   "p": "a neat rounded green topiary hedge block with small pink flowers, soft leaves",
@@ -318,22 +338,26 @@
  "b_block_a": {
   "p": "a chunky stack of three big colorful toy building blocks, red, blue and yellow, with rounded edges and letters shapes embossed",
   "h": 1.7,
-  "faces": 1800
+  "faces": 1800,
+  "fill": 2
  },
  "b_block_b": {
   "p": "a big soft foam play block tower, mint cube at the bottom and pink cylinder on top, rounded edges",
   "h": 1.6,
-  "faces": 1500
+  "faces": 1500,
+  "fill": 2
  },
  "b_ball": {
   "p": "a big glossy striped beach ball, red, white, yellow and blue",
   "w": 0.95,
-  "faces": 1200
+  "faces": 1200,
+  "fill": 2
  },
  "b_cone": {
   "p": "three orange and white toy traffic cones with a striped barrier bar",
   "w": 1.05,
-  "faces": 1800
+  "faces": 1800,
+  "fill": 2
  },
  "b_slide": {
   "p": "a small cute colorful playground slide with ladder, yellow slide and blue frame",
@@ -358,7 +382,8 @@
  "b_sand_a": {
   "p": "a chunky toy sand castle tower with a small flag, bucket shaped, warm sand color",
   "h": 1.6,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "b_bucket": {
   "p": "a colorful toy sand bucket with a shovel and star shaped sand mold",
@@ -368,22 +393,24 @@
  "b_gym": {
   "p": "a tall wooden vaulting box gym equipment with white padded top and numbers strips",
   "h": 1.3,
-  "faces": 1500
+  "faces": 1500,
+  "fill": 2
  },
  "b_mat": {
   "p": "a stack of thick blue and green gymnastics mats, one rolled mat on top",
   "w": 1.1,
-  "faces": 1500
+  "faces": 1500,
+  "fill": 2
  },
  "b_hoop": {
   "p": "a toy basketball hoop stand with orange backboard and white net",
   "h": 2.5,
-  "faces": 2800
+  "faces": 5000
  },
  "b_rackb": {
   "p": "a metal ball storage cart full of colorful sports balls",
   "w": 1.1,
-  "faces": 3500
+  "faces": 6000
  },
  "b_gift": {
   "p": "a big wrapped gift box with rounded corners and a large ribbon bow, pink and white",
@@ -393,42 +420,50 @@
  "b_candy_a": {
   "p": "a tree made of a giant swirl lollipop on a white striped stick with small candies at the base",
   "h": 2.6,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "b_candy_b": {
   "p": "a fluffy pink and blue cotton candy tree on a wafer cone trunk",
   "h": 2.7,
-  "faces": 3000
+  "faces": 3000,
+  "fill": 2
  },
  "b_donut": {
   "p": "a big glazed pink donut with sprinkles leaning on a chocolate cookie stack",
   "w": 1.0,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "b_jelly": {
   "p": "a big translucent glossy green gummy bear shaped jelly block on a round jelly puddle",
   "h": 1.4,
-  "faces": 2200
+  "faces": 2200,
+  "fill": 2
  },
  "b_dino": {
   "p": "a cute big smooth toy dinosaur statue, green brachiosaurus with orange spots",
   "h": 2.2,
-  "faces": 3500
+  "faces": 3500,
+  "fill": 2
  },
  "b_shroomb": {
   "p": "a cluster of giant cute mushrooms with red and white dotted caps and cream stems made of cookie",
   "h": 1.7,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "b_honey": {
   "p": "a cute golden honeycomb wall chunk with glossy honey dripping and rounded hexagon cells",
   "h": 1.8,
-  "faces": 2800
+  "faces": 2800,
+  "fill": 2
  },
  "b_honeyp": {
   "p": "a big round honey pot jar with dripping honey and a wooden dipper",
   "w": 0.95,
-  "faces": 2200
+  "faces": 2200,
+  "fill": 2
  },
  "b_pipe": {
   "p": "a chunky colorful water slide tube segment curve, glossy turquoise and yellow plastic",
@@ -443,47 +478,55 @@
  "b_marble": {
   "p": "a pile of giant glossy glass marbles with colorful swirls inside",
   "w": 1.0,
-  "faces": 2000
+  "faces": 2000,
+  "fill": 2
  },
  "b_pencil": {
   "p": "a wall chunk made of giant colorful upright pencils tied together with a ribbon",
   "h": 1.9,
-  "faces": 2200
+  "faces": 2200,
+  "fill": 2
  },
  "b_books": {
   "p": "a stack of giant colorful picture books with a red apple on top",
   "h": 1.3,
-  "faces": 1800
+  "faces": 1800,
+  "fill": 2
  },
  "b_firework": {
   "p": "a cluster of giant toy firework rockets with star tips, striped pastel paper, in a wooden stand",
   "h": 2.1,
-  "faces": 2800
+  "faces": 2800,
+  "fill": 2
  },
  "b_star": {
   "p": "a big glossy golden star trophy sculpture on a rounded pastel pedestal",
   "h": 2.0,
-  "faces": 1800
+  "faces": 1800,
+  "fill": 2
  },
  "b_balloon": {
   "p": "a bunch of big glossy balloons tied to a small weight, pastel colors",
   "h": 2.4,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "b_arcade": {
   "p": "a cute rounded pastel arcade game machine with glowing screen and buttons",
   "h": 1.8,
-  "faces": 3000
+  "faces": 3000,
+  "fill": 2
  },
  "b_mirror": {
   "p": "a cute funhouse mirror standing in a rounded pastel purple frame with light bulbs",
   "h": 2.0,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "b_ferris": {
   "p": "a cute small toy ferris wheel with pastel cabins",
   "h": 2.9,
-  "faces": 6000
+  "faces": 12000
  },
  "b_tentb": {
   "p": "a cute round circus tent with pink and white stripes, a flag on top, open curtain entrance",
@@ -493,7 +536,8 @@
  "b_lampb": {
   "p": "a cute rounded street lamp with a star shaped glowing warm lamp and pastel mint post",
   "h": 2.2,
-  "faces": 1800
+  "faces": 1800,
+  "fill": 2
  },
  "b_stallb": {
   "p": "a cute ice cream and snack cart stand with striped awning, pastel pink, big wheels",
@@ -508,22 +552,28 @@
  "b_throneb": {
   "p": "a giant cute golden throne chair with plush pink heart cushion and crown on top, toy style",
   "h": 3.0,
-  "faces": 4500
+  "faces": 4500,
+  "fill": 2
  },
  "b_chestb": {
   "p": "a cute chunky toy treasure chest, golden trim, pastel purple, slightly open with sparkling light inside",
   "w": 0.95,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_house_a": {
   "p": "a small old medieval half-timbered cottage with a mossy shingle roof, stone foundation, wooden door and small windows with warm orange light, weathered",
   "w": 3.2,
-  "faces": 5000
+  "faces": 12000,
+  "fill": 1,
+  "remesh": 512
  },
  "d_house_b": {
   "p": "a small ruined medieval stone hut with a sagging thatched roof, wooden door, warm orange light in the window, barrels beside",
   "w": 3.2,
-  "faces": 5000
+  "faces": 12000,
+  "fill": 1,
+  "remesh": 512
  },
  "b_house_a": {
   "p": "a cute round mushroom house with a red dotted cap roof, round wooden door and glowing round windows",
@@ -548,22 +598,26 @@
  "d_cursed": {
   "p": "a closed sinister black iron treasure chest wrapped in thick heavy chains with a horned skull padlock, glowing purple runes",
   "w": 1.3,
-  "faces": 3500
+  "faces": 3500,
+  "fill": 2
  },
  "b_cursed": {
   "p": "a closed chunky dark purple toy treasure chest with a cute grumpy ghost face on the front, wrapped with chunky toy chains",
   "w": 1.3,
-  "faces": 3000
+  "faces": 3000,
+  "fill": 2
  },
  "d_goldc": {
   "p": "a closed ornate royal golden treasure chest with engraved filigree and red gems, lid shut",
   "w": 1.15,
-  "faces": 3500
+  "faces": 3500,
+  "fill": 2
  },
  "b_goldc": {
   "p": "a closed chunky golden toy treasure chest with a big star shaped lock, lid shut",
   "w": 1.15,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "b_chest": {
   "p": "a closed chunky wooden toy treasure chest with mint and pink pastel trim and heart lock, lid shut",
@@ -573,27 +627,32 @@
  "d_hoard": {
   "p": "a small heap of gold coins with a goblet, a crown and a few gems",
   "w": 0.8,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "b_hoard": {
   "p": "a small heap of big shiny gold chocolate coins with colorful candy gems",
   "w": 0.8,
-  "faces": 2000
+  "faces": 2000,
+  "fill": 2
  },
  "d_urn1": {
   "p": "a single tall old clay funerary urn with painted band and a chipped rim",
   "w": 0.42,
-  "faces": 1000
+  "faces": 1000,
+  "fill": 2
  },
  "b_urn1": {
   "p": "a single round glass cookie jar full of colorful candies with a pink lid",
   "w": 0.45,
-  "faces": 1000
+  "faces": 1000,
+  "fill": 2
  },
  "b_shrine": {
   "p": "a cute pastel stone pedestal shrine with a big glowing crystal star on top and small flowers",
   "h": 1.55,
-  "faces": 3000
+  "faces": 3000,
+  "fill": 2
  },
  "d_fire": {
   "p": "a campfire, ring of rough stones with a stack of charred logs and glowing red embers, no flames",
@@ -608,17 +667,19 @@
  "d_stash": {
   "p": "a large heavy closed iron bound oak storage strongbox chest with big lock, sturdy",
   "w": 1.2,
-  "faces": 3000
+  "faces": 3000,
+  "fill": 2
  },
  "b_stash": {
   "p": "a large closed chunky mint and yellow toy storage box chest with a big round lock",
   "w": 1.2,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_trial": {
   "p": "a tall ancient stone gate arch with two carved pillars and a skull keystone, violet glowing runes, empty open doorway",
   "h": 2.7,
-  "faces": 4500
+  "faces": 6000
  },
  "b_trial": {
   "p": "a tall cute candy gate arch made of pink and white striped candy cane pillars with a big star on top, empty open doorway",
@@ -628,12 +689,14 @@
  "d_forge": {
   "p": "a blacksmith anvil on a tree stump with a hammer resting on top",
   "w": 0.8,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_crucible": {
   "p": "a small stone foundry crucible furnace full of glowing orange molten metal",
   "w": 0.75,
-  "faces": 2500
+  "faces": 2500,
+  "fill": 2
  },
  "d_ped_a": {
   "p": "a low wide round carved gothic stone plinth pedestal, completely flat empty top, weathered dark granite with moss at the base, very short",

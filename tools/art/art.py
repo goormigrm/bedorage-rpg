@@ -75,7 +75,7 @@ def img_graph(prompt, refs=(), w=1024, h=1024, seed=1, steps=4):
     return g
 
 
-def mesh_graph(image, faces=12000, tex=2048, res=1536, seed=42, remesh=768):
+def mesh_graph(image, faces=12000, tex=2048, res=1536, seed=42, remesh=768, fill=20.0):
     g = Graph()
     im = g.add('LoadImage', image=upload(image))
     mask = g.add('RemoveBackground', bg_removal_model=g.add('LoadBackgroundRemovalModel', bg_removal_name='birefnet.safetensors')(), image=im())
@@ -97,7 +97,7 @@ def mesh_graph(image, faces=12000, tex=2048, res=1536, seed=42, remesh=768):
     s3 = g.add('Trellis2TextureStage', positive=s2(0), negative=s2(1), shape_latent=l2())
     l3 = ks(unet(), s3, s3(2), 12, 1.0)
     colors = g.add('VaeDecodeTextureTrellis', samples=l3(), vae=tvae(), shape_subdivides=shape(1))
-    high = g.add('RemeshMesh', mesh=shape(0), resolution=remesh, sign_mode='solid', **SOLID, band=1.0, project_back=0.0, fix_poles=False, smooth_iters=20, drop_small_components=0.01, precluster_max_verts=20000000)
+    high = g.add('RemeshMesh', mesh=shape(0), resolution=remesh, sign_mode='solid', **{**SOLID, 'sign_mode__fill': fill}, band=1.0, project_back=0.0, fix_poles=False, smooth_iters=20, drop_small_components=0.01, precluster_max_verts=20000000)
     low = g.add('DecimateMesh', mesh=high(), target_face_count=faces, placement_mode='midpoint')
     uv = g.add('UnwrapMesh', mesh=g.add('MeshSmoothNormals', mesh=low(), crease_angle=180.0)(), segmenter='pec', resolution=tex, padding=2, weld_distance=0.0002)
     bake = g.add('BakeTextureFromVoxel', mesh=uv(), voxel_colors=colors(), texture_size=tex, reference_mesh=shape(0))
@@ -119,8 +119,9 @@ def main():
     i.add_argument('--w', type=int, default=1024); i.add_argument('--h', type=int, default=1024); i.add_argument('--seed', type=int, default=1)
     m = s.add_parser('mesh'); m.add_argument('image'); m.add_argument('out')
     m.add_argument('--faces', type=int, default=12000); m.add_argument('--tex', type=int, default=2048); m.add_argument('--res', type=int, default=1536); m.add_argument('--seed', type=int, default=42)
+    m.add_argument('--remesh', type=int, default=768); m.add_argument('--fill', type=float, default=20.0)  # fill 이 작으면 큰 구멍도 메운다 — 속 빈 집은 벽이 얇은 두 겹이 돼 줄일 때 찢어진다
     o = a.parse_args()
-    g = img_graph(o.prompt, o.ref, o.w, o.h, o.seed) if o.cmd == 'img' else mesh_graph(o.image, o.faces, o.tex, o.res, o.seed)
+    g = img_graph(o.prompt, o.ref, o.w, o.h, o.seed) if o.cmd == 'img' else mesh_graph(o.image, o.faces, o.tex, o.res, o.seed, o.remesh, o.fill)
     shutil.copyfile(run(g)[-1], o.out)
 
 
