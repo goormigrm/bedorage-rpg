@@ -15,6 +15,7 @@
 | 효과음 · 바람 소리 | [Stable Audio 3](https://stability.ai) (Stability AI) — **Powered by Stability AI** | Stability AI Community License |
 | 소리 고르기 | [CLAP](https://huggingface.co/laion/larger_clap_general) (LAION) | Apache-2.0 |
 | 돌리는 도구 | [ComfyUI](https://github.com/comfyanonymous/ComfyUI) (GPL-3.0 — 도구만 쓰고 게임에 넣지 않음) · [Blender](https://www.blender.org) (제목 글자) | |
+| 멀리 있는 모형 줄이기 (게임에 들어 있음) | [meshoptimizer](https://github.com/zeux/meshoptimizer) (Arseny Kapoulkine) | MIT |
 | 땅 · 벽 · 하늘 재질 | [Poly Haven](https://polyhaven.com) | CC0 1.0 |
 | 제목 글자 글꼴 | 나눔명조 · 나눔스퀘어라운드 (네이버) | SIL OFL 1.1 |
 
