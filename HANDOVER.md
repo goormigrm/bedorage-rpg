@@ -31,7 +31,9 @@
 | 음악 · 효과음 | `audio.json` | ComfyUI venv 파이썬으로 `audio.py gen` → `audio.py pack` |
 
 - ComfyUI 는 `~/work/tools/ComfyUI`(127.0.0.1:8188 만) — 띄우기: `.venv/bin/python main.py --listen 127.0.0.1 --port 8188 --disable-api-nodes --disable-dynamic-vram --output-directory ~/store/data/bedorage-rpg/ai-out`. 가중치는 D: `~/store/data/bedorage-rpg/ai-models`(`extra_model_paths.yaml`). VRAM 16GB 라 그림 · 입체 · 소리를 **섞어 돌리지 않는다**(가중치를 갈아 끼우느라 몇 배 느려진다).
-- 화면 쪽: `src/render3d/hd/` — `look.ts`(🌙) · `lookBright.ts`(☀)에 지역마다 해 · 안개 · 땅 · 소품 목록. `kitPart(이름)` 은 glb 가 없으면 회색/파란 상자를 그린다(상자가 보이면 그 소품이 아직 없는 것).
+- 화면 쪽: `src/render3d/hd/` — `look.ts`(🌙) · `lookBright.ts`(☀)에 지역마다 해 · 안개 · 땅 · 소품 목록. `kitPart(이름)` 은 glb 가 없으면 회색/파란 상자를 그린다(상자가 보이면 그 소품이 아직 없는 것 — `tests/assets.test.ts` 가 빠진 파일을 잡는다).
+- **옛 그래픽 코드는 없다**: 손그림 바닥 · 상자 벽(`brightFloor` · `brightWalls` · `brightLandmarks`), 도형 괴물(`monsters3d BUILDERS`), 도형 주민(`npc3d`)을 지웠다. 괴물 모델이 오기 전에는 눈만 빛나는 검은 형체(`monsters3d stand`)로 그리고, 던전에 들어설 때는 덮개가 모델까지 기다린다(`renderer3d.holdNeeds` · 길어야 9초). "실사 괴물" 켬/끔(`setReal`)도 없다.
+- 투기장은 늘 🌙 모습이다(`session.ts` setSkin) → `look.ts` 의 `d_studio` · `d_yard` · `d_garage` 만 쓰인다. 들판의 꽉 찬 3×2 벽 덩어리에는 볼거리를 하나씩 놓는다(`KitLook.big`). 마을 집 앞 가로등은 `KitLook.yard`.
 
 **겪은 것 (다시 만들 때)**
 - 털 · 머리카락을 글에 넣으면 입체가 찢어진다 → "매끈한 조각 같은 몸"으로 쓴다.

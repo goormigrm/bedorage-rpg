@@ -1,5 +1,6 @@
 // tools/art/kit.py 가 고친다 — 모형의 크기(칸): [가로, 높이, 세로]
 export const KIT_SIZE: Record<string, readonly number[]> = {
+  d_arch: [2.49, 3, 0.79],
   d_fountain: [1.13, 0.6, 1.2],
   d_grate: [1.1, 0.5, 1.1],
   d_pipe: [0.89, 1.4, 0.93],
