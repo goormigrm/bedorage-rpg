@@ -19,7 +19,7 @@ const treeB = p('tree_b', 4, [0.8, 1.2])
 const hedge = p('hedge', 7, [0.98, 1.12])
 
 const base = (e: HdLook['env'], fog: number, k = 2.6): Pick3 => ({ env: e, sun: { color: 0xfff0d2, k }, fog: { color: fog, alpha: 0.5, far: 60 } })
-type Pick3 = Omit<HdLook, 'ground' | 'splat'>
+type Pick3 = { [k in 'env' | 'sun' | 'fog']: HdLook[k] }
 const SKY = env(0x7fbcff, 0xfff0dc, 0xcfc09a)
 
 const town = (set: string, fog: number, grass = true, out: Pick[] = [treeA, treeB]): HdLook => ({
@@ -57,6 +57,7 @@ export const HD_BRIGHT: Record<string, HdLook> = {
       over: [p('tree_a', 0.1, [0.85, 1.15]), p('tree_b', 0.08, [0.85, 1.15])],
       crate: [p('cone', 2, [0.8, 0.95]), p('horse', 2, [0.8, 0.95]), ball, gift],
       prop: [flower, balloon],
+      big: [p('castle', 1, [1, 1]), p('carousel', 1, [1, 1])],
       out: { n: 150, list: [treeA, treeB, p('slide', 0.4, [1, 1.2]), p('ferris', 0.3, [1.4, 2])] },
     },
     ...base(SKY, 0xc4e7ff),
@@ -95,6 +96,7 @@ export const HD_BRIGHT: Record<string, HdLook> = {
       over: [],
       crate: [p('donut', 3, [0.8, 0.95]), gift, p('jelly', 2, [0.7, 0.85])],
       prop: [p('flower', 0.02, [0.6, 1], { flat: true }), p('donut', 0.006, [0.35, 0.5], W), balloon],
+      big: [p('mushh', 1, [1, 1]), p('cakeh', 1, [1, 1])],
       out: { n: 200, list: [p('candy_b', 5, [1, 1.6]), p('candy_a', 3, [1, 1.5])] },
     },
     ...base(env(0x9cc0ff, 0xffe4ee, 0xe0b8c0), 0xffe0f0),
@@ -107,6 +109,7 @@ export const HD_BRIGHT: Record<string, HdLook> = {
       over: [],
       crate: [p('jelly', 3, [0.65, 0.8]), p('donut', 2, [0.8, 0.95])],
       prop: [p('jelly', 0.014, [0.3, 0.45], W), balloon],
+      big: [p('mushh', 1, [1, 1]), p('cakeh', 1, [1, 1])],
       out: { n: 140, list: [p('jelly', 3, [1.2, 2]), p('candy_b', 4, [1, 1.6])] },
     },
     ...base(env(0xa8b0ff, 0xf0e4ff, 0xa8d8b0), 0xe4d8ff),
@@ -181,6 +184,7 @@ export const HD_BRIGHT: Record<string, HdLook> = {
       over: [p('tentb', 0.015, [0.9, 1.05])],
       crate: [p('firework', 2, [0.5, 0.58]), gift, p('arcade', 1.5, [0.75, 0.85], F)],
       prop: [balloon, lamp, p('star', 0.006, [0.3, 0.45], W)],
+      big: [p('carousel', 1, [1, 1]), p('castle', 1, [1, 1])],
       out: { n: 120, list: [p('tentb', 2, [1, 1.6]), p('ferris', 1.5, [1.4, 2.4]), p('firework', 3, [1, 1.6])] },
     },
     ...base(env(0x9890f0, 0xffd8c8, 0xb088b8), 0xffdcd0),
@@ -194,6 +198,7 @@ export const HD_BRIGHT: Record<string, HdLook> = {
       over: [],
       crate: [gift, p('firework', 2, [0.5, 0.58]), ball],
       prop: [flower, balloon],
+      big: [p('carousel', 1, [1, 1]), p('castle', 1, [1, 1])],
       out: { n: 140, list: [treeA, p('ferris', 1, [1.4, 2.4]), p('firework', 2, [1, 1.6])] },
     },
     ...base(env(0x88b8ff, 0xfff2dc, 0xd8b880), 0xfff2dc),

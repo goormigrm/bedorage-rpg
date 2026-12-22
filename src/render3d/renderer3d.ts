@@ -62,8 +62,8 @@ import { detail } from './hd/lod'
 import { Sky } from './sky'
 import { envFor } from './hd/env'
 import { PUSH } from './hd/grass'
-import { airOf, hdLook } from './hd/look'
-import { NEAR_GRAIN, U, World3D, buildWorld, paintFloorSteps } from './world3d'
+import { hdLook } from './hd/look'
+import { U, World3D, buildWorld } from './world3d'
 import { buildNpc } from './npc3d'
 import { MonsterView, isQuadruped, monsterTop } from './monsters3d'
 import { FX } from './fxAtlas'
@@ -954,10 +954,10 @@ export class Renderer3D {
   /** 지역의 공기: 배경 · 안개 · 주변광 (HD 지역은 하늘빛을 구운 IBL — 재질이 비춘다) */
   private setAir(map: GameMap): void {
     const hd = hdLook(map.id, isBright())
-    this.scene.background = new THREE.Color(hd ? hd.fog.color : map.theme.outside)
-    this.scene.fog = hd ? new THREE.Fog(hd.fog.color, 26, hd.fog.far) : new THREE.Fog(map.theme.fog, 34, 70)
-    this.sky?.setAir(airOf(map.id, isBright()), hd ? hd.fog.color : map.theme.fog, !!hd?.indoor)
-    this.scene.environment = this.warmScene.environment = envFor(this.gl, airOf(map.id, isBright()))
+    this.scene.background = new THREE.Color(hd.fog.color)
+    this.scene.fog = new THREE.Fog(hd.fog.color, 26, hd.fog.far)
+    this.sky?.setAir(hd.env, hd.fog.color, !!hd.indoor)
+    this.scene.environment = this.warmScene.environment = envFor(this.gl, hd.env)
   }
 
   /** 장면에서 빼고 제 도형 · 제가 그린 그림을 지운다 (같이 쓰는 것은 userData.sharedGeo · 재질은 셰이더가 지워지지 않게 둔다) */
@@ -1039,7 +1039,7 @@ export class Renderer3D {
     this.stageOk.clear()
     this.padLights(true)
     const wait = Promise.all([this.compileAsync(this.scene, this.scene), this.world.ready])
-    void Promise.race([wait, new Promise((r) => setTimeout(r, this.world.ready ? 8000 : 2500))]).then(done, done)
+    void Promise.race([wait, new Promise((r) => setTimeout(r, 8000))]).then(done, done)
   }
 
   /** 지금 도는 비동기 셰이더 컴파일 — 그동안 그 재질을 지우면 three 의 컴파일 확인이 죽는다(currentProgram 이 사라져 "isReady" 오류) */
@@ -1164,7 +1164,7 @@ export class Renderer3D {
 
   /**
    * 다음 지역을 미리 만드는 **한 걸음** (마을에서 — session.idlePrep). 한 일이 있으면 true, 다 만들었으면 false.
-   * 걸음: 바닥 그림 6 줄씩 → 세계 → 시야 덮개. 텍스처 올리기 · 셰이더 컴파일은 준비 줄(prepJobs)에 세운다.
+   * 걸음: 세계 → 시야 덮개. 텍스처 올리기 · 셰이더 컴파일은 준비 줄(prepJobs)에 세운다.
    */
   prebuildStep(map: GameMap): boolean {
     if (map === this.map || this.prebuilt.has(map)) return false
@@ -1178,20 +1178,7 @@ export class Renderer3D {
   }
 
   private *prebuildGen(map: GameMap): Generator<void, void> {
-    const style = map.theme.style
-    let floor: THREE.CanvasTexture | undefined
-    if (style && !hdLook(map.id, isBright())) {
-      const paint = paintFloorSteps(map, style, 6)
-      for (let r = paint.next(); ; r = paint.next()) {
-        if (r.done) {
-          floor = r.value
-          break
-        }
-        yield
-      }
-      yield
-    }
-    const world = buildWorld(map, floor)
+    const world = buildWorld(map)
     fogStructures(world.group)
     yield
     const vision = new Vision(map)
@@ -2503,7 +2490,6 @@ export class Renderer3D {
         }
         case 'break': {
           this.world.breakSandbag(e.tx, e.ty)
-          this.vision.refreshStructures()
           this.miniCanvas = null
           // 던전 구조물은 그 색 부스러기 (모래주머니는 모래색)
           const bits = this.map.crateIdx?.includes(e.ty * this.map.w + e.tx) ? this.map.theme.crate : 0xc7ad76
@@ -2994,7 +2980,6 @@ export class Renderer3D {
       this.hud.notice('보스는 먼저 공격하기 전에는 움직이지 않는다 — 자리를 잡고, 준비되면 공격', '#ffcf6a', 5)
     }
     this.skillFx.nearCam = this.fpsCam && !this.fpsFirst ? this.camera.position : null
-    NEAR_GRAIN.value = this.fpsCam ? 1 : 0
     this.updateViewGun(opts.localPlayer >= 0 ? curr.players[opts.localPlayer] : undefined, this.vis[opts.localPlayer]?.swing ?? 0)
     this.world.update(this.t, this.lightRef.x, this.lightRef.z)
     // 떠다니는 것: 던전만 (투기장은 끈다) · 지역이 바뀌면 그 막 · 분위기의 종류로
@@ -3150,7 +3135,6 @@ export class Renderer3D {
         this.bagShown.set(i, k)
         if (k <= 0) {
           this.world.breakSandbag(i % this.map.w, Math.floor(i / this.map.w))
-          this.vision.refreshStructures()
         }
         else this.world.setSandbagHealth(i % this.map.w, Math.floor(i / this.map.w), k)
       }
@@ -3216,7 +3200,6 @@ export class Renderer3D {
     // 보스 등장 장면 동안은 안개를 걷는다 (2026-10-22 — 카메라가 보스 쪽으로 가는데 보스가 어둠 속이었다)
     const fog = (opts.fog ?? true) && lp >= 0 && (!isBright() || darkNow) && !this.bossCut
     this.vision.setVisible(fog)
-    this.vision.setMaterialFog(this.fpsCam)
     const n = curr.players.length
     if (this.hidden.length !== n) this.hidden = curr.players.map(() => false)
     if (!fog) {
@@ -3455,7 +3438,7 @@ export class Renderer3D {
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(this.miniCanvas, 0, 0, map.w, map.h)
     // 바닥이 너무 밝아 어두운 던전 화면에서 종이처럼 떴다 → 갈색 어둠을 한 겹 덮는다 (2026-09-20)
-    ctx.globalAlpha = isBright() ? 0.08 : this.world.mapCanvas ? 0.25 : 0.42
+    ctx.globalAlpha = isBright() ? 0.08 : 0.25
     ctx.fillStyle = '#140e08'
     ctx.fillRect(0, 0, map.w, map.h)
     ctx.globalAlpha = 1
@@ -5497,7 +5480,7 @@ export class Renderer3D {
     }
   }
 
-  /** 거대한 막 보스 빛: 보이는 가장 가까운 거대한 보스의 앞(카메라 쪽) 위에서 비춘다 (어두운 곳만) */
+  /** 거대한 막 보스 빛: 보이는 가장 가까운 거대한 보스의 앞(카메라 쪽) 위에서 비춘다 */
   private updateGiantLight(curr: GameState): void {
     const dark = this.map.theme.dark
     let best: { x: number; z: number; top: number } | null = null
@@ -5513,7 +5496,7 @@ export class Renderer3D {
       }
     }
     const l = this.giantLight
-    if (!dark || !best) {
+    if (!best) {
       l.visible = false
       return
     }
@@ -5529,7 +5512,7 @@ export class Renderer3D {
     l.position.set(best.x + (cdx / cl) * best.top * 0.45, best.top * 0.6, best.z + (cdz / cl) * best.top * 0.45)
   }
 
-  /** 등불: 살아 있는 플레이어마다 따뜻한 빛. 쓰러지면 꺼져 간다 (던전만) */
+  /** 등불: 살아 있는 플레이어마다 따뜻한 빛. 쓰러지면 꺼져 간다 */
   private updateLanterns(curr: GameState, pos: { x: number; z: number }[]): void {
     const dark = this.map.theme.dark
     for (let i = 0; i < this.lanterns.length; i++) {
@@ -5537,7 +5520,7 @@ export class Renderer3D {
       const p = curr.players[i]
       if (p?.alive && !p.left && pos[i]) PUSH.value[i].set(pos[i].x, pos[i].z)
       else PUSH.value[i].set(-999, -999)
-      if (!dark || !p || !p.alive || p.left) {
+      if (!p || !p.alive || p.left) {
         l.visible = false
         continue
       }

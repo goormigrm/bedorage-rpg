@@ -1,4 +1,4 @@
-// HD 지역 모습표 (2026-12-23 그래픽 전환). 열쇠 = 분위기(d 🌙 · b ☀) + 맵 id. 표에 없는 맵은 예전 모습 그대로.
+// HD 지역 모습표 (2026-12-23 그래픽 전환). 열쇠 = 분위기(d 🌙 · b ☀) + 맵 id — 모든 맵이 두 분위기 다 있다 (tests/skin.test.ts).
 
 import type { GrassLook } from './grass'
 import type { GroundLook } from './ground'
@@ -13,7 +13,7 @@ export interface HdLook {
   /** 벽 너머 땅은 어둠에 묻힌다 (굴 · 실내) */
   indoor?: boolean
   grass?: GrassLook
-  kit?: KitLook
+  kit: KitLook
   /** 이어 지은 벽 (실내) — 있으면 kit.wall 은 비워 둔다 */
   mason?: MasonLook
   /** 하늘(위) · 지평선 · 땅에서 튄 빛 색 + 세기 — 주변광(IBL)을 이 색으로 굽는다 */
@@ -75,6 +75,7 @@ export const HD: Record<string, HdLook> = {
       over: [{ n: 'd_tree_a', p: 0.09, s: [0.75, 1.15] }, { n: 'd_tree_b', p: 0.04, s: [0.8, 1.1] }],
       crate: [barrel, { n: 'd_cart', p: 2, s: [0.9, 1] }, { n: 'd_rock_a', p: 2, s: [0.65, 0.75], sink: 0.08 }],
       prop: [{ n: 'd_tomb_a', p: 0.014, s: [0.8, 1.05], face: true, sink: 0.05 }, { n: 'd_tomb_b', p: 0.009, s: [0.8, 1.05], face: true, sink: 0.05 }, bones, { ...brazier, p: 0.004, wall: true }],
+      big: [{ n: 'd_mauso', p: 1, s: [1, 1] }],
       out: { n: 130, list: [{ n: 'd_tree_a', p: 4, s: [0.8, 1.4] }, rockA, rockB] },
     },
     env: env(0x2a3d66, 0x5f78a8, 0x1a1712, 0x9db8ff),
@@ -149,6 +150,7 @@ export const HD: Record<string, HdLook> = {
       over: [{ n: 'd_root', p: 0.12, s: [0.7, 1] }],
       crate: [{ n: 'd_log', p: 4, s: [0.85, 0.95] }, { n: 'd_rock_a', p: 2, s: [0.65, 0.75], sink: 0.08 }, { n: 'd_tree_b', p: 2, s: [0.75, 0.9] }],
       prop: [{ n: 'd_shroom', p: 0.012, s: [0.5, 1], light: [0.8, 0x3ad8c0] }, bones],
+      big: [{ n: 'd_trunk', p: 1, s: [1, 1] }, { n: 'd_hut', p: 1, s: [1, 1], light: [1.2, FIRE] }],
       out: { n: 220, list: [{ n: 'd_pine', p: 5, s: [1, 1.7] }, { n: 'd_tree_c', p: 2, s: [1, 1.4] }] },
     },
     env: env(0x1c3440, 0x4a7078, 0x14180e, 0x9ad0d8, 0.95),
@@ -164,6 +166,7 @@ export const HD: Record<string, HdLook> = {
       over: [{ n: 'd_reeds', p: 0.3, s: [0.7, 1.1] }, { n: 'd_root', p: 0.08, s: [0.7, 1] }],
       crate: [{ n: 'd_log', p: 4, s: [0.85, 0.95] }, { n: 'd_tree_b', p: 3, s: [0.75, 0.9] }],
       prop: [{ n: 'd_shroom', p: 0.02, s: [0.6, 1.2], light: [0.8, 0x7ad83a] }, { n: 'd_reeds', p: 0.02, s: [0.45, 0.65], wall: true }, bones],
+      big: [{ n: 'd_hut', p: 1, s: [1, 1], light: [1.2, FIRE] }, { n: 'd_trunk', p: 1, s: [1, 1] }],
       out: { n: 160, list: [{ n: 'd_mangrove', p: 4, s: [1, 1.5] }, { n: 'd_reeds', p: 3, s: [1, 1.6] }] },
     },
     env: env(0x243018, 0x68783c, 0x181a0a, 0xc8d880, 0.9),
@@ -295,6 +298,7 @@ export const HD: Record<string, HdLook> = {
       over: [{ n: 'd_burnt', p: 0.07, s: [0.8, 1.2] }],
       crate: [{ n: 'd_lava', p: 3, s: [0.6, 0.7], light: [1, 0xff5a1a] }, { ...rockA, p: 2, s: [0.65, 0.75] }],
       prop: [{ ...bones, p: 0.014 }, { ...brazier, p: 0.006, wall: true }],
+      big: [{ n: 'd_maw', p: 1, s: [1, 1], light: [1.4, 0xff5a1a] }],
       out: { n: 120, list: [{ n: 'd_lava', p: 3, s: [1.2, 2.2] }, { n: 'd_spike', p: 2, s: [1.2, 2] }, { n: 'd_burnt', p: 2, s: [1, 1.5] }] },
     },
   }),
@@ -306,6 +310,7 @@ export const HD: Record<string, HdLook> = {
         over: [{ n: 'd_burnt', p: 0.08, s: [0.9, 1.3] }],
         crate: [{ n: 'd_tree_b', p: 2, s: [0.75, 0.9] }, { ...rockA, p: 2, s: [0.65, 0.75] }, { n: 'd_cart', p: 1, s: [0.85, 0.95] }],
         prop: [{ ...bones, p: 0.024 }, { n: 'd_tomb_b', p: 0.01, s: [0.8, 1], face: true }],
+        big: [{ n: 'd_ruinh', p: 1, s: [1, 1] }],
         out: { n: 140, list: [{ n: 'd_burnt', p: 5, s: [1, 1.7] }, rockA] },
       },
     }),
@@ -354,16 +359,11 @@ export const HD: Record<string, HdLook> = {
   }),
 }
 
-Object.assign(HD, HD_BRIGHT, { d_studio: HD.d_crypt, d_garage: HD.d_archive, d_yard: HD.d_fields }) // 투기장은 비슷한 지역 것
+// 투기장은 비슷한 지역 것을 훤하게 — 사람끼리 싸우는 곳이라 어디에 숨었는지는 벽이 정하고 어둠이 정하지 않는다
+const lit = (l: HdLook): HdLook => ({ ...l, env: { ...l.env, k: l.env.k * 1.6 }, sun: { ...l.sun, k: 3.4 }, fog: { ...l.fog, alpha: 0.55 } })
+Object.assign(HD, HD_BRIGHT, { d_studio: lit(HD.d_crypt), d_garage: lit(HD.d_archive), d_yard: lit(HD.d_fields) })
 
-/** 표에 없는 맵의 주변광 — 캐릭터 · 괴물 재질(PBR)은 어디서나 하늘빛이 있어야 한다 */
-const AIR: Record<'b' | 'd', HdLook['env']> = {
-  b: env(0x8fc4ff, 0xfff2e2, 0xd8c8b0, 0xfff0d0, 0.9),
-  d: env(0x2a3d66, 0x5f78a8, 0x1a1712, 0x9db8ff, 0.8),
-}
-export const airOf = (mapId: string, bright: boolean): HdLook['env'] => hdLook(mapId, bright)?.env ?? AIR[bright ? 'b' : 'd']
-
-export const hdLook = (mapId: string, bright: boolean): HdLook | undefined => HD[`${bright ? 'b' : 'd'}_${mapId}`]
+export const hdLook = (mapId: string, bright: boolean): HdLook => HD[`${bright ? 'b' : 'd'}_${mapId}`]
 
 /** 밤 파랑을 눌러 준다: 하늘 · 달빛 · 안개를 회색 쪽으로 — 파랑이 진하면 장난감 같고, 불빛 · 피 · 전리품 빛이 묻힌다 */
 const calm = (hex: number, k: number): number => {

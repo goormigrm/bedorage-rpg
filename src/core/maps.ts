@@ -3,37 +3,16 @@
 
 export type MapId = 'studio' | 'yard' | 'garage' | 'crypt' | 'town1' | 'fields' | 'cave' | 'cathedral' | 'butchery' | 'town2' | 'forest' | 'swamp' | 'hollow' | 'nest' | 'town3' | 'sewer' | 'cistern' | 'ruins' | 'rite' | 'archive' | 'wardroom' | 'town4' | 'rift' | 'ashen' | 'pit' | 'maze' | 'stair' | 'throne'
 
+/** 맵의 색 (지도 · 부스러기 · 땅에서 튄 빛). 3D 모습은 render3d/hd/look.ts */
 export interface MapTheme {
-  /** 바닥 기본/보조 색 */
   floor: number
-  floorAlt: number
-  floorLine: number
-  /** 벽 옆면/윗면 색 */
   wall: number
-  wallTop: number
-  /** 낮은 상자 색 */
   crate: number
-  /** 배경(맵 밖) */
-  outside: number
-  /** 조명 색 (3D) */
-  sunColor: number
+  /** 하늘빛 색 (3D) */
   ambientColor: number
-  /** 안개 색 (3D) */
-  fog: number
-  /**
-   * 어두운 던전 조명 (없으면 덕의 밝은 낮). sun·hemi = 해·하늘빛 세기, fogAlpha = 시야 밖 어둠의 진하기,
-   * lantern = 플레이어마다 드는 등불 세기 (디아블로의 '빛 반경' — 시야 제한과 겹쳐 분위기를 만든다)
-   */
-  dark?: { sun: number; hemi: number; fogAlpha: number; lantern: number }
-  /** 시야 밖을 덮는 색 (없으면 검정 — 밝은 분위기는 흐린 파스텔 안개, game/skinThemes.ts). 그림만 */
-  visionFog?: number
-  /**
-   * 3D 모습 (render3d/world3d.ts): 돌벽·바위·목책/천막, 장애물·소품·횃불의 종류. 없으면 덕의 상자 모습(투기장 맵)
-   */
-  style?: WorldStyle
+  /** hemi = 하늘빛 세기 · lantern = 플레이어마다 드는 등불 세기 */
+  dark: { hemi: number; lantern: number }
 }
-
-export type WorldStyle = 'crypt' | 'cathedral' | 'butchery' | 'fields' | 'cave' | 'town' | 'forest'
 
 /**
  * 안쪽 구조물 생성 규칙.
@@ -204,9 +183,10 @@ export const MAPS: Record<MapId, MapDef> = {
     rows: frame(40, 30),
     gen: { style: 'rooms', density: 4, crates: 8, sandbags: 1, maxLen: 6 },
     theme: {
-      floor: 0xd8d3bf, floorAlt: 0xd1cbb6, floorLine: 0xc4bda6,
-      wall: 0x5c6347, wallTop: 0x7a8360, crate: 0x8c6a3e, outside: 0x1c1f17,
-      sunColor: 0xfff2d6, ambientColor: 0x9aa48c, fog: 0x2a2e24,
+      floor: 0xd8d3bf,
+      wall: 0x5c6347, crate: 0x8c6a3e,
+      ambientColor: 0x9aa48c,
+      dark: { hemi: 1.7, lantern: 3 },
     },
   },
   yard: {
@@ -216,9 +196,10 @@ export const MAPS: Record<MapId, MapDef> = {
     rows: frame(40, 30),
     gen: { style: 'scatter', density: 7, crates: 14, sandbags: 2, maxLen: 5 },
     theme: {
-      floor: 0x9fb26a, floorAlt: 0x93a660, floorLine: 0x86985a,
-      wall: 0x6e6a60, wallTop: 0x8d887b, crate: 0xa87b45, outside: 0x1b2418,
-      sunColor: 0xfff7e0, ambientColor: 0x8fb0c8, fog: 0x2c3a2a,
+      floor: 0x9fb26a,
+      wall: 0x6e6a60, crate: 0xa87b45,
+      ambientColor: 0x8fb0c8,
+      dark: { hemi: 1.7, lantern: 3 },
     },
   },
   crypt: {
@@ -230,12 +211,11 @@ export const MAPS: Record<MapId, MapDef> = {
     gen: { style: 'rooms', density: 7, crates: 10, sandbags: 0, maxLen: 5, forts: false },
     theme: {
       // 젖은 돌바닥 · 이끼 낀 벽 · 달빛 같은 푸른 기운. 따뜻한 빛은 플레이어의 등불뿐
-      floor: 0x3a3631, floorAlt: 0x34302b, floorLine: 0x292622,
+      floor: 0x3a3631,
       // crate = 돌 관·무너진 돌무더기 (갈색 나무 상자는 어둠 속에서 새까만 덩어리로 보였다)
-      wall: 0x4b463f, wallTop: 0x5d574e, crate: 0x77706a, outside: 0x040405,
-      sunColor: 0x8aa0c8, ambientColor: 0x4a4868, fog: 0x050507,
-      dark: { sun: 0.55, hemi: 0.5, fogAlpha: 0.9, lantern: 2.6 },
-      style: 'crypt',
+      wall: 0x4b463f, crate: 0x77706a,
+      ambientColor: 0x4a4868,
+      dark: { hemi: 0.5, lantern: 2.6 },
     },
   },
   // ---------------- 1막 무너진 성당 (GUIDE 5.1) ----------------
@@ -248,12 +228,11 @@ export const MAPS: Record<MapId, MapDef> = {
     fire: [22, 16],
     gen: { style: 'fixed', density: 0, crates: 0, sandbags: 0, maxLen: 0, forts: false },
     theme: {
-      floor: 0x6a5d4a, floorAlt: 0x625644, floorLine: 0x4a4234,
-      wall: 0x4a3a2a, wallTop: 0x6a5238, crate: 0x6e5236, outside: 0x040403,
-      sunColor: 0x8aa0c8, ambientColor: 0x8a8498, fog: 0x050505,
+      floor: 0x6a5d4a,
+      wall: 0x4a3a2a, crate: 0x6e5236,
+      ambientColor: 0x8a8498,
       // 마을은 안전지대라 훤하게 (2026-09-19 — 시야 밖 어둠 0.8 이면 등불 둘레만 보여 마을이 비어 보였다)
-      dark: { sun: 1.35, hemi: 1.3, fogAlpha: 0.4, lantern: 2.8 },
-      style: 'town',
+      dark: { hemi: 1.3, lantern: 2.8 },
     },
   },
   fields: {
@@ -265,11 +244,10 @@ export const MAPS: Record<MapId, MapDef> = {
     // 흩어진 돌담·바위 (트인 시야 — 무리가 멀리서 몰려온다)
     gen: { style: 'scatter', density: 9, crates: 9, sandbags: 0, maxLen: 5, forts: false },
     theme: {
-      floor: 0x3a3428, floorAlt: 0x353024, floorLine: 0x2a261d,
-      wall: 0x49443c, wallTop: 0x5b554b, crate: 0x5a534a, outside: 0x030303,
-      sunColor: 0x9aa8c8, ambientColor: 0x464a5a, fog: 0x050506,
-      dark: { sun: 1.0, hemi: 0.85, fogAlpha: 0.86, lantern: 2.6 },
-      style: 'fields',
+      floor: 0x3a3428,
+      wall: 0x49443c, crate: 0x5a534a,
+      ambientColor: 0x464a5a,
+      dark: { hemi: 0.85, lantern: 2.6 },
     },
   },
   cave: {
@@ -280,11 +258,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x3a3026, floorAlt: 0x342b22, floorLine: 0x2a221b,
-      wall: 0x4a3b2c, wallTop: 0x5c4a38, crate: 0x6a5a48, outside: 0x030202,
-      sunColor: 0x8a90a8, ambientColor: 0x4a3e38, fog: 0x050403,
-      dark: { sun: 0.5, hemi: 0.45, fogAlpha: 0.92, lantern: 2.6 },
-      style: 'cave',
+      floor: 0x3a3026,
+      wall: 0x4a3b2c, crate: 0x6a5a48,
+      ambientColor: 0x4a3e38,
+      dark: { hemi: 0.45, lantern: 2.6 },
     },
   },
   cathedral: {
@@ -295,11 +272,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'pillars', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x3c3a40, floorAlt: 0x37353a, floorLine: 0x2c2a30,
-      wall: 0x4e4a55, wallTop: 0x625d6a, crate: 0x6b6470, outside: 0x040405,
-      sunColor: 0x9aa0d0, ambientColor: 0x4a4868, fog: 0x050507,
-      dark: { sun: 0.55, hemi: 0.5, fogAlpha: 0.9, lantern: 2.6 },
-      style: 'cathedral',
+      floor: 0x3c3a40,
+      wall: 0x4e4a55, crate: 0x6b6470,
+      ambientColor: 0x4a4868,
+      dark: { hemi: 0.5, lantern: 2.6 },
     },
   },
   butchery: {
@@ -310,11 +286,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 3, crates: 6, sandbags: 0, maxLen: 4, forts: false, arena: true },
     theme: {
-      floor: 0x3a2c28, floorAlt: 0x352824, floorLine: 0x2a1e1b,
-      wall: 0x4b3530, wallTop: 0x5e433c, crate: 0x6a4a40, outside: 0x040202,
-      sunColor: 0xa08880, ambientColor: 0x503838, fog: 0x060303,
-      dark: { sun: 0.5, hemi: 0.45, fogAlpha: 0.92, lantern: 2.6 },
-      style: 'butchery',
+      floor: 0x3a2c28,
+      wall: 0x4b3530, crate: 0x6a4a40,
+      ambientColor: 0x503838,
+      dark: { hemi: 0.45, lantern: 2.6 },
     },
   },
   // ---------------- 2막 안개 숲 ----------------
@@ -327,11 +302,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fire: [16, 16],
     gen: { style: 'fixed', density: 0, crates: 0, sandbags: 0, maxLen: 0, forts: false },
     theme: {
-      floor: 0x56603f, floorAlt: 0x4e583a, floorLine: 0x3a4230,
-      wall: 0x3e3424, wallTop: 0x5a4a30, crate: 0x5e4a30, outside: 0x020403,
-      sunColor: 0x8ab0b0, ambientColor: 0x7e9488, fog: 0x030504,
-      dark: { sun: 1.3, hemi: 1.25, fogAlpha: 0.4, lantern: 2.8 },
-      style: 'town',
+      floor: 0x56603f,
+      wall: 0x3e3424, crate: 0x5e4a30,
+      ambientColor: 0x7e9488,
+      dark: { hemi: 1.25, lantern: 2.8 },
     },
   },
   forest: {
@@ -342,11 +316,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'scatter', density: 14, crates: 8, sandbags: 0, maxLen: 5, forts: false },
     theme: {
-      floor: 0x3a4430, floorAlt: 0x353f2c, floorLine: 0x283222,
-      wall: 0x2a3a26, wallTop: 0x2a3a24, crate: 0x5e6458, outside: 0x020403,
-      sunColor: 0xa8c4d8, ambientColor: 0x506a60, fog: 0x040705,
-      dark: { sun: 1.15, hemi: 1.0, fogAlpha: 0.84, lantern: 2.6 },
-      style: 'forest',
+      floor: 0x3a4430,
+      wall: 0x2a3a26, crate: 0x5e6458,
+      ambientColor: 0x506a60,
+      dark: { hemi: 1.0, lantern: 2.6 },
     },
   },
   swamp: {
@@ -357,11 +330,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'scatter', density: 9, crates: 12, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x33402e, floorAlt: 0x3a4834, floorLine: 0x263022,
-      wall: 0x2e3e2a, wallTop: 0x34462c, crate: 0x7a6a8a, outside: 0x020302,
-      sunColor: 0xa8d0b4, ambientColor: 0x4a6a58, fog: 0x030604,
-      dark: { sun: 1.05, hemi: 0.95, fogAlpha: 0.85, lantern: 2.6 },
-      style: 'forest',
+      floor: 0x33402e,
+      wall: 0x2e3e2a, crate: 0x7a6a8a,
+      ambientColor: 0x4a6a58,
+      dark: { hemi: 0.95, lantern: 2.6 },
     },
   },
   hollow: {
@@ -372,11 +344,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 6, crates: 8, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x2e2a26, floorAlt: 0x2a2622, floorLine: 0x201c18,
-      wall: 0x3a3428, wallTop: 0x4a4434, crate: 0x5a4a6a, outside: 0x020202,
-      sunColor: 0x8aa8a0, ambientColor: 0x3a4a44, fog: 0x040504,
-      dark: { sun: 0.5, hemi: 0.5, fogAlpha: 0.92, lantern: 2.6 },
-      style: 'cave',
+      floor: 0x2e2a26,
+      wall: 0x3a3428, crate: 0x5a4a6a,
+      ambientColor: 0x3a4a44,
+      dark: { hemi: 0.5, lantern: 2.6 },
     },
   },
   nest: {
@@ -387,11 +358,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 3, crates: 6, sandbags: 0, maxLen: 4, forts: false, arena: true },
     theme: {
-      floor: 0x2a2a2a, floorAlt: 0x262626, floorLine: 0x1c1c1c,
-      wall: 0x3a3a38, wallTop: 0x4e4e4a, crate: 0xc8c8c0, outside: 0x020202,
-      sunColor: 0xa8a8c0, ambientColor: 0x44444e, fog: 0x040404,
-      dark: { sun: 0.5, hemi: 0.5, fogAlpha: 0.92, lantern: 2.6 },
-      style: 'cave',
+      floor: 0x2a2a2a,
+      wall: 0x3a3a38, crate: 0xc8c8c0,
+      ambientColor: 0x44444e,
+      dark: { hemi: 0.5, lantern: 2.6 },
     },
   },
   // ---------------- 3막 잠긴 지하도 (누런 등불) ----------------
@@ -404,11 +374,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fire: [22, 19],
     gen: { style: 'fixed', density: 0, crates: 0, sandbags: 0, maxLen: 0, forts: false },
     theme: {
-      floor: 0x686052, floorAlt: 0x60584a, floorLine: 0x484238,
-      wall: 0x4a4238, wallTop: 0x625846, crate: 0x6a5a40, outside: 0x040403,
-      sunColor: 0xc8b088, ambientColor: 0xa09078, fog: 0x050403,
-      dark: { sun: 1.3, hemi: 1.3, fogAlpha: 0.4, lantern: 2.8 },
-      style: 'town',
+      floor: 0x686052,
+      wall: 0x4a4238, crate: 0x6a5a40,
+      ambientColor: 0xa09078,
+      dark: { hemi: 1.3, lantern: 2.8 },
     },
   },
   sewer: {
@@ -419,11 +388,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 6, crates: 10, sandbags: 0, maxLen: 5, forts: false },
     theme: {
-      floor: 0x3a3a32, floorAlt: 0x35352d, floorLine: 0x2a2a24,
-      wall: 0x4e4a3e, wallTop: 0x625c4c, crate: 0x6a6250, outside: 0x030302,
-      sunColor: 0xc8b890, ambientColor: 0x5a5444, fog: 0x050504,
-      dark: { sun: 0.7, hemi: 0.65, fogAlpha: 0.9, lantern: 2.7 },
-      style: 'crypt',
+      floor: 0x3a3a32,
+      wall: 0x4e4a3e, crate: 0x6a6250,
+      ambientColor: 0x5a5444,
+      dark: { hemi: 0.65, lantern: 2.7 },
     },
   },
   cistern: {
@@ -434,11 +402,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x34382c, floorAlt: 0x303428, floorLine: 0x262a20,
-      wall: 0x444a38, wallTop: 0x566048, crate: 0x5a6a48, outside: 0x020302,
-      sunColor: 0xb8c890, ambientColor: 0x4e5a40, fog: 0x040503,
-      dark: { sun: 0.6, hemi: 0.6, fogAlpha: 0.91, lantern: 2.6 },
-      style: 'cave',
+      floor: 0x34382c,
+      wall: 0x444a38, crate: 0x5a6a48,
+      ambientColor: 0x4e5a40,
+      dark: { hemi: 0.6, lantern: 2.6 },
     },
   },
   ruins: {
@@ -449,11 +416,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'pillars', density: 6, crates: 12, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x403a30, floorAlt: 0x3a342b, floorLine: 0x2e2922,
-      wall: 0x564c3e, wallTop: 0x6a5e4c, crate: 0x74644a, outside: 0x040302,
-      sunColor: 0xd0b888, ambientColor: 0x5e5444, fog: 0x050403,
-      dark: { sun: 0.75, hemi: 0.7, fogAlpha: 0.88, lantern: 2.7 },
-      style: 'cathedral',
+      floor: 0x403a30,
+      wall: 0x564c3e, crate: 0x74644a,
+      ambientColor: 0x5e5444,
+      dark: { hemi: 0.7, lantern: 2.7 },
     },
   },
   rite: {
@@ -464,11 +430,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'pillars', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x3a3438, floorAlt: 0x352f33, floorLine: 0x2a2528,
-      wall: 0x4e4448, wallTop: 0x62565a, crate: 0x6a5a60, outside: 0x040304,
-      sunColor: 0xc0a898, ambientColor: 0x564a4e, fog: 0x050405,
-      dark: { sun: 0.6, hemi: 0.55, fogAlpha: 0.9, lantern: 2.6 },
-      style: 'cathedral',
+      floor: 0x3a3438,
+      wall: 0x4e4448, crate: 0x6a5a60,
+      ambientColor: 0x564a4e,
+      dark: { hemi: 0.55, lantern: 2.6 },
     },
   },
   archive: {
@@ -479,11 +444,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 6, crates: 12, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x3c3630, floorAlt: 0x37312b, floorLine: 0x2b2621,
-      wall: 0x50463a, wallTop: 0x645848, crate: 0x6e5a40, outside: 0x040302,
-      sunColor: 0xc8b088, ambientColor: 0x5a5040, fog: 0x050403,
-      dark: { sun: 0.55, hemi: 0.55, fogAlpha: 0.91, lantern: 2.6 },
-      style: 'crypt',
+      floor: 0x3c3630,
+      wall: 0x50463a, crate: 0x6e5a40,
+      ambientColor: 0x5a5040,
+      dark: { hemi: 0.55, lantern: 2.6 },
     },
   },
   wardroom: {
@@ -494,11 +458,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 3, crates: 6, sandbags: 0, maxLen: 4, forts: false, arena: true },
     theme: {
-      floor: 0x3a3430, floorAlt: 0x35302b, floorLine: 0x2a2521,
-      wall: 0x4e443a, wallTop: 0x62564a, crate: 0x6a5846, outside: 0x040302,
-      sunColor: 0xd0a878, ambientColor: 0x5a4a3a, fog: 0x050403,
-      dark: { sun: 0.55, hemi: 0.5, fogAlpha: 0.92, lantern: 2.6 },
-      style: 'butchery',
+      floor: 0x3a3430,
+      wall: 0x4e443a, crate: 0x6a5846,
+      ambientColor: 0x5a4a3a,
+      dark: { hemi: 0.5, lantern: 2.6 },
     },
   },
   // ---------------- 4막 심연 (붉은 균열) ----------------
@@ -511,11 +474,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fire: [22, 11],
     gen: { style: 'fixed', density: 0, crates: 0, sandbags: 0, maxLen: 0, forts: false },
     theme: {
-      floor: 0x6a5850, floorAlt: 0x625048, floorLine: 0x4a3a36,
-      wall: 0x4a3230, wallTop: 0x5e4038, crate: 0x6a4a3a, outside: 0x040202,
-      sunColor: 0xd0806a, ambientColor: 0xa07870, fog: 0x060303,
-      dark: { sun: 1.3, hemi: 1.3, fogAlpha: 0.4, lantern: 2.7 },
-      style: 'town',
+      floor: 0x6a5850,
+      wall: 0x4a3230, crate: 0x6a4a3a,
+      ambientColor: 0xa07870,
+      dark: { hemi: 1.3, lantern: 2.7 },
     },
   },
   rift: {
@@ -526,11 +488,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'scatter', density: 10, crates: 10, sandbags: 0, maxLen: 5, forts: false },
     theme: {
-      floor: 0x3a2c28, floorAlt: 0x35282a, floorLine: 0x2a1e1c,
-      wall: 0x4e3430, wallTop: 0x62443c, crate: 0x6a3a2a, outside: 0x040202,
-      sunColor: 0xe07a5a, ambientColor: 0x5a3430, fog: 0x070302,
-      dark: { sun: 1.0, hemi: 0.85, fogAlpha: 0.86, lantern: 2.7 },
-      style: 'fields',
+      floor: 0x3a2c28,
+      wall: 0x4e3430, crate: 0x6a3a2a,
+      ambientColor: 0x5a3430,
+      dark: { hemi: 0.85, lantern: 2.7 },
     },
   },
   ashen: {
@@ -541,11 +502,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'scatter', density: 8, crates: 12, sandbags: 0, maxLen: 5, forts: false },
     theme: {
-      floor: 0x3a3434, floorAlt: 0x353030, floorLine: 0x2a2626,
-      wall: 0x4a4040, wallTop: 0x5e5250, crate: 0x5a4a48, outside: 0x040202,
-      sunColor: 0xd8907a, ambientColor: 0x5a4444, fog: 0x060404,
-      dark: { sun: 1.0, hemi: 0.85, fogAlpha: 0.86, lantern: 2.7 },
-      style: 'fields',
+      floor: 0x3a3434,
+      wall: 0x4a4040, crate: 0x5a4a48,
+      ambientColor: 0x5a4444,
+      dark: { hemi: 0.85, lantern: 2.7 },
     },
   },
   pit: {
@@ -556,11 +516,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x3a2a24, floorAlt: 0x352620, floorLine: 0x2a1c18,
-      wall: 0x4e3028, wallTop: 0x644034, crate: 0x6a3a28, outside: 0x040202,
-      sunColor: 0xe0704a, ambientColor: 0x5a302a, fog: 0x070302,
-      dark: { sun: 0.6, hemi: 0.6, fogAlpha: 0.91, lantern: 2.7 },
-      style: 'cave',
+      floor: 0x3a2a24,
+      wall: 0x4e3028, crate: 0x6a3a28,
+      ambientColor: 0x5a302a,
+      dark: { hemi: 0.6, lantern: 2.7 },
     },
   },
   maze: {
@@ -571,11 +530,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'rooms', density: 7, crates: 10, sandbags: 0, maxLen: 5, forts: false },
     theme: {
-      floor: 0x322c34, floorAlt: 0x2e2830, floorLine: 0x241f26,
-      wall: 0x443a48, wallTop: 0x584a5c, crate: 0x5a4a60, outside: 0x040202,
-      sunColor: 0xb88ab8, ambientColor: 0x4a3a50, fog: 0x050306,
-      dark: { sun: 0.55, hemi: 0.55, fogAlpha: 0.92, lantern: 2.7 },
-      style: 'crypt',
+      floor: 0x322c34,
+      wall: 0x443a48, crate: 0x5a4a60,
+      ambientColor: 0x4a3a50,
+      dark: { hemi: 0.55, lantern: 2.7 },
     },
   },
   stair: {
@@ -586,11 +544,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'pillars', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
     theme: {
-      floor: 0x3a2c2c, floorAlt: 0x352828, floorLine: 0x2a1e1e,
-      wall: 0x4e3434, wallTop: 0x644444, crate: 0x6a4040, outside: 0x040202,
-      sunColor: 0xe0806a, ambientColor: 0x5a3434, fog: 0x070303,
-      dark: { sun: 0.6, hemi: 0.55, fogAlpha: 0.9, lantern: 2.7 },
-      style: 'cathedral',
+      floor: 0x3a2c2c,
+      wall: 0x4e3434, crate: 0x6a4040,
+      ambientColor: 0x5a3434,
+      dark: { hemi: 0.55, lantern: 2.7 },
     },
   },
   throne: {
@@ -601,11 +558,10 @@ export const MAPS: Record<MapId, MapDef> = {
     fixedScale: true,
     gen: { style: 'pillars', density: 3, crates: 4, sandbags: 0, maxLen: 3, forts: false, arena: true },
     theme: {
-      floor: 0x3a2828, floorAlt: 0x342424, floorLine: 0x281a1a,
-      wall: 0x503030, wallTop: 0x684040, crate: 0x6a3a30, outside: 0x040202,
-      sunColor: 0xff7a5a, ambientColor: 0x603030, fog: 0x080302,
-      dark: { sun: 0.65, hemi: 0.6, fogAlpha: 0.9, lantern: 2.7 },
-      style: 'butchery',
+      floor: 0x3a2828,
+      wall: 0x503030, crate: 0x6a3a30,
+      ambientColor: 0x603030,
+      dark: { hemi: 0.6, lantern: 2.7 },
     },
   },
   garage: {
@@ -615,9 +571,10 @@ export const MAPS: Record<MapId, MapDef> = {
     rows: frame(44, 28),
     gen: { style: 'pillars', density: 5, crates: 10, sandbags: 2, maxLen: 4 },
     theme: {
-      floor: 0x8f9298, floorAlt: 0x86898f, floorLine: 0x74777d,
-      wall: 0x4a4d54, wallTop: 0x63666d, crate: 0x8a6a3c, outside: 0x14161a,
-      sunColor: 0xe8eef7, ambientColor: 0x7d8894, fog: 0x1e2126,
+      floor: 0x8f9298,
+      wall: 0x4a4d54, crate: 0x8a6a3c,
+      ambientColor: 0x7d8894,
+      dark: { hemi: 1.7, lantern: 3 },
     },
   },
 }

@@ -3,7 +3,7 @@
 // 판정(칸)은 그대로다. 재질 = public/hd/wall/<묶음>_{c,n}.webp (tools/art/packground.py)
 
 import * as THREE from 'three'
-import { hash } from '../brightFloor'
+import { hash } from './load'
 import { loadTexture } from './load'
 
 export interface MasonLook {

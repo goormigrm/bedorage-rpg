@@ -6,8 +6,7 @@ import * as THREE from 'three'
 import { isBright } from '../game/skin'
 import { hdLook } from './hd/look'
 import { capPointLights } from './toon'
-import { GameMap, TILE, TILE_CRATE, TILE_SANDBAG, TILE_WALL, blocksSight, rayBlocked } from '../core/map'
-import { CRATE_H, SANDBAG_H, WALL_H } from './world3d'
+import { GameMap, TILE, blocksSight, rayBlocked } from '../core/map'
 
 /** 시야 반경 (타일). 13 → 15 (2026-09-23 — 카메라를 높이면서 화면 가장자리가 어둠에 먹히지 않게 같이 늘렸다) */
 export const VIEW_RADIUS_TILES = 15
@@ -68,10 +67,8 @@ export function canSee(map: GameMap, viewers: Viewer[], x: number, y: number, ra
 }
 
 /**
- * 구조물 안개 (2026-10-08 사용자: "철면수심전용에서 시야(하얀 안개)가 계단식으로 깨진다" · "구조물에 하얀 네모 박스가 보인다"):
- * 벽 · 상자 위 안개는 타일마다 **네모 덮개**(윗면 · 옆면 사각형 — 높이 WALL_H 고정)였다. 무서운 판의 네모 돌벽에는 맞지만 ☀ 밝은 판의
- * 둥근 덤불 · 높이가 제각각인 장난감 블록과는 모양이 달라, 흰 파스텔 안개가 반투명 네모 상자로 떠 보였고 시야 끝이 타일 계단이 됐다.
- * 밝은 판은 네모 덮개를 만들지 않고, 구조물 재질이 **세계 좌표로 시야 마스크를 직접 읽어** 안개색으로 섞는다(fogStructures).
+ * 구조물 안개: 벽 · 나무 · 소품의 재질이 **세계 좌표로 시야 마스크를 직접 읽어** 안개색으로 섞는다(fogStructures) — 타일마다 덮개를 씌우면
+ * 둥근 덤불 · 높이가 제각각인 모형 위에 반투명 네모 상자가 떠 보인다.
  * 곁의 바닥이 보이면 보이는 것으로 친다(네 방향 0.7칸 — 시야 쪽 벽 면이 반쯤 흐려지지 않게). 모든 재질이 같은 uniform 을 본다
  */
 const VIS_U = {
@@ -219,10 +216,7 @@ export class Vision {
   readonly group = new THREE.Group()
   private rt: THREE.WebGLRenderTarget | null = null
   private mat: THREE.ShaderMaterial
-  private sideMat: THREE.ShaderMaterial
   private geos: THREE.BufferGeometry[] = []
-  /** 구조물(벽 · 상자 · 모래주머니) 덮개 — 부서지면 다시 만든다 (refreshStructures) */
-  private structures: THREE.Mesh[] = []
   private fogScene = new THREE.Scene()
   private fogCam: THREE.OrthographicCamera
   private fans: { mesh: THREE.Mesh; geo: THREE.BufferGeometry; pos: Float32Array; alpha: Float32Array; mat: THREE.ShaderMaterial }[] = []
@@ -230,49 +224,30 @@ export class Vision {
   private dirty = true
   private px: number
   private readonly clear = new THREE.Color()
-  /** 구조물 안개를 재질에서 (밝은 판 — 네모 덮개 없음) */
-  private readonly soft: boolean
   private readonly fogColor: THREE.Vector3
   private readonly fogAlpha: number
 
   constructor(readonly map: GameMap) {
     this.px = pxFor(map)
-    // 던전은 시야 밖이 더 캄캄하다 (디아블로의 빛 반경 느낌)
     const hd = hdLook(map.id, isBright())
-    const fogAlpha = hd ? hd.fog.alpha : map.theme.dark ? map.theme.dark.fogAlpha : 0.78
-    // 밝은 분위기는 검정 대신 흐린 파스텔 안개 (시야 제한은 그대로 — 괴물은 여전히 안 보인다)
-    const vf = hd ? hd.fog.color : map.theme.visionFog
-    // HD: 화면(빛 값)에 섞으므로 색도 빛 값으로 — 예전 맵은 적힌 값을 그대로 쓴다
-    const lin = hd && new THREE.Color(hd.fog.color)
-    const fogColor = lin
-      ? new THREE.Vector3(lin.r, lin.g, lin.b)
-      : vf !== undefined
-        ? new THREE.Vector3(((vf >> 16) & 255) / 255, ((vf >> 8) & 255) / 255, (vf & 255) / 255)
-        : map.theme.dark
-          ? new THREE.Vector3(3 / 255, 3 / 255, 5 / 255)
-          : new THREE.Vector3(6 / 255, 8 / 255, 5 / 255)
-    this.soft = vf !== undefined
-    this.fogColor = fogColor
-    this.fogAlpha = fogAlpha
-    const cover = (side: boolean) =>
-      new THREE.ShaderMaterial({
-        uniforms: { mask: { value: null }, color: { value: fogColor }, alpha: { value: fogAlpha } },
-        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader:
-          'uniform sampler2D mask; uniform vec3 color; uniform float alpha; varying vec2 vUv;' +
-          'void main() { float v = texture2D(mask, vUv).r; gl_FragColor = vec4(color, alpha * (1.0 - v)); }',
-        transparent: true,
-        depthWrite: false,
-        side: side ? THREE.DoubleSide : THREE.FrontSide,
-        forceSinglePass: true,
-      })
-    this.mat = cover(false)
-    this.sideMat = cover(true)
+    // 화면(빛 값)에 섞으므로 색도 빛 값으로
+    const c = new THREE.Color(hd.fog.color)
+    this.fogColor = new THREE.Vector3(c.r, c.g, c.b)
+    this.fogAlpha = hd.fog.alpha
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { mask: { value: null }, color: { value: this.fogColor }, alpha: { value: this.fogAlpha } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader:
+        'uniform sampler2D mask; uniform vec3 color; uniform float alpha; varying vec2 vUv;' +
+        'void main() { float v = texture2D(mask, vUv).r; gl_FragColor = vec4(color, alpha * (1.0 - v)); }',
+      transparent: true,
+      depthWrite: false,
+    })
     // 마스크 좌표 = 타일 (x 오른쪽, y 아래). 덮개 uv 는 (x / w, 1 - y / h)
     this.fogCam = new THREE.OrthographicCamera(0, map.w, 0, map.h, -10, 10)
     for (let i = 0; i < MAX_VIEWERS; i++) this.fans.push(this.makeFan())
 
-    // 바닥 덮개
+    // 바닥 덮개 (구조물은 재질이 스스로 안개를 섞는다 — fogStructures)
     const floorGeo = new THREE.PlaneGeometry(map.w, map.h)
     const floor = new THREE.Mesh(floorGeo, this.mat)
     floor.rotation.x = -Math.PI / 2
@@ -280,53 +255,7 @@ export class Vision {
     floor.renderOrder = 10
     this.group.add(floor)
     this.geos.push(floorGeo)
-    // 밝은 판: 구조물은 재질이 안개를 섞는다 (fogStructures) — 네모 덮개를 만들지 않는다
-    if (this.soft) return
-    this.buildStructures()
   }
-
-  private buildStructures(): void {
-    for (const m of this.structures) {
-      this.group.remove(m)
-      m.geometry.dispose()
-      this.geos.splice(this.geos.indexOf(m.geometry), 1)
-    }
-    this.structures = [
-      // 벽·상자 윗면 덮개 (타일마다 사각형, uv 는 맵 좌표)
-      this.topQuads(TILE_WALL, WALL_H + 0.02),
-      this.topQuads(TILE_CRATE, CRATE_H + 0.02),
-      this.topQuads(TILE_SANDBAG, SANDBAG_H + 0.02),
-      // 벽·상자 옆면 덮개: 바닥과 맞닿은 면마다 세로 사각형. 밝기는 그 앞 바닥 타일이 보이는지로 정한다
-      this.sideQuads(TILE_WALL, WALL_H),
-      this.sideQuads(TILE_CRATE, CRATE_H),
-      this.sideQuads(TILE_SANDBAG, SANDBAG_H),
-    ]
-    for (const m of this.structures) m.visible = !this.matFog
-    this.group.add(...this.structures)
-  }
-
-  /**
-   * 🌙 3인칭: 벽 · 상자 위 네모 덮개(높이 1.8 고정)는 들판 바위(0.9 ~ 1.6) · 성당(2.2 ~ 2.6) · 숲 나무(2.2 ~ 3.4)와 높이가 달라
-   * 눈높이에서 바위 위에 검은 판이 뜨고 나무를 가슴께에서 잘랐다 → 3인칭 동안만 ☀ 처럼 재질이 시야 마스크를 읽어 안개를 섞는다.
-   * 셰이더는 이미 붙어 있다(fogStructures — 🌙 는 visOn 0 이었다) — uniform 하나 · 덮개 숨김뿐. 쿼터뷰 🌙 는 그대로 (2026-10-25 검토)
-   */
-  private matFog = false
-  setMaterialFog(on: boolean): void {
-    if (this.soft || on === this.matFog) return
-    this.matFog = on
-    for (const m of this.structures) m.visible = !on
-  }
-
-  /**
-   * 모래주머니 · 던전 구조물이 부서져 타일이 바닥이 됐다 → 덮개를 다시 만든다.
-   * 안 그러면 🌙 안개 속에 빈 바닥 위로 네모 덮개가 떠 있고, 그 옆 벽의 새로 드러난 면에는 덮개가 없다 (2026-10-17)
-   */
-  refreshStructures(): void {
-    // 바로 만들지 않고 표시만 — 폭발 하나에 여럿이 부서져도 다음 update 에서 한 번, 0.25초에 한 번까지 (맵 전체 덮개를 다시 만들어 무겁다 — 끊김 2026-10-17)
-    if (!this.soft) this.structDirty = true
-  }
-  private structDirty = false
-  private structAt = -1
 
   /** 보는 사람 하나의 부채꼴: 가운데 1 + 광선 끝 RAYS + 흐림 띠 끝 RAYS */
   private makeFan(): Vision['fans'][number] {
@@ -369,88 +298,8 @@ export class Vision {
     return { mesh, geo, pos, alpha, mat }
   }
 
-  private sideQuads(tile: number, h: number): THREE.Mesh {
-    const map = this.map
-    const pos: number[] = []
-    const uv: number[] = []
-    const idx: number[] = []
-    let n = 0
-    const eps = 0.012
-    const dirs = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]
-    for (let ty = 0; ty < map.h; ty++) {
-      for (let tx = 0; tx < map.w; tx++) {
-        if (map.tiles[ty * map.w + tx] !== tile) continue
-        for (const [dx, dy] of dirs) {
-          const nx = tx + dx
-          const ny = ty + dy
-          if (nx < 0 || ny < 0 || nx >= map.w || ny >= map.h) continue
-          if (map.tiles[ny * map.w + nx] !== 0) continue // 바닥과 맞닿은 면만
-          // 면의 네 꼭짓점 (바깥으로 eps 만큼 띄움)
-          let ax: number, az: number, bx: number, bz: number
-          if (dx === 1) { ax = tx + 1 + eps; az = ty; bx = tx + 1 + eps; bz = ty + 1 }
-          else if (dx === -1) { ax = tx - eps; az = ty + 1; bx = tx - eps; bz = ty }
-          else if (dy === 1) { ax = tx + 1; az = ty + 1 + eps; bx = tx; bz = ty + 1 + eps }
-          else { ax = tx; az = ty - eps; bx = tx + 1; bz = ty - eps }
-          pos.push(ax, 0.02, az, bx, 0.02, bz, bx, h, bz, ax, h, az)
-          const u = (nx + 0.5) / map.w
-          const v = 1 - (ny + 0.5) / map.h
-          uv.push(u, v, u, v, u, v, u, v)
-          idx.push(n, n + 1, n + 2, n, n + 2, n + 3)
-          n += 4
-        }
-      }
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    g.setIndex(idx)
-    const mesh = new THREE.Mesh(g, this.sideMat)
-    mesh.renderOrder = 11
-    this.geos.push(g)
-    return mesh
-  }
-
-  private topQuads(tile: number, h: number): THREE.Mesh {
-    const map = this.map
-    const pos: number[] = []
-    const uv: number[] = []
-    const idx: number[] = []
-    let n = 0
-    for (let ty = 0; ty < map.h; ty++) {
-      for (let tx = 0; tx < map.w; tx++) {
-        if (map.tiles[ty * map.w + tx] !== tile) continue
-        const x0 = tx
-        const x1 = tx + 1
-        const z0 = ty
-        const z1 = ty + 1
-        pos.push(x0, h, z0, x1, h, z0, x1, h, z1, x0, h, z1)
-        uv.push(x0 / map.w, 1 - z0 / map.h, x1 / map.w, 1 - z0 / map.h, x1 / map.w, 1 - z1 / map.h, x0 / map.w, 1 - z1 / map.h)
-        idx.push(n, n + 2, n + 1, n, n + 3, n + 2)
-        n += 4
-      }
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    g.setIndex(idx)
-    const mesh = new THREE.Mesh(g, this.mat)
-    mesh.renderOrder = 11
-    this.geos.push(g)
-    return mesh
-  }
-
   /** 시청자(들) 기준으로 마스크 모양을 다시 잰다. radius 는 타일 단위 (스코프 조준 시 넓어진다). 그리기는 draw() */
   update(viewers: Viewer[], radiusTiles = VIEW_RADIUS_TILES): void {
-    if (this.structDirty && performance.now() - this.structAt > 250) {
-      this.structDirty = false
-      this.structAt = performance.now()
-      this.buildStructures()
-    }
     // 보는 자리(2px 단위) · 반경이 그대로면 그대로 둔다 — 서 있을 때는 광선도 그리기도 없다
     let key = radiusTiles.toFixed(2)
     for (let i = 0; i < viewers.length && i < MAX_VIEWERS; i++) key += '|' + Math.round(viewers[i].x / 2) + ',' + Math.round(viewers[i].y / 2)
@@ -496,7 +345,6 @@ export class Vision {
       const h = Math.min(2048, this.map.h * this.px)
       this.rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
       this.mat.uniforms.mask.value = this.rt.texture
-      this.sideMat.uniforms.mask.value = this.rt.texture
       this.dirty = true
     }
     // 구조물 안개 uniform 은 모든 세계 재질이 같이 본다 — 지금 그리는 시야의 것으로
@@ -504,7 +352,7 @@ export class Vision {
     VIS_U.visSize.value.set(this.map.w, this.map.h)
     VIS_U.visColor.value.copy(this.fogColor)
     VIS_U.visAlpha.value = this.fogAlpha
-    VIS_U.visOn.value = (this.soft || this.matFog) && this.group.visible ? 1 : 0
+    VIS_U.visOn.value = this.group.visible ? 1 : 0
     if (!this.dirty) return
     this.dirty = false
     const prevRt = gl.getRenderTarget()
@@ -526,7 +374,6 @@ export class Vision {
   dispose(): void {
     this.rt?.dispose()
     this.mat.dispose()
-    this.sideMat.dispose()
     for (const g of this.geos) g.dispose()
     for (const f of this.fans) {
       f.geo.dispose()

@@ -43,3 +43,11 @@ export function makeGlowTexture(): THREE.CanvasTexture {
   t.magFilter = THREE.LinearFilter
   return t
 }
+
+/** 타일 좌표 해시 (0..1) — 같은 맵이면 같은 모습 */
+export function hash(tx: number, ty: number, salt = 0): number {
+  let h = (Math.imul(tx, 73856093) ^ Math.imul(ty, 19349663) ^ Math.imul(salt + 1, 83492791)) >>> 0
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296
+}

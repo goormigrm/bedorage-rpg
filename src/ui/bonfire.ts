@@ -14,7 +14,7 @@ import { CharacterRig, buildCharacter } from '../render3d/character3d'
 import { isBright, onSkin } from '../game/skin'
 import { envFor } from '../render3d/hd/env'
 import { Flame, buildFlames } from '../render3d/hd/flame'
-import { airOf } from '../render3d/hd/look'
+import { hdLook } from '../render3d/hd/look'
 import { KIT_SIZE } from '../render3d/hd/kitSizes'
 import { kitMesh } from '../render3d/hd/props'
 import { makeGlowTexture } from '../render3d/hd/load'
@@ -221,7 +221,7 @@ export class BonfireScene {
     this.scene.background = new THREE.Color(bright ? 0xf0c8d8 : 0x04070e)
     ;(this.back.material as THREE.MeshBasicMaterial).map = tex(`lobby_${k}`)
     ;(this.back.material as THREE.Material).needsUpdate = true
-    this.scene.environment = envFor(this.renderer, airOf('town1', bright))
+    this.scene.environment = envFor(this.renderer, hdLook('town1', bright).env)
     this.scene.environmentIntensity = bright ? 0.75 : 0.55
     this.renderer.toneMappingExposure = bright ? 1.0 : 1.1
     this.hemi.color.setHex(bright ? 0xffd8ee : 0x4a68a8)

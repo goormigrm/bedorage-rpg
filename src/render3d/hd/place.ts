@@ -1,7 +1,7 @@
 // HD 소품 놓기: 벽 칸 · 상자 칸 · 바닥 · 맵 밖에 모형(kit)을 좌표 해시로 놓는다. 자리와 크기 규칙은 예전 세계와 같다(판정은 칸 그대로).
 
 import * as THREE from 'three'
-import { hash } from '../brightFloor'
+import { hash } from './load'
 import type { Flame } from './flame'
 import { kitPart } from './kit'
 import { KIT_SIZE } from './kitSizes'
@@ -36,6 +36,8 @@ export interface KitLook {
   prop: Pick[]
   /** 마을 안쪽 벽 덩어리(천막 · 집 자리)마다 하나 — 덩어리에 맞춰 크기를 잡는다 */
   block?: Pick[]
+  /** 들판의 꽉 찬 3 × 2 덩어리마다 볼거리 하나 (긴 쪽을 맞춘다) */
+  big?: Pick[]
   /** 맵 밖 둘레 (수) */
   out?: { n: number; list: Pick[] }
 }
@@ -44,13 +46,15 @@ export interface KitLook {
 export interface Lod { m: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; x: number; z: number; r: number }
 const CHUNK = 12
 
+export interface Block { x0: number; y0: number; x1: number; y1: number }
+
 export interface Ground {
   w: number
   h: number
   vis: [number, number][]
   crates: [number, number][]
   floors: [number, number][]
-  blocks: { x0: number; y0: number; x1: number; y1: number }[]
+  blocks: Block[]
   isFloor(tx: number, ty: number): boolean
   isWall(tx: number, ty: number): boolean
 }
@@ -65,12 +69,12 @@ const choose = (list: Pick[], r: number): Pick => {
 export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh[]; rest: THREE.InstancedMesh[]; flames: Flame[]; lights: Lamp[]; lods: Lod[]; ready: Promise<unknown> } {
   const flames: Flame[] = []
   const lights: Lamp[] = []
-  type Spot = { x: number; z: number; s: number; r: number; y: number; k: number }
+  type Spot = { x: number; z: number; s: number; r: number; y: number; k: number; wide?: number }
   const bins = [new Map<string, { pick: Pick; at: Spot[] }>(), new Map<string, { pick: Pick; at: Spot[] }>()]
-  const add = (bin: number, pick: Pick, x: number, z: number, salt: number, rot?: number, fit = 1): void => {
+  const add = (bin: number, pick: Pick, x: number, z: number, salt: number, rot?: number, fit = 1, wide?: number): void => {
     const [a, b] = (pick.s ?? [0.9, 1.15]).map((v) => v * fit)
     const e = bins[bin].get(pick.n) ?? { pick, at: [] }
-    e.at.push({ x, z, s: a + (b - a) * hash(Math.round(x * 97), Math.round(z * 89), salt), r: rot ?? hash(Math.round(x * 83), Math.round(z * 79), salt + 1) * 6.283, y: -(pick.sink ?? 0), k: 0.82 + 0.3 * hash(Math.round(x * 61), Math.round(z * 67), salt + 2) })
+    e.at.push({ x, z, s: a + (b - a) * hash(Math.round(x * 97), Math.round(z * 89), salt), r: rot ?? hash(Math.round(x * 83), Math.round(z * 79), salt + 1) * 6.283, y: -(pick.sink ?? 0), k: 0.82 + 0.3 * hash(Math.round(x * 61), Math.round(z * 67), salt + 2), wide })
     bins[bin].set(pick.n, e)
     const s = e.at[e.at.length - 1].s
     if (pick.flame) flames.push({ x, y: pick.flame[0] * s, z, s: pick.flame[1] * s, phase: hash(Math.round(x * 53), Math.round(z * 59), 7) * 10, color: pick.flame[2] })
@@ -92,8 +96,15 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
     })
   }
   g.blocks.forEach((b, i) => {
-    if (!look.block?.length) return
     const [w, d] = [b.x1 - b.x0 + 1, b.y1 - b.y0 + 1]
+    if (look.big) {
+      const p = look.big[i % look.big.length]
+      const [pw, , pd] = KIT_SIZE[p.n] ?? [3, 1, 2]
+      // 짧은 쪽을 맞추고, 긴 쪽이 모자라면 옆으로 조금 늘인다 (보이지 않는 벽이 남지 않게)
+      const fit = Math.min(Math.max(w, d) / pw, Math.min(w, d) / pd) * 1.06
+      add(0, p, b.x0 + w / 2, b.y0 + d / 2, 560, (w > d ? 0 : Math.PI / 2) + (hash(b.x0, b.y0, 561) < 0.5 ? 0 : Math.PI), fit, Math.min(1.3, Math.max(1, Math.max(w, d) / (pw * fit))))
+    }
+    if (!look.block?.length) return
     const n = Math.max(1, Math.round(Math.max(w, d) / Math.min(w, d)))
     for (let k = 0; k < n; k++) {
       const p = look.block[(i + k) % look.block.length]
@@ -155,7 +166,7 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
       wait.push(part.ready)
       const m = new THREE.InstancedMesh(part.geo, part.mat, at.length)
       at.forEach((a, i) => {
-        m.setMatrixAt(i, m4.compose(new THREE.Vector3(a.x, a.y, a.z), q.setFromAxisAngle(up, a.r), new THREE.Vector3(a.s, a.s, a.s)))
+        m.setMatrixAt(i, m4.compose(new THREE.Vector3(a.x, a.y, a.z), q.setFromAxisAngle(up, a.r), new THREE.Vector3(a.s * (a.wide ?? 1), a.s, a.s)))
         m.setColorAt(i, c.setScalar(a.k))
       })
       m.castShadow = !pick.flat

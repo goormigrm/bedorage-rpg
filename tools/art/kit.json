@@ -892,5 +892,15 @@
   "faces": 2500,
   "tex": 512,
   "raw": 1
- }
+ },
+  "d_mauso": {"p": "a small ruined rectangular stone mausoleum chapel, mossy gothic stonework, partly collapsed slate roof, iron door, low and wide", "w": 3.0, "faces": 9000, "fill": 1},
+  "d_trunk": {"p": "a giant fallen hollow ancient tree trunk lying on its side, thick bark, moss, bracket mushrooms, broken roots at one end", "w": 3.0, "faces": 6000, "fill": 2},
+  "d_hut": {"p": "a crooked abandoned swamp witch hut of rotten planks and reed thatch, low and wide, hanging bones and lanterns, small stone base", "w": 3.0, "faces": 10000, "fill": 1, "remesh": 512},
+  "d_maw": {"p": "a demonic altar rock shaped like a giant horned skull half buried in black volcanic stone with glowing lava cracks, low and wide", "w": 3.0, "faces": 7000, "fill": 2},
+  "d_ruinh": {"p": "the burned down ruin of a small stone cottage, charred roof beams, collapsed walls, ash and rubble, low and wide", "w": 3.0, "faces": 9000, "fill": 1},
+  "d_sandbag": {"p": "a low wide trench wall of old burlap sandbags, exactly three sandbags high and two sandbags long, wider than tall, laid like bricks", "w": 1.06, "faces": 1500, "fill": 2},
+  "b_castle": {"p": "a cute inflatable bouncy castle with four round towers, pink, yellow and sky blue, low and wide", "w": 3.0, "faces": 7000, "fill": 2},
+  "b_mushh": {"p": "a cute wide mushroom house with a big red dotted cap roof, round wooden door, tiny windows and flower boxes", "w": 3.0, "faces": 7000, "fill": 1},
+  "b_cakeh": {"p": "a cute gingerbread cookie house with white icing roof edges, candy canes, gumdrops and chocolate door, low and wide", "w": 3.0, "faces": 8000, "fill": 1},
+  "b_carousel": {"p": "a cute small merry-go-round carousel with a striped pastel canopy, round base and three pony figures", "w": 2.7, "faces": 12000, "fill": 1, "remesh": 512}
 }

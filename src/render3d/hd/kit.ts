@@ -19,7 +19,7 @@ export interface KitPart {
 
 const parts = new Map<string, KitPart>()
 /** 스스로 빛나는 것: 색이 짙고 밝은 자리(숯불 · 수정 · 룬 · 용암 금)만 이 세기로 빛난다 */
-const GLOW: Record<string, number> = { d_brazier: 2.6, d_candles: 1.2, d_crystal: 1.8, d_shroom: 1.4, d_lava: 3, d_burnt: 2.6, d_obelisk: 2.4, d_demonp: 1.6, d_egg: 0.7, d_hive: 0.5, d_lamp: 1.6, d_portal: 1.8, d_shrine: 1.8, d_house_a: 1.4, d_house_b: 1.4 }
+const GLOW: Record<string, number> = { d_brazier: 2.6, d_candles: 1.2, d_crystal: 1.8, d_shroom: 1.4, d_lava: 3, d_burnt: 2.6, d_obelisk: 2.4, d_demonp: 1.6, d_egg: 0.7, d_hive: 0.5, d_lamp: 1.6, d_portal: 1.8, d_shrine: 1.8, d_house_a: 1.4, d_house_b: 1.4, d_hut: 1.2, d_maw: 2.6 }
 function addGlow(mat: THREE.MeshStandardMaterial, k: number): void {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGlow = { value: k }
