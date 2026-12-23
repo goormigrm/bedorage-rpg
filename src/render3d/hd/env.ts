@@ -8,6 +8,11 @@ type Air = HdLook['env']
 /** 구운 그림은 그 렌더러 것이다 (대기실 · 판이 렌더러가 다르다) */
 const all = new WeakMap<THREE.WebGLRenderer, Map<Air, THREE.Texture>>()
 
+/** 그래픽 맥락을 잃으면 구운 그림의 내용도 사라진다 — 다시 굽게 */
+export function envForget(gl: THREE.WebGLRenderer): void {
+  all.delete(gl)
+}
+
 export function envFor(gl: THREE.WebGLRenderer, e: Air): THREE.Texture {
   let made = all.get(gl)
   if (!made) all.set(gl, (made = new Map()))

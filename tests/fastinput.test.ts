@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
   leave: null as null | ((id: string) => void),
   inCb: null as null | ((buf: unknown, from: string) => void),
   ch: null as null | Ch,
+  /** 원래 줄이 막힘 (보내기가 끝나지 않는다) */
+  jam: false,
 }))
 vi.mock('trystero', () => ({
   selfId: 'me',
@@ -16,7 +18,7 @@ vi.mock('trystero', () => ({
     makeAction: (name: string) => [
       (buf: Uint8Array, to?: unknown) => {
         if (name === 'in') h.slow.push({ buf, to })
-        return Promise.resolve()
+        return h.jam ? new Promise(() => {}) : Promise.resolve()
       },
       (cb: (buf: unknown, from: string) => void) => {
         if (name === 'in') h.inCb = cb
@@ -53,7 +55,7 @@ describe('입력 전용 빠른 채널', () => {
     const buf = new Uint8Array([1, 2, 3])
     link.sendInput(buf)
     expect(h.ch!.sent.length).toBe(1)
-    expect(h.slow.map((s) => s.to)).toEqual([['a']])
+    expect(h.slow.map((s) => s.to)).toEqual(['a'])
     // 상대가 빠른 채널로 보내면 받은 것으로 친다 → 그 뒤로는 원래 줄을 쓰지 않는다
     h.ch!.onmessage!({ data: new Uint8Array([9, 9]).buffer })
     expect(got.length).toBe(1)
@@ -73,7 +75,22 @@ describe('입력 전용 빠른 채널', () => {
     expect(h.ch!.sent.length).toBe(0)
     h.ch!.close()
     link.sendInput(new Uint8Array([8]))
-    expect(h.slow.map((s) => s.to)).toEqual(['a', ['a']])
+    expect(h.slow.map((s) => s.to)).toEqual(['a', 'a'])
+    link.leave()
+  })
+
+  it('원래 줄이 막힌 사람에게는 천 개까지만 쌓는다 — 끝없이 쌓여 방장 화면이 굳었다 (2026-12-23)', () => {
+    const link = openRoom('TEST03', 'host')
+    h.join!('a')
+    h.jam = true
+    for (let i = 0; i < 5000; i++) link.sendInput(new Uint8Array([1]))
+    expect(h.slow.length).toBe(1000)
+    // 나갔다 다시 오면 새로 센다
+    h.leave!('a')
+    h.join!('a')
+    h.jam = false
+    link.sendInput(new Uint8Array([1]))
+    expect(h.slow.length).toBe(1001)
     link.leave()
   })
 })

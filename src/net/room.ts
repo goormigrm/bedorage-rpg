@@ -426,6 +426,11 @@ export const ROOM_MAX = MAX_PLAYERS
  * 상대 쪽이 아직 안 열었으면 보낸 것이 사라지므로, 상대에게서 이 채널로 처음 받기 전까지는 원래 줄로도 같이 보낸다
  */
 const FAST_IN_ID = 77
+/**
+ * 원래 줄이 막힌 사람에게 쌓아 두는 입력 (자리 넷이면 4초쯤). 넘으면 버린다 — 풀리면 그 사람이 빠진 틱을 다시 달라고 한다(game/peergone.ts).
+ * Trystero 는 막힌 줄마다 기다리는 것을 끝없이 매달아, 망이 막힌 채 시청자 75명이 붙어 있자 방장 화면이 통째로 굳었다 (2026-12-23)
+ */
+const STUCK_MAX = 1000
 
 /**
  * 손님끼리 직접 주고받던 말 가운데 방장이 넘겨주는 것 (2026-12-22): 채팅 · 감정 표현 · 신호 · 방송(말풍선 · 이름 괴물 · 후원 이름표).
@@ -469,9 +474,11 @@ const leftRooms = new WeakSet<Room>()
 
 export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
   // 탭을 닫거나 새로 고칠 때 "나간다" 를 먼저 말한다 — 말없이 끊기면 남은 사람은 연결이 끊긴 것으로 알고 돌아오길 기다린다(game/peergone.ts).
-  // Trystero 도 이때 연결을 거두므로(room.js beforeunload) **그보다 먼저** 걸어야 이 말이 나간다
+  // Trystero 도 이때 연결을 거두므로(room.js beforeunload) **그보다 먼저** 걸어야 이 말이 나간다. 게임 중에는 닫을지 묻느라 beforeunload 가
+  // 여기까지 오지 않는다(main.ts) — 정말 닫히는 때(pagehide)에도 말한다
   const bye = () => link.sendCtl({ t: 'leave' })
-  if (typeof window !== 'undefined') window.addEventListener('beforeunload', bye)
+  const BYE_ON = ['beforeunload', 'pagehide'] as const
+  if (typeof window !== 'undefined') for (const ev of BYE_ON) window.addEventListener(ev, bye)
   const room: Room = joinTrystero(`room-${code}`)
   if (leftRooms.has(room)) {
     // 나간 방을 다시 받았다: 릴레이 구독·방송은 살아 있고 피어 연결은 아래 leave 가 끊어 두었으므로, 상대가 다시 제안하면 이 객체로도 붙는다.
@@ -491,6 +498,8 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
   /** 피어별 빠른 입력 채널 · 그 채널로 받은 적이 있는 피어 (FAST_IN_ID) */
   const fast = new Map<string, RTCDataChannel>()
   const fastHeard = new Set<string>()
+  /** 피어별로 원래 줄에서 아직 못 나간 입력 수 (STUCK_MAX) */
+  const stuck = new Map<string, number>()
   // ---- 되받기 (2026-12-22): 손님끼리 못 붙어도 방장을 거쳐 판이 돌게 ----
   const lackCbs: ((id: string) => void)[] = []
   /** 손님: 방장 · 방장이 알려 준 두 번째 다리(ms — ping far) · 연결은 있는데 입력이 안 오는 사람(내리 잘 온 초) · 그 사람 입력을 마지막으로 받은 때 */
@@ -604,7 +613,7 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
       if (to.length === 0) return
       stats.inSent += to.length
       stats.inSentBytes += buf.byteLength * to.length
-      const slow: string[] = []
+      let slow = 0
       for (const id of to) {
         const ch = fast.get(id)
         const open = ch !== undefined && ch.readyState === 'open'
@@ -615,10 +624,13 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
             /* 닫히는 중 */
           }
         }
-        if (!open || !fastHeard.has(id)) slow.push(id)
+        const n = stuck.get(id) ?? 0
+        if ((open && fastHeard.has(id)) || n >= STUCK_MAX) continue
+        slow++
+        stuck.set(id, n + 1)
+        void sendInRaw(buf, id).catch(closing).finally(() => stuck.has(id) && stuck.set(id, stuck.get(id)! - 1))
       }
-      stats.inSlow += slow.length
-      if (slow.length > 0) sendInRaw(buf, slow).catch(closing)
+      stats.inSlow += slow
     },
     lacking(from) {
       if (role !== 'host' || mesh.size === 0) return NOBODY
@@ -656,7 +668,7 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
     },
     leave() {
       hostId = ''
-      if (typeof window !== 'undefined') window.removeEventListener('beforeunload', bye)
+      if (typeof window !== 'undefined') for (const ev of BYE_ON) window.removeEventListener(ev, bye)
       for (const id of [...fast.keys()]) closeFast(id)
       clearInterval(pingTimer)
       link.detach()
@@ -700,6 +712,7 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
   })
   room.onPeerLeave((id) => {
     peers.delete(id)
+    stuck.delete(id)
     rtts.delete(id)
     suspects.delete(id)
     mesh.delete(id)

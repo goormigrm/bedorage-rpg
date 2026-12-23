@@ -72,7 +72,7 @@ interface Spatial {
 const MAX_LIVE = 56
 const FRAME_BUDGET = 6
 /** 남의 소리 초당 상한 (토큰 통 — 한꺼번에는 FRAME_BUDGET 까지, 오래 두고는 초당 이만큼) */
-const OTHER_PER_SEC = 36
+const OTHER_PER_SEC = 24
 /** 이보다 멀면(px) 남의 소리는 내지 않는다 — 화면 밖 멀리서 나는 소리는 어차피 작다 */
 const FAR_CULL = 760
 /**
@@ -83,6 +83,14 @@ const FAR_CULL = 760
  * 한 틱(16.7ms)보다 짧아 제때 도는 판에서는 아무것도 버리지 않는다
  */
 const STEP_WIN = 0.012
+/**
+ * 잇달아 나는 소리는 몫(토큰)으로 아무거나 버리지 않고 **고르게 솎는다** (ms — 동료 한 명의 총 · 동료의 명중 · 벽에 박힘).
+ * 2026-12-23 사용자: "보스에서 소리가 끊기는 현상" — 보스전은 넷이 한 놈을 쉬지 않고 쏴 총 · 명중이 초당 65개인데 몫은 36개(가벼운 소리 20개)라,
+ * 동료 총소리 셋 중 둘 · 내 명중음 넷 중 셋이 아무 때나 빠져 뚝뚝 끊겼다(윈도우 크롬 계측)
+ */
+const EVEN: { [type: string]: number } = { fire: 95, mhit: 78, wall: 95 }
+/** 구운 보스 대사의 끝 여운(메아리 · 잔향) 초 */
+const LINE_TAIL = 3.6
 /** 버리지 않는 소리 (드물고 중요하다) */
 const KEEP = new Set(['start', 'over', 'levelup', 'death', 'down', 'revive', 'respawn', 'loot', 'pickup', 'equip', 'drop', 'questDone', 'portalOpen', 'stagger', 'riftOpen', 'riftBoss', 'riftDone', 'mastery', 'curse'])
 /**
@@ -113,7 +121,6 @@ export class Sfx {
   private bgmGain: GainNode | null = null
   private noise: AudioBuffer | null = null
   private mutedFlag: boolean
-  private lastWall = 0
   /** 같은 종류 괴물 소리의 마지막 시각 (휘두르기 · 투사체 · 맞음 · 폭발) */
   private lastSwipe = 0
   private lastMShot = 0
@@ -127,6 +134,8 @@ export class Sfx {
   private stepKinds = new Map<string, number>()
   private stepNext = new Map<string, number>()
   private stepBudget = 0
+  /** 고르게 솎는 소리(EVEN)의 마지막 시각 — 총은 사람마다 */
+  private evenAt = new Map<string, number>()
   /** 몬스터 소리 되풀이 제한 (무리 전투에서 같은 소리가 수십 번 겹치면 귀가 아프다) */
   private lastMHit = 0
   private lastMDeath = 0
@@ -142,7 +151,7 @@ export class Sfx {
   private kindVoice = new Map<number, number>()
   private lastBossRoar = 0
   private nextIdle = 0
-  /** 보스 대사 소리 (public/voice/boss_<종류>.wav) · 받는 중 · 긴 잔향 임펄스 (처음 쓸 때 만든다) */
+  /** 보스 대사 소리 (public/voice/boss_<종류>.wav 를 bakeLine 으로 가공해 구운 것) · 받는 중 · 긴 잔향 임펄스 (처음 쓸 때 만든다) */
   private lineBufs = new Map<number, AudioBuffer | null>()
   private lineLoading = new Set<number>()
   private verbIr: AudioBuffer | null = null
@@ -167,13 +176,15 @@ export class Sfx {
   private volOff: (() => void) | null = null
   /**
    * 가벼운 소리 (2026-09-25 사용자 고른 개선 11 — "느린 PC 에서 소리가 끊길 수 있다"): 동시 음원 · 초당 개수를 줄이고,
-   * 괴물 소리 간격을 늘리고 옆 소리(가만히 있는 괴물의 그르릉)를 끄고, 그르릉을 한 겹으로. 자동 화질이 가장 낮은 단계로 내려가거나
-   * 브라우저가 소리 끊김(underrun)을 자꾸 알리면 켜진다(그 판 동안).
+   * 괴물 소리 간격을 늘리고 옆 소리(가만히 있는 괴물의 그르릉)를 끄고, 그르릉을 한 겹으로. 자동 화질이 가장 낮은 단계인 동안,
+   * 또는 브라우저가 소리 끊김(underrun)을 자꾸 알리면 그 판 내내.
    */
   private lite = false
+  private weak = false
   private underrunAt = -1
   private underrunPrev = 0
   setLite(on: boolean): void {
+    on ||= this.weak
     if (this.lite === on) return
     this.lite = on
     if (on) console.info('[소리] 가벼운 소리로 — 동시 음원 · 괴물 소리를 줄입니다')
@@ -188,7 +199,7 @@ export class Sfx {
     if (typeof n !== 'number') return
     const now = performance.now()
     if (this.underrunAt < 0 || now - this.underrunAt > 2000) {
-      if (this.underrunAt >= 0 && n - this.underrunPrev >= 3) this.setLite(true)
+      if (this.underrunAt >= 0 && n - this.underrunPrev >= 3) this.setLite((this.weak = true))
       this.underrunAt = now
       this.underrunPrev = n
     }
@@ -251,10 +262,11 @@ export class Sfx {
   private ensure(): boolean {
     if (this.ctx) return true
     if (typeof AudioContext === 'undefined') return false
-    // 버퍼를 한 단계 넉넉하게 (2026-09-23 — 괴물이 몰려 CPU 가 바쁠 때 소리가 끊기던 것). 효과음이 20ms 안팎 늦는 대신 덜 끊긴다
+    // 버퍼를 한 단계 넉넉하게 (2026-09-23 — 괴물이 몰려 CPU 가 바쁠 때 소리가 끊기던 것). 효과음이 20ms 안팎 늦는 대신 덜 끊긴다.
+    // 초로 적는다 — 'balanced' 는 윈도우 크롬에서 'interactive' 와 똑같은 10ms 였다 (2026-12-23 계측)
     let ctx: AudioContext
     try {
-      ctx = new AudioContext({ latencyHint: 'balanced' })
+      ctx = new AudioContext({ latencyHint: 0.02 })
     } catch {
       ctx = new AudioContext()
     }
@@ -420,10 +432,11 @@ export class Sfx {
       this.stepKinds.clear()
     }
     this.stepNext.clear()
-    const who = (e: SimEvent): number => 1 << (((('p' in e ? (e.p as number) : -1) | 0) + 1) & 31)
+    const from = (e: SimEvent): number => ('p' in e ? (e.p as number) : e.type === 'mhit' ? e.by : -1)
+    const who = (e: SimEvent): number => 1 << (((from(e) | 0) + 1) & 31)
     for (const e of events) this.stepNext.set(e.type, (this.stepNext.get(e.type) ?? 0) | who(e))
     const maxLive = this.lite ? 32 : MAX_LIVE
-    const perSec = this.lite ? 20 : OTHER_PER_SEC
+    const perSec = this.lite ? 14 : OTHER_PER_SEC
     // 듣는 위치: 나, 관전이면 산 사람들의 중심
     let lx = 0
     let ly = 0
@@ -457,8 +470,8 @@ export class Sfx {
         this.dropped++
         continue
       }
-      // 남의 소리는 한 프레임 6개 · 초당 36개 · 동시에 56개까지 (내 소리와 드문 중요한 소리는 늘 낸다)
-      const mineEv = 'p' in e && e.p === localPlayer
+      // 남의 소리는 한 프레임 6개 · 초당 24개 · 동시에 56개까지 (내 소리 · 내 명중음과 드문 중요한 소리는 늘 낸다)
+      const mineEv = localPlayer >= 0 && from(e) === localPlayer
       if (!mineEv && MONSTER_VOICE.has(e.type)) {
         const ex = (e as { x?: number }).x
         const ey = (e as { y?: number }).y
@@ -471,12 +484,17 @@ export class Sfx {
         const ex = (e as { x?: number }).x
         const ey = (e as { y?: number }).y
         const far = typeof ex === 'number' && typeof ey === 'number' && Number.isFinite(ex) && Number.isFinite(ey) && Math.hypot(ex - lx, ey - ly) > FAR_CULL
-        if (far || this.live > maxLive || budget <= 0 || this.tokens < 1) {
+        const gap = EVEN[e.type]
+        const slot = e.type === 'fire' ? `fire${e.p}` : e.type
+        if (far || this.live > maxLive || (gap ? tnow - (this.evenAt.get(slot) ?? -1e9) < gap * (this.lite ? 1.6 : 1) : budget <= 0 || this.tokens < 1)) {
           this.dropped++
           continue
         }
-        budget--
-        this.tokens -= 1
+        if (gap) this.evenAt.set(slot, tnow)
+        else {
+          budget--
+          this.tokens -= 1
+        }
       }
       switch (e.type) {
         case 'fire':
@@ -719,19 +737,18 @@ export class Sfx {
           // 근접(바이올린 · 검 · 후라이팬)은 무기에 맞는 타격음 — 한 번 휘둘러 여럿을 쳐도 한 번만 (2026-09-19 손맛)
           const by = e.by >= 0 ? state.players[e.by] : undefined
           const mw = by ? WEAPONS[by.weapon] : undefined
+          // 남의 명중은 위에서 이미 솎았다(EVEN) — 시각을 같이 쓰면 남의 명중이 내 명중음을 지웠다
           if (mw?.melee) {
-            if (now - this.lastMelee > 90) {
-              this.lastMelee = now
-              this.meleeHit(sp(e.x, e.y), e.crit, mw.family)
-              if (e.by === localPlayer) this.hitTick(e.crit)
-            }
+            if (mineEv && now - this.lastMelee <= 90) break
+            if (mineEv) this.lastMelee = now
+            this.meleeHit(sp(e.x, e.y), e.crit, mw.family)
+            if (mineEv) this.hitTick(e.crit)
             break
           }
-          // 치명타는 늘 들리게, 보통 명중은 35ms 에 한 번
-          if (e.crit || now - this.lastMHit > 35) {
-            this.lastMHit = now
-            this.hit(sp(e.x, e.y), e.crit, e.by === localPlayer)
-          }
+          // 내 치명타는 늘 들리게, 보통 명중은 35ms 에 한 번
+          if (mineEv && !e.crit && now - this.lastMHit <= 35) break
+          if (mineEv) this.lastMHit = now
+          this.hit(sp(e.x, e.y), e.crit, mineEv)
           break
         }
         case 'mdeath': {
@@ -863,14 +880,9 @@ export class Sfx {
         case 'reload':
           this.reload(at(e.p))
           break
-        case 'wall': {
-          const now = performance.now()
-          if (now - this.lastWall > 40) {
-            this.lastWall = now
-            this.wall(sp(e.x, e.y))
-          }
+        case 'wall':
+          this.wall(sp(e.x, e.y))
           break
-        }
         case 'drop': {
           const b = this.bus(sp(e.x, e.y), 0.5)
           if (this.sample('drop', b.node, b.t0, 0.58)) break
@@ -1824,6 +1836,7 @@ export class Sfx {
     void fetch(`${import.meta.env.BASE_URL}voice/boss_${kind}${intro ? '_in' : ''}${isBright() ? '_b' : ''}.wav`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((a) => ctx.decodeAudioData(a))
+      .then((b) => this.bakeLine(b, kind))
       .then((b) => this.lineBufs.set(key, b))
       .catch(() => this.lineBufs.set(key, null))
       .finally(() => this.lineLoading.delete(key))
@@ -1842,61 +1855,89 @@ export class Sfx {
     const buf = this.lineBufs.get(this.lineKey(kind, intro))
     if (!buf) return false
     const ctx = this.ctx
+    const out = ctx.createGain()
+    out.gain.value = volumes().boss
+    out.connect(this.master!)
+    this.intensity = 1
+    // 영상 도구(오프라인)는 날것의 대사를 넣어 준다 — 그 자리에서 가공
+    if (typeof (ctx as unknown as { startRendering?: unknown }).startRendering === 'function') {
+      this.lineGraph(ctx, buf, kind, out, ctx.currentTime + 0.05)
+      return true
+    }
+    const t0 = ctx.currentTime + 0.05
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    src.connect(out)
+    src.onended = () => out.disconnect()
+    src.start(t0)
+    // 대사 동안 배경음을 줄였다가 되돌린다 (2026-10-08 퀄리티 5단계 — 대사가 음악에 묻히지 않게). 툭 끊기듯 들리지 않게 서서히 · 절반쯤까지만 (2026-12-23)
+    if (this.bgmGain) {
+      const g = this.bgmGain.gain
+      const base = BGM_LEVEL * volumes().bgm
+      g.setTargetAtTime(base * 0.45, t0, 0.25)
+      g.setTargetAtTime(base, t0 + (buf.duration - LINE_TAIL) / (this.lineOf(kind).sub ? 2 : 1) + 0.3, 0.6)
+    }
+    return true
+  }
+
+  /** 대사를 미리 가공해 소리 하나로 굽는다 (2026-12-23) — 전에는 싸우는 내내 3초 잔향 · 메아리 · 찌그러뜨리기를 그 자리에서 계산해 보스전 소리 계산의 1/4 을 썼다 */
+  private bakeLine(buf: AudioBuffer, kind: number): Promise<AudioBuffer> {
+    const P = this.lineOf(kind)
+    const off = new OfflineAudioContext(2, Math.ceil(((buf.duration / P.rate) * (P.sub ? 2 : 1) + LINE_TAIL) * buf.sampleRate), buf.sampleRate)
+    this.lineGraph(off, buf, kind, off.destination, 0)
+    return off.startRendering()
+  }
+
+  private lineOf(kind: number): { rate: number; echo: number; fb: number; ring: number; sub: boolean; low: number; vol: number } {
     const id = MONSTER_LIST[kind]?.id
     // 밝은 분위기: 음을 내리지 않고 · 메아리 · 잔향 · 거친 맛을 줄여 또랑또랑하게 (게임 쇼 진행자처럼)
-    const bright = isBright()
-    const P = bright
+    return isBright()
       ? { rate: 1.0, echo: 0.16, fb: 0.22, ring: 0, sub: false, low: 0, vol: 0.8 }
       : id === 'lord' ? { rate: 0.66, echo: 0.38, fb: 0.5, ring: 32, sub: true, low: 9, vol: 0.5 }
       : id === 'warden' ? { rate: 0.74, echo: 0.3, fb: 0.45, ring: 38, sub: true, low: 8, vol: 0.55 }
       : id === 'queen' ? { rate: 0.92, echo: 0.34, fb: 0.5, ring: 0, sub: false, low: 3, vol: 0.75 }
       : { rate: 0.8, echo: 0.26, fb: 0.42, ring: 0, sub: false, low: 7, vol: 0.6 }
-    const t0 = ctx.currentTime + 0.05
+  }
+
+  private lineGraph(ctx: BaseAudioContext, buf: AudioBuffer, kind: number, dest: AudioNode, t0: number): void {
+    const bright = isBright()
+    const P = this.lineOf(kind)
     const len = buf.duration / P.rate
-    // 대사 동안 배경음을 줄였다가 되돌린다 (2026-10-08 퀄리티 5단계 — 대사가 음악에 묻히지 않게). 영상(오프라인)은 건드리지 않는다
-    if (this.bgmGain && typeof (ctx as unknown as { startRendering?: unknown }).startRendering !== 'function') {
-      const g = this.bgmGain.gain
-      const base = BGM_LEVEL * volumes().bgm
-      g.setTargetAtTime(base * 0.3, t0, 0.08)
-      g.setTargetAtTime(base, t0 + len + 0.3, 0.5)
-    }
-    const parts: AudioNode[] = []
-    const mk = <T extends AudioNode>(n: T): T => (parts.push(n), n)
-    const input = mk(ctx.createGain())
-    const lowS = mk(ctx.createBiquadFilter())
+    const input = ctx.createGain()
+    const lowS = ctx.createBiquadFilter()
     lowS.type = 'lowshelf'
     lowS.frequency.value = 220
     lowS.gain.value = P.low
-    const highS = mk(ctx.createBiquadFilter())
+    const highS = ctx.createBiquadFilter()
     highS.type = 'highshelf'
     highS.frequency.value = 3800
     highS.gain.value = bright ? 2 : -6
-    const shaper = mk(ctx.createWaveShaper())
+    const shaper = ctx.createWaveShaper()
     const curve = new Float32Array(1024)
     const drive = bright ? 1.1 : 2.4
     for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(drive * ((i / (curve.length - 1)) * 2 - 1))
     shaper.curve = curve
     shaper.oversample = '2x'
-    const out = mk(ctx.createGain())
-    out.gain.value = P.vol * volumes().boss // 넷의 크기를 맞춘다 (낮은 목소리를 깐 군주 · 관리인이 더 크다 — 꼭짓점 0.9 안팎)
-    out.connect(this.master!)
+    const out = ctx.createGain()
+    out.gain.value = P.vol // 넷의 크기를 맞춘다 (낮은 목소리를 깐 군주 · 관리인이 더 크다 — 꼭짓점 0.9 안팎)
+    out.connect(dest)
     input.connect(lowS)
     lowS.connect(highS)
     highS.connect(shaper)
     // 마른 소리
-    const dry = mk(ctx.createGain())
+    const dry = ctx.createGain()
     dry.gain.value = 0.8
     shaper.connect(dry)
     dry.connect(out)
     // 메아리: 되먹임 딜레이 (고리 안의 저역 통과 — 되먹일수록 어두워진다)
-    const dl = mk(ctx.createDelay(1.5))
+    const dl = ctx.createDelay(1.5)
     dl.delayTime.value = P.echo
-    const fbLp = mk(ctx.createBiquadFilter())
+    const fbLp = ctx.createBiquadFilter()
     fbLp.type = 'lowpass'
     fbLp.frequency.value = 2200
-    const fb = mk(ctx.createGain())
+    const fb = ctx.createGain()
     fb.gain.value = P.fb
-    const echo = mk(ctx.createGain())
+    const echo = ctx.createGain()
     echo.gain.value = bright ? 0.3 : 0.55
     shaper.connect(dl)
     dl.connect(fbLp)
@@ -1905,39 +1946,35 @@ export class Sfx {
     fbLp.connect(echo)
     echo.connect(out)
     // 긴 잔향
-    const conv = mk(ctx.createConvolver())
-    conv.buffer = this.reverbIr()
-    const wet = mk(ctx.createGain())
+    const conv = ctx.createConvolver()
+    conv.buffer = this.reverbIr(ctx)
+    const wet = ctx.createGain()
     wet.gain.value = bright ? 0.28 : 0.8
     shaper.connect(conv)
     conv.connect(wet)
     wet.connect(out)
     // 목소리들: 본 목소리 · 살짝 어긋난 둘째(두껍게) · (군주 · 관리인) 한 옥타브 아래
-    const src = (rate: number, gain: number, delay: number, dest: AudioNode) => {
+    const src = (rate: number, gain: number, delay: number) => {
       const s = ctx.createBufferSource()
       s.buffer = buf
       s.playbackRate.value = rate
       const g = ctx.createGain()
       g.gain.value = gain
       s.connect(g)
-      g.connect(dest)
-      parts.push(s, g)
+      g.connect(input)
       s.start(t0 + delay)
-      return s
     }
-    src(P.rate, 1, 0, input)
-    src(P.rate * 1.013, 0.5, 0.022, input)
-    if (P.sub) src(P.rate * 0.5, 0.32, 0, input)
+    src(P.rate, 1, 0)
+    src(P.rate * 1.013, 0.5, 0.022)
+    if (P.sub) src(P.rate * 0.5, 0.32, 0)
     // 낮은 울렁임 (링 변조): 목소리에 낮은 사인을 곱한 것을 조금 섞는다
-    let osc: OscillatorNode | null = null
     if (P.ring > 0) {
-      const rm = mk(ctx.createGain())
+      const rm = ctx.createGain()
       rm.gain.value = 0
-      osc = ctx.createOscillator()
+      const osc = ctx.createOscillator()
       osc.frequency.value = P.ring
       osc.connect(rm.gain)
-      parts.push(osc)
-      const rmOut = mk(ctx.createGain())
+      const rmOut = ctx.createGain()
       rmOut.gain.value = 0.45
       input.connect(rm)
       rm.connect(rmOut)
@@ -1945,16 +1982,10 @@ export class Sfx {
       osc.start(t0)
       osc.stop(t0 + len * (P.sub ? 2 : 1) + 4)
     }
-    // 메아리 · 잔향 꼬리까지 끝나면 끊는다 (실시간만 — 영상은 한 번 그리고 끝)
-    const offline = typeof (ctx as unknown as { startRendering?: unknown }).startRendering === 'function'
-    if (!offline) window.setTimeout(() => parts.forEach((n) => n.disconnect()), (len * (P.sub ? 2 : 1) + 5) * 1000)
-    this.intensity = 1
-    return true
   }
 
   /** 잔향 임펄스 3.2초 (좌우 따로 흩어지는 잡음이 점점 잦아든다 — 한 번 만들어 둔다) */
-  private reverbIr(): AudioBuffer {
-    const ctx = this.ctx!
+  private reverbIr(ctx: BaseAudioContext): AudioBuffer {
     if (this.verbIr && this.verbIr.sampleRate === ctx.sampleRate) return this.verbIr
     const n = Math.floor(ctx.sampleRate * 3.2)
     const ir = ctx.createBuffer(2, n, ctx.sampleRate)
@@ -2211,7 +2242,7 @@ export class Sfx {
     this.amb ??= new Music(this.ctx, this.bgmGain, (n) => `${import.meta.env.BASE_URL}sfx/${n}_0.ogg`)
     const { music, amb } = this.bgmNow()
     this.music.play(music, this.boss > 0 || this.fighting ? 1.2 : 3)
-    this.amb.play(this.lite ? null : amb)
+    this.amb.play(amb)
   }
 
   dispose(): void {

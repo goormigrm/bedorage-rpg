@@ -198,6 +198,8 @@ export class LocalInput {
       e.preventDefault()
     }
     const mu = (e: MouseEvent) => {
+      // 마우스 옆 단추(뒤로 · 앞으로)는 브라우저가 앞 페이지로 가 버린다 — 하던 판이 그대로 꺼졌다 (2026-12-23)
+      if (e.button > 2) e.preventDefault()
       this.mouseDown.delete(e.button)
     }
     const cm = (e: Event) => e.preventDefault()

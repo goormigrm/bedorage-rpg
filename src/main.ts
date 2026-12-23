@@ -3,7 +3,7 @@
 import type { Session, SessionConfig } from './game/session'
 import { restoreFromMirror } from './game/save'
 import { openLobby } from './net/room'
-import { Lobby } from './ui/lobby'
+import { Lobby, NO_3D } from './ui/lobby'
 import { connect, handleOAuthRedirect, hasToken, setOnLoginDone } from './net/chzzk'
 import { loadStreamCfg, saveStreamCfg } from './game/stream'
 import { installDevKey } from './game/devmode'
@@ -41,6 +41,14 @@ installDevKey()
 const lobbyLink = openLobby()
 let lobby: Lobby | null = null
 let session: Session | null = null
+// 게임 중에는 창을 닫기 전에 묻는다 (2026-12-23 방송 다운 점검): 앞으로 가며(W) Ctrl 을 잘못 누르면 크롬이 그 자리에서 탭을 닫았다.
+// 묻기만 했는데 방을 떠나지 않게 여기서 멈춘다 (Trystero 가 같은 신호에 연결을 거둔다 — 그래서 방에 들어가기 전에 먼저 건다)
+window.addEventListener('beforeunload', (e) => {
+  if (!session?.playing) return
+  e.returnValue = true // 옛 크롬(119 앞)
+  e.preventDefault()
+  e.stopImmediatePropagation()
+})
 
 function showLobby(): void {
   session?.dispose()
@@ -71,6 +79,11 @@ function startSession(cfg: Omit<SessionConfig, 'onExit' | 'onRestart'>): void {
     session = new Session(app, { ...cfg, onExit: showLobby, onRestart: startSession })
     // 스크린샷·GIF 를 뜰 때(?shot=1)만 세션을 밖에 내놓는다 — 장면 연출용(자리 옮기기, 조준점 계산). 평소엔 없다
     if (location.search.includes('shot=1')) (window as unknown as { __session: Session }).__session = session
+  }).catch((e) => {
+    // 게임 코드를 못 받았거나(망) 3D 를 못 열면 전에는 까만 화면에 그대로 멈췄다 — 까닭을 말하고 로비로
+    reportError(e)
+    showLobby()
+    lobby?.status(/webgl/i.test(String(e)) ? NO_3D : '게임을 열지 못했습니다 — 새로 고침(F5) 한 뒤 다시 시작해 주세요', 'bad')
   })
 }
 
@@ -98,7 +111,8 @@ setTimeout(hideBoot, 8000)
 // 세이브 거울(IndexedDB): localStorage 가 비었으면 되살린 뒤 로비를 연다 (2026-09-25 — 캐릭터가 통째로 사라지지 않게)
 const bootMsg = document.getElementById('boot-msg')
 if (bootMsg) bootMsg.textContent = '글꼴 · 세이브 준비 중…'
-void Promise.all([restoreFromMirror().catch(() => false), fontsReady().catch(() => undefined)])
+// 저장소가 답하지 않아도 3초 뒤에는 연다
+void Promise.all([Promise.race([restoreFromMirror().catch(() => false), new Promise<boolean>((r) => setTimeout(r, 3000, false))]), fontsReady().catch(() => undefined)])
   .then(([restored]) => {
     showLobby()
     if (restored) console.info('[세이브] 브라우저 저장소가 비어 있어 IndexedDB 의 한 벌로 되살렸습니다')

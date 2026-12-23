@@ -1,6 +1,6 @@
 // 2026-10-22 사용자: "몹들이 굳이 근처를 안 가더라도 소리를 듣고 다 몰려오게" · "탱커한테 맞으면 몹들이 어그로가 끌려서 공격"
 import { describe, expect, it } from 'vitest'
-import { BTN_FIRE, Input } from '../src/core/input'
+import { CMD_DONATE, BTN_FIRE, Input } from '../src/core/input'
 import { GameMap, TILE, TILE_FLOOR, buildMap } from '../src/core/map'
 import { MONSTER_LIST } from '../src/core/monsters'
 import { makeMonster } from '../src/core/dungeon'
@@ -82,6 +82,30 @@ describe('괴물 어그로', () => {
     }
     expect(rushed).toBe(true)
     expect(asleep()).toBe(0)
+  })
+
+  // 2026-12-23 방송 다운 점검: 소환한 괴물을 처음 수에도 더해, 후원이 이어지면 25% 문턱이 올라가 손대지 않은 맵의 괴물이 통째로 몰려왔다
+  it('후원으로 부른 괴물이 아무리 많아도 원래 괴물이 그대로면 몰려오지 않는다', () => {
+    const map = buildAreaMap(93, 1)
+    const s = createState({ area: 1, seed: 93, chars: ['chim'] }, map)
+    const total = s.monstersTotal
+    let rushed = false
+    let summons = 0
+    for (let k = 0; k < 60; k++) {
+      delete s.players[0].donT
+      // 후원 1번 = 좀비 떼 열
+      step(s, map, [{ ...idle(), cmd: CMD_DONATE, arg: 1 | ((k & 15) << 4) }])
+      summons += s.monsters.filter((m) => m.sum !== undefined).length
+      for (let t = 0; t < 31; t++) {
+        s.players[0].hp = s.players[0].maxHp
+        step(s, map, [idle()])
+        if (s.events.some((e) => e.type === 'rush')) rushed = true
+      }
+      s.monsters = s.monsters.filter((m) => m.sum === undefined)
+    }
+    expect(summons).toBeGreaterThan(total)
+    expect(s.monstersTotal).toBe(total)
+    expect(rushed).toBe(false)
   })
 
   // 2026-10-22 사용자: "보스방에서 보스로 강제 시야 전환될 때 다른 졸개 몬스터들은 정지"

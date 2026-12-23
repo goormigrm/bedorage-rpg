@@ -10,21 +10,37 @@ onmessage = (e) => {
 }
 `
 
+/**
+ * 워커가 말이 없으면 본 화면의 타이머가 대신 부른다 (2026-12-23): PC 가 바쁘면 크롬이 워커를 몇 분씩 못 돌리거나 아예 못 띄웠는데,
+ * 그림은 그대로 그려져 **화면은 살아 있고 판만 멈춘 채** 그대로였다. 가려진 탭에서는 1초에 한 번뿐이지만 멈추는 것보다 낫다
+ */
 export class Ticker {
   private worker: Worker | null = null
-  private fallback: ReturnType<typeof setInterval> | undefined
+  private timer: ReturnType<typeof setInterval> | undefined
+  /** 워커가 마지막으로 말한 때 */
+  private heard = 0
 
   constructor(private cb: () => void, private ms = 16) {}
 
   start(): void {
+    this.heard = performance.now()
     try {
       const blob = new Blob([WORKER_SRC], { type: 'application/javascript' })
       this.worker = new Worker(URL.createObjectURL(blob))
-      this.worker.onmessage = () => this.cb()
+      this.worker.onmessage = () => {
+        this.heard = performance.now()
+        this.cb()
+      }
       this.worker.postMessage(this.ms)
     } catch {
-      this.fallback = setInterval(() => this.cb(), this.ms)
+      this.heard = -Infinity
     }
+    this.timer = setInterval(this.poke, this.ms)
+  }
+
+  /** 워커가 말이 없으면 지금 부른다 (판은 그리기 앞에서도 — 바쁜 PC 에서는 타이머만으로 모자란다) */
+  poke = (): void => {
+    if (performance.now() - this.heard > this.ms * 3 + 100) this.cb()
   }
 
   stop(): void {
@@ -33,8 +49,7 @@ export class Ticker {
       this.worker.terminate()
       this.worker = null
     }
-    clearInterval(this.fallback)
-    this.fallback = undefined
+    clearInterval(this.timer)
   }
 }
 

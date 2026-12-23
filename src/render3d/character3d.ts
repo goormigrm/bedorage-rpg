@@ -87,8 +87,10 @@ export interface CharacterRig {
  * "Cannot read properties of undefined (reading 'isReady')" 로 죽고 그 컴파일은 끝나지 않는다 — 싸운 뒤 봇이 장비를 갈아 끼는 것과 지역 이동 · 3인칭 전환이 겹칠 때 났다.
  * 렌더러가 "도는 컴파일이 끝난 뒤에" 로 바꿔 건다. 로비처럼 비동기 컴파일이 없는 곳은 바로 지운다
  */
-let laterDispose: (f: () => void) => void = (f) => f()
-export function setRigDisposer(fn: (f: () => void) => void): void {
+const atOnce = (f: () => void): void => f()
+let laterDispose = atOnce
+/** 비우면 바로 지운다 (렌더러가 안에서 만든 함수를 넘기면 그 함수가 버린 렌더러를 붙든다) */
+export function setRigDisposer(fn = atOnce): void {
   laterDispose = fn
 }
 

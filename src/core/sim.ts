@@ -1765,6 +1765,10 @@ export function step(state: GameState, maps: MapSource, inputs: Input[]): void {
   stepping = true
   try {
     stepAll(state, mapOf, inputs, typeof maps !== 'function')
+  } catch (e) {
+    // 하다 만 일이 다음 틱으로 넘어가지 않게 (부르는 쪽이 이 틱을 건너뛴다)
+    booms.length = spawns.length = moves.length = 0
+    throw e
   } finally {
     stepping = false
     bindPrimary(state)
@@ -3973,8 +3977,8 @@ function summon(state: GameState, map: GameMap, p: PlayerState, tier: number, se
     m.aim = atan2A(p.y - m.y, p.x - m.x)
     m.sum = seq + 1
     m.sumBy = p.id
+    // 처음 수(monstersTotal)에는 넣지 않는다 — 넣으면 후원이 이어질수록 몰려오기(rushLeft)의 25% 문턱이 올라가, 10분 방송에 맵의 괴물이 통째로 몰려왔다 (2026-12-23)
     state.monsters.push(m)
-    state.monstersTotal++
     return m
   }
   let lead: Monster

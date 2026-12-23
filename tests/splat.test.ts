@@ -15,8 +15,10 @@ describe('바닥 섞기 지도 나눠 만들기', () => {
     const once = makeSplat(map, opt, false)
     expect(prep()).toBeGreaterThan(50)
     const pre = makeSplat(map, opt, false)
-    expect(pre.mix.image.data).toEqual(once.mix.image.data)
-    expect(pre.mask.image.data).toEqual(once.mask.image.data)
+    // 값 하나하나를 toEqual 로 견주면 2초 넘게 걸려, PC 가 바쁠 때 시간 초과로 떨어졌다
+    const same = (a: ArrayBufferView, b: ArrayBufferView) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength))
+    expect(same(pre.mix.image.data as Uint8Array, once.mix.image.data as Uint8Array)).toBe(true)
+    expect(same(pre.mask.image.data as Uint8Array, once.mask.image.data as Uint8Array)).toBe(true)
     expect(makeSplat(map, opt, false)).not.toBe(pre)
   })
 

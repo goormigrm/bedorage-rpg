@@ -64,6 +64,8 @@ const PREP_START = 2500
 const PREP_SLOW_DT = 0.034
 const PREP_BACKOFF = 600
 
+const IDLE: Input = { mx: 0, my: 0, aim: 0, buttons: 0, char: 0 }
+
 export interface SessionConfig {
   mode: 'solo' | 'p2p'
   /** 인원 = 길이. 인덱스가 플레이어 번호 */
@@ -760,23 +762,38 @@ export class Session {
    * 보이지 않는 채로 죽었다 (2026-12-23). 저장해 두고, 되살아날 때까지 덮개 때와 같은 보호를 받으며 서 있는다. 안 되살아나면 새로 고침을 권한다
    */
   private glLost = false
-  private glTimer: ReturnType<typeof setTimeout> | undefined
+  private glLostAt = 0
+  /** 지금 떠 있는 창이 "그래픽 장치가 멈췄습니다" 인가 (되살아나면 이 창만 닫는다) */
+  private glBox = false
   private onGlLost = (): void => {
     if (this.disposed) return
     this.glLost = true
+    this.glLostAt = performance.now()
     this.saveMine(false)
     this.input.queueCmd(CMD_SKIN, 0)
-    clearTimeout(this.glTimer)
-    this.glTimer = setTimeout(() => {
-      this.glTimer = undefined
-      if (this.glLost && !this.disposed) this.showOverlay('그래픽 장치가 멈췄습니다', '키운 것은 저장했습니다. 새로 고침하면 이어서 할 수 있습니다.', [{ label: '새로 고침', primary: true, onClick: () => location.reload() }])
-    }, 8000)
+  }
+  /** 8초가 지나도 안 되살아나면 권한다 — 창을 닫아도 아직이면 다시 (전에는 한 번뿐이라 닫으면 보이지 않는 채로 맞아 죽었다) */
+  private checkGlLost(now: number): void {
+    if (!this.glLost || now - this.glLostAt < 8000 || !this.overlay.hidden) return
+    this.askReload('그래픽 장치가 멈췄습니다')
+    this.glBox = true
+  }
+  private askReload(title: string): void {
+    this.saveMine(false)
+    this.canClose = true
+    this.showOverlay(title, '키운 것은 저장했습니다. 새로 고침하면 이어서 할 수 있습니다.', [{ label: '새로 고침', primary: true, onClick: () => location.reload() }])
+  }
+  private canClose = false
+  /** 게임 중이라 창을 닫을 때 한 번 물어야 하나 (main.ts beforeunload) */
+  get playing(): boolean {
+    return !this.disposed && !this.canClose && this.state.phase !== 'over'
   }
   private onGlBack = (): void => {
     if (this.disposed) return
+    this.guard(() => this.renderer.restore())
     this.glLost = false
-    if (this.glTimer) clearTimeout(this.glTimer)
-    else this.hideOverlay()
+    this.canClose = false
+    if (this.glBox && !this.overlay.hidden) this.hideOverlay()
     gfxLost(this.gfx, performance.now())
     this.applyGfxLevel()
   }
@@ -1121,8 +1138,17 @@ export class Session {
     return this.arena ? makePvpBot(seed) : makeBot(seed)
   }
 
-  /** 봇 입력 (던전 동료 · 투기장 상대) */
+  /** 봇 입력. 봇 판단이 예외를 내도 그 봇만 가만히 선다 — 입력이 없으면 락스텝이 그 자리를 영영 기다린다 */
   private botFor(i: number, diff: Difficulty): Input {
+    try {
+      return this.botThink(i, diff)
+    } catch (e) {
+      reportError(e)
+      return IDLE
+    }
+  }
+  /** 봇 입력 (던전 동료 · 투기장 상대) */
+  private botThink(i: number, diff: Difficulty): Input {
     const a = this.state.players[i]?.area ?? 0
     const v = areaView(this.state, a)
     if (this.arena) return pvpBotInput(v, this.mapOf(a), i, this.bots[i] as PvpBotMemory, diff)
@@ -1160,8 +1186,9 @@ export class Session {
     // 느린 기기(내장 그래픽)는 해상도보다 그림자 맵 · 후처리 · 모형의 면 수가 더 무겁다.
     // 판 도중이면 새 설정의 셰이더를 먼저 나눠 만들고 바꾼다 (renderer setQuality — 바로 바꾸면 장면 전체를 다시 컴파일하며 1 ~ 2초 멈췄다)
     this.renderer.setQuality(step.rich, step.rich, step.lite)
-    // 소리도 가볍게 (2026-09-25 개선 11 — 소리가 늘어 느린 PC 에서 끊길 수 있다)
-    if (step.lite) this.sfx.setLite(true)
+    // 가장 낮은 단계에서는 소리도 가볍게 (2026-09-25 개선 11 — 소리가 늘어 느린 PC 에서 끊길 수 있다). 다시 오르면 되돌린다 —
+    // 단계를 여덟로 늘린 뒤로는 그래픽카드만 바빠도(4단계 ~) 그 판 내내 소리가 줄어 있었다 (2026-12-23)
+    this.sfx.setLite(this.gfx.level === GFX_STEPS.length - 1)
   }
 
   private autoQuality(ms: number): void {
@@ -1519,6 +1546,7 @@ export class Session {
     buttons: { label: string; primary: boolean; onClick: () => void }[],
     extraHtml = '',
   ): void {
+    this.glBox = false
     const box = this.overlay.querySelector('#overlay-box') as HTMLElement
     box.innerHTML = `<h2>${title}</h2><p>${desc}</p>${extraHtml}<div class="row"></div>`
     const row = box.querySelector('.row') as HTMLElement
@@ -1682,9 +1710,10 @@ export class Session {
     // (락스텝은 이미 그 사람 입력을 빈 입력으로 채우므로 경기는 멈추지 않는다)
     const botBack = this.lentBots.has(idx)
     this.dropSeat(idx)
-    this.message = `${this.names[idx]} 나감 · ${botBack ? '봇이 이어받습니다' : '빈 자리는 난입으로 채워집니다'}`
+    const msg = `${this.names[idx]} 나감 · ${botBack ? '봇이 이어받습니다' : '빈 자리는 난입으로 채워집니다'}`
+    this.message = msg
     setTimeout(() => {
-      if (this.message.startsWith(this.names[idx])) this.message = ''
+      if (this.message === msg) this.message = ''
     }, 4000)
   }
 
@@ -2122,10 +2151,15 @@ export class Session {
     if (this.joiningIn && !this.joinReadySent) this.checkJoinReady()
     const dt = Math.max(0, Math.min(0.25, (now - this.lastTick) / 1000))
     this.lastTick = Math.max(this.lastTick, now)
+    this.checkGlLost(now)
     if (this.paused || this.state.phase === 'over') return
     // 창이 가려져(최소화 · 다른 창 뒤 · OBS 를 앞에) 화면 그리기(frame)가 멈췄으면 방송 처리(후원 · 채팅 · 이름 괴물)는 여기서 한다 —
     // 전에는 frame 에서만 돌아 가려진 동안 후원이 쌓이기만 했다 (2026-09-26 확인). 이 타이머는 워커라 가려져도 돈다
-    if (now - this.lastFrameAt > 250) this.pumpStream(now)
+    if (now - this.lastFrameAt > 250) {
+      this.pumpStream(now)
+      // 그리지 않는 동안에도 이펙트는 스러지게 — 가려 둔 채 싸우면 총구 빛 · 베기 자국이 끝없이 쌓였다
+      this.guard(() => this.renderer.age(dt))
+    }
     const lp = this.cfg.localPlayer
     const me = this.state.players[lp]
     const n = this.state.players.length
@@ -2198,111 +2232,136 @@ export class Session {
       // 보간 사본은 둘을 번갈아 다시 쓴다 (렌더러는 마지막 것만 읽는다)
       this.prevK ^= 1
       this.prev = interpSnapshot(this.view(), this.prevBufs[this.prevK])
-      step(this.state, this.mapOf, inputs)
-      this.applyDrops()
-      // 지역을 건너갔으면 3D 세계를 바꾼 뒤에 이벤트를 그 지역 것만 보여 준다
-      this.syncView()
-      // 용병을 들이거나 내보내면 이름을 다시 (2026-10-22 사용자: "용병을 고용했더니 이름이 '빈 자리'로 나온다")
-      if (this.state.events.some((e) => e.type === 'hire')) this.names = this.computeNames()
-      const view = this.view()
-      this.renderer.onEvents(view.events, view, lp, this.names)
-      this.sfx.onEvents(view.events, view, lp)
-      // 벼리기 결과는 대장장이 창에도 카드로 띄운다 (2026-09-20 "뭐가 나왔는지 확실하게")
-      for (const e of view.events) {
-        if (e.type === 'forge' && e.p === this.cfg.localPlayer) {
-          const it = this.state.players[e.p]?.bag.find((b) => b.uid === e.uid)
-          if (!it) continue
-          this.town.forgeResult(it, e.up)
-          showForgeFx(this.stage.querySelector('.game-ui') as HTMLElement, it, e.up)
-        } else if (e.type === 'wpFound' && e.p === this.cfg.localPlayer) {
-          this.wpFoundAt = performance.now()
-        } else if (e.type === 'areaEnter' && e.led && e.p === this.cfg.localPlayer) {
-          // 방장을 따라 옮겨졌다 — 상점을 보다가 갑자기 들판이면 당황스럽다 (2026-10-26 멀티 점검)
-          this.renderer.notice(`👑 방장을 따라 ${areaDef(e.area).name}(으)로`, '#ffd24a', 2.5)
-        } else if (e.type === 'leadOnly' && e.p === this.cfg.localPlayer) {
-          this.renderer.notice('👑 방장이 이끕니다 — 방장이 옮기면 같이 갑니다', '#ffd24a', 3)
-        } else if (e.type === 'gamble' && e.p === this.cfg.localPlayer) {
-          // 도박 결과도 창에 카드로 (2026-09-25 "어떤 아이템을 뽑았는지 알려 줘"). 전설 이상이면 가운데 연출까지
-          const bag = this.state.players[e.p]?.bag ?? []
-          const got = e.uids.map((u) => bag.find((b) => b.uid === u)).filter((b): b is NonNullable<typeof b> => !!b)
-          if (got.length === 0) continue
-          this.town.gambleResult(got, e.gold)
-          const best = got.reduce((a, b) => (b.rarity > a.rarity ? b : a))
-          if (best.rarity >= 3) showForgeFx(this.stage.querySelector('.game-ui') as HTMLElement, best, true)
-        }
-      }
-      // 업적: 새로 이룬 것을 알린다 (30틱마다 — 통계는 판이 센다)
-      if (this.state.tick % 30 === 0 && this.state.mode === 'dungeon') {
-        const me = this.state.players[this.cfg.localPlayer]
-        if (me) {
-          const now = achievedIds(me.stats, me.level)
-          if (this.achSeen) {
-            // 한꺼번에 여럿이면 한 배너에 (배너는 한 칸뿐이라 따로 띄우면 마지막 것만 보인다)
-            const fresh = ACHIEVEMENTS.filter((a) => now.has(a.id) && !this.achSeen!.has(a.id))
-            if (fresh.length > 0) this.sfx.achieve()
-            if (fresh.length === 1) this.renderer.hud.banner(`업적 — ${fresh[0].name}`, fresh[0].desc, '#ffd84a')
-            else if (fresh.length > 1) this.renderer.hud.banner(`업적 ${fresh.length}개`, fresh.map((a) => a.name).join(' · '), '#ffd84a')
-          }
-          this.achSeen = now
-        }
-      }
-      // 웨이포인트 창은 곁을 떠나거나 괴물이 다가오면 저절로 닫는다 — ✕ 를 따로 누르지 않게 (2026-09-25 사용자: "전투 중에 방해된다")
-      if (this.waypoints.open && this.state.tick % 6 === 0 && (!this.nearWaypoint() || this.fightNear())) this.waypoints.toggle(false)
-      if (this.lockstep && this.state.tick % 60 === 0) {
-        const h = hashState(this.state)
-        this.hashes.set(this.state.tick, h)
-        if (this.hashes.size > 10) this.hashes.delete(Math.min(...this.hashes.keys()))
-        if (!this.isHost) this.cfg.link?.sendCtl({ t: 'hash', tick: this.state.tick, h }, this.cfg.peerIds?.[0])
-        this.lockstep.prune(this.state.tick)
-      }
-      this.applyJoins()
-      if (this.isHost) this.serveJoin()
-      for (const e of this.state.events) {
-        if (e.type === 'donate') this.onDonateEvent(e)
-        else if (e.type === 'mdeath' && this.vnames.size > 0) this.onNamedDeath(e.m, e.x, e.y)
-        else if (e.type === 'down') this.onDownBy(e.p, e.by ?? -1, e.sum, e.sumBy, e.x, e.y)
-        else if (e.type === 'goblinSeen') this.onGoblinSeen(e.x, e.y)
-      }
-      // 달아난 고블린은 쓰러진 괴물(mdeath)을 다 본 뒤에 — 같은 틱에 잡힌 이름 고블린을 달아났다고 하지 않게
-      if (this.vnames.size > 0) for (const e of this.state.events) if (e.type === 'goblinGone') this.onGoblinGone(e.x, e.y)
-      for (const e of this.state.events) {
-        if (e.type === 'over') {
-          this.saveMine(true)
-          this.onOver()
-        } else if ((e.type === 'levelup' || e.type === 'mastery') && e.p === this.cfg.localPlayer) this.saveMine(false)
-        // 시련이 끝나면 단계 기록을 바로 저장
-        else if (e.type === 'riftDone') this.saveMine(false)
-        // 최종 보스: 엔딩 (따라잡는 중에 본 것이면 띄우지 않는다)
-        else if (e.type === 'bossDown' && e.kind === LORD_KIND && !this.joiningIn) {
-          this.saveMine(false)
-          // 이번 판에 괴물이 된 시청자들도 크레딧에 (이긴 사람은 👑 — 2026-11-12)
-          const cast = [...this.castNames].map(([nick, won]) => (won ? `👑 ${nick}` : nick))
-          showEnding(this.stage.querySelector('.game-ui') as HTMLElement, this.state.tier ?? 0, () => this.sfx.blip(), (on) => this.sfx.setEnding(on), cast)
-        }
-        // 마을에 들어설 때 저장 (하드코어는 이때만 저장된다)
-        else if (e.type === 'areaEnter' && e.p === this.cfg.localPlayer && isTown(e.area)) this.saveMine(false)
-        // 내가 죽으면: 투기장 개인전은 나를 죽인 사람, 아니면 살아 있는 동료를 본다
-        else if (e.type === 'death' && e.p === this.cfg.localPlayer) {
-          this.spectate = this.arena && !isTeamMatch(this.state) && e.by >= 0 && e.by !== e.p ? e.by : this.nextAlive(-1)
-        } else if (e.type === 'respawn' && e.p === this.cfg.localPlayer) {
-          this.spectate = -1
-        } else if (e.type === 'join' && e.p === this.cfg.localPlayer) {
-          // 난입 확정: 관전을 끝내고 내 시점으로
-          this.joiningIn = false
-          this.spectate = -1
-          this.message = ''
-          // 판을 열 때 알린 자동 줍기 등급은 관전하는 동안의 입력이라 버려졌다 — 앉은 뒤에 다시 (2026-12-22)
-          this.input.queueCmd(CMD_AUTOPICK, loadAutoPick())
-        }
+      // 판 계산이 예외를 내면 그 틱만 건너뛴다 — 전에는 같은 틱을 영원히 되풀이해 화면이 멈췄다. 모두가 같은 입력으로 같은 곳에서 나므로 판은 그대로 같다
+      try {
+        step(this.state, this.mapOf, inputs)
+        this.broken = 0
+      } catch (e) {
+        reportError(e)
+        if (this.state.tick === t) this.state.tick++
+        // 1초 내리 실패하면 저절로 낫지 않는다
+        if (++this.broken === 60) this.askReload('게임이 멈췄습니다')
       }
       this.acc -= TICK_MS
       steps++
+      this.guard(() => this.afterStep(lp))
     }
     if (this.acc > TICK_MS * 8) this.acc = TICK_MS * 8
     if (this.acc < 0) this.acc = 0
     // 30초마다 자동 저장 (탭이 갑자기 닫혀도 잃는 게 작게)
     if (now - this.lastSave > 30000) this.saveMine(false)
     else if (now - this.playedAt > 5000) this.notePlayed()
+  }
+
+  private broken = 0
+  /** 하나가 예외를 내도 나머지(판 · 저장 · 다음 틱)는 간다. 오류는 "⚠ 오류 보고" 로 남는다 */
+  private guard(run: () => void): void {
+    try {
+      run()
+    } catch (e) {
+      reportError(e)
+    }
+  }
+
+  /** 한 틱을 돈 뒤 — 보여 주기 · 알리기 · 저장 · 난입 */
+  private afterStep(lp: number): void {
+    this.applyDrops()
+    // 지역을 건너갔으면 3D 세계를 바꾼 뒤에 이벤트를 그 지역 것만 보여 준다
+    this.syncView()
+    // 용병을 들이거나 내보내면 이름을 다시 (2026-10-22 사용자: "용병을 고용했더니 이름이 '빈 자리'로 나온다")
+    if (this.state.events.some((e) => e.type === 'hire')) this.names = this.computeNames()
+    const view = this.view()
+    this.guard(() => this.renderer.onEvents(view.events, view, lp, this.names))
+    this.guard(() => this.sfx.onEvents(view.events, view, lp))
+    // 벼리기 결과는 대장장이 창에도 카드로 띄운다 (2026-09-20 "뭐가 나왔는지 확실하게")
+    for (const e of view.events) {
+      if (e.type === 'forge' && e.p === this.cfg.localPlayer) {
+        const it = this.state.players[e.p]?.bag.find((b) => b.uid === e.uid)
+        if (!it) continue
+        this.town.forgeResult(it, e.up)
+        showForgeFx(this.stage.querySelector('.game-ui') as HTMLElement, it, e.up)
+      } else if (e.type === 'wpFound' && e.p === this.cfg.localPlayer) {
+        this.wpFoundAt = performance.now()
+      } else if (e.type === 'areaEnter' && e.led && e.p === this.cfg.localPlayer) {
+        // 방장을 따라 옮겨졌다 — 상점을 보다가 갑자기 들판이면 당황스럽다 (2026-10-26 멀티 점검)
+        this.renderer.notice(`👑 방장을 따라 ${areaDef(e.area).name}(으)로`, '#ffd24a', 2.5)
+      } else if (e.type === 'leadOnly' && e.p === this.cfg.localPlayer) {
+        this.renderer.notice('👑 방장이 이끕니다 — 방장이 옮기면 같이 갑니다', '#ffd24a', 3)
+      } else if (e.type === 'gamble' && e.p === this.cfg.localPlayer) {
+        // 도박 결과도 창에 카드로 (2026-09-25 "어떤 아이템을 뽑았는지 알려 줘"). 전설 이상이면 가운데 연출까지
+        const bag = this.state.players[e.p]?.bag ?? []
+        const got = e.uids.map((u) => bag.find((b) => b.uid === u)).filter((b): b is NonNullable<typeof b> => !!b)
+        if (got.length === 0) continue
+        this.town.gambleResult(got, e.gold)
+        const best = got.reduce((a, b) => (b.rarity > a.rarity ? b : a))
+        if (best.rarity >= 3) showForgeFx(this.stage.querySelector('.game-ui') as HTMLElement, best, true)
+      }
+    }
+    // 업적: 새로 이룬 것을 알린다 (30틱마다 — 통계는 판이 센다)
+    if (this.state.tick % 30 === 0 && this.state.mode === 'dungeon') {
+      const me = this.state.players[this.cfg.localPlayer]
+      if (me) {
+        const now = achievedIds(me.stats, me.level)
+        if (this.achSeen) {
+          // 한꺼번에 여럿이면 한 배너에 (배너는 한 칸뿐이라 따로 띄우면 마지막 것만 보인다)
+          const fresh = ACHIEVEMENTS.filter((a) => now.has(a.id) && !this.achSeen!.has(a.id))
+          if (fresh.length > 0) this.sfx.achieve()
+          if (fresh.length === 1) this.renderer.hud.banner(`업적 — ${fresh[0].name}`, fresh[0].desc, '#ffd84a')
+          else if (fresh.length > 1) this.renderer.hud.banner(`업적 ${fresh.length}개`, fresh.map((a) => a.name).join(' · '), '#ffd84a')
+        }
+        this.achSeen = now
+      }
+    }
+    // 웨이포인트 창은 곁을 떠나거나 괴물이 다가오면 저절로 닫는다 — ✕ 를 따로 누르지 않게 (2026-09-25 사용자: "전투 중에 방해된다")
+    if (this.waypoints.open && this.state.tick % 6 === 0 && (!this.nearWaypoint() || this.fightNear())) this.waypoints.toggle(false)
+    if (this.lockstep && this.state.tick % 60 === 0) {
+      const h = hashState(this.state)
+      this.hashes.set(this.state.tick, h)
+      if (this.hashes.size > 10) this.hashes.delete(Math.min(...this.hashes.keys()))
+      if (!this.isHost) this.cfg.link?.sendCtl({ t: 'hash', tick: this.state.tick, h }, this.cfg.peerIds?.[0])
+      this.lockstep.prune(this.state.tick)
+    }
+    this.applyJoins()
+    if (this.isHost) this.serveJoin()
+    for (const e of this.state.events) {
+      if (e.type === 'donate') this.onDonateEvent(e)
+      else if (e.type === 'mdeath' && this.vnames.size > 0) this.onNamedDeath(e.m, e.x, e.y)
+      else if (e.type === 'down') this.onDownBy(e.p, e.by ?? -1, e.sum, e.sumBy, e.x, e.y)
+      else if (e.type === 'goblinSeen') this.onGoblinSeen(e.x, e.y)
+    }
+    // 달아난 고블린은 쓰러진 괴물(mdeath)을 다 본 뒤에 — 같은 틱에 잡힌 이름 고블린을 달아났다고 하지 않게
+    if (this.vnames.size > 0) for (const e of this.state.events) if (e.type === 'goblinGone') this.onGoblinGone(e.x, e.y)
+    for (const e of this.state.events) {
+      if (e.type === 'over') {
+        this.saveMine(true)
+        this.onOver()
+      } else if ((e.type === 'levelup' || e.type === 'mastery') && e.p === this.cfg.localPlayer) this.saveMine(false)
+      // 시련이 끝나면 단계 기록을 바로 저장
+      else if (e.type === 'riftDone') this.saveMine(false)
+      // 최종 보스: 엔딩 (따라잡는 중에 본 것이면 띄우지 않는다)
+      else if (e.type === 'bossDown' && e.kind === LORD_KIND && !this.joiningIn) {
+        this.saveMine(false)
+        // 이번 판에 괴물이 된 시청자들도 크레딧에 (이긴 사람은 👑 — 2026-11-12)
+        const cast = [...this.castNames].map(([nick, won]) => (won ? `👑 ${nick}` : nick))
+        showEnding(this.stage.querySelector('.game-ui') as HTMLElement, this.state.tier ?? 0, () => (this.sfx.blip(), this.syncUi()), (on) => this.sfx.setEnding(on), cast)
+        this.syncUi()
+      }
+      // 마을에 들어설 때 저장 (하드코어는 이때만 저장된다)
+      else if (e.type === 'areaEnter' && e.p === this.cfg.localPlayer && isTown(e.area)) this.saveMine(false)
+      // 내가 죽으면: 투기장 개인전은 나를 죽인 사람, 아니면 살아 있는 동료를 본다
+      else if (e.type === 'death' && e.p === this.cfg.localPlayer) {
+        this.spectate = this.arena && !isTeamMatch(this.state) && e.by >= 0 && e.by !== e.p ? e.by : this.nextAlive(-1)
+      } else if (e.type === 'respawn' && e.p === this.cfg.localPlayer) {
+        this.spectate = -1
+      } else if (e.type === 'join' && e.p === this.cfg.localPlayer) {
+        // 난입 확정: 관전을 끝내고 내 시점으로
+        this.joiningIn = false
+        this.spectate = -1
+        this.message = ''
+        // 판을 열 때 알린 자동 줍기 등급은 관전하는 동안의 입력이라 버려졌다 — 앉은 뒤에 다시 (2026-12-22)
+        this.input.queueCmd(CMD_AUTOPICK, loadAutoPick())
+      }
+    }
   }
 
   private delayAt = 0
@@ -2355,6 +2414,7 @@ export class Session {
   private frame = (now: number): void => {
     if (this.disposed) return
     try {
+      this.ticker.poke()
       this.drawFrame(now)
     } finally {
       if (!this.disposed) this.raf = this.autopilot ? (setTimeout(() => this.frame(performance.now()), 500) as unknown as number) : requestAnimationFrame(this.rafFrame)
@@ -2481,7 +2541,7 @@ export class Session {
     // 첫 draw 로 물체가 다 만들어졌다 → 셰이더를 비동기로 미리 컴파일하고, 끝나면 로딩 화면을 걷는다
     if (!this.prepStarted) {
       this.prepStarted = true
-      void this.renderer.prepareStart().then(() => this.hideLoading())
+      void this.renderer.prepareStart().catch(reportError).then(() => this.hideLoading())
     }
   }
 
@@ -2690,11 +2750,11 @@ export class Session {
     const text = maskText(raw, fc)
     // 후원 글의 "!응원"(돕는 후원 — 회복 구슬 · 아군 괴물)은 뺐다 (2026-10-24 사용자: "아무도 안 쓴다 — 그냥 빼") — 금액대로 방해 이벤트
     const e = eventForAmount(d.amount)
-    // 후원이 한꺼번에 몰려도 소리는 0.25초에 하나 (큰 것은 늘)
+    // 후원이 한꺼번에 몰려도 소리는 0.25초에 하나 (큰 것은 0.12초 — 로비에서 쌓인 것이 시작할 때 한꺼번에 오면 음원이 천 개까지 겹쳤다)
     // 큰 소리는 공개 가격표의 등급으로 — 번호(6 ~)로 보던 것이 여기만 남아 8천 원 시야 축소(3번)가 받을 때 작은 소리였다 (2026-10-25 검토 7번이 빠뜨린 곳)
     const big = !!e && donTier(e.id) >= 1
     const now = performance.now()
-    if (big || now - this.lastDonSfx > 250) {
+    if (now - this.lastDonSfx > (big ? 120 : 250)) {
       this.lastDonSfx = now
       this.sfx.donate(big)
     }
@@ -2982,7 +3042,7 @@ export class Session {
 
   private syncUi(): void {
     const was = this.input.uiOpen
-    this.input.uiOpen = !!(this.inventory?.open || this.skills?.open || this.chars?.open || this.quests?.open || this.waypoints?.open || this.town?.open || this.czClose)
+    this.input.uiOpen = !!(this.inventory?.open || this.skills?.open || this.chars?.open || this.quests?.open || this.waypoints?.open || this.town?.open || this.czClose || this.stage.querySelector('.ending:not(.intro)'))
     // 3인칭 · 1인칭: 창이 열리면 마우스를 풀어 창을 누를 수 있게 · 닫으면 바로 다시 가둔다 (2026-10-24 사용자: "창을 닫았을 때 에임이 커서를 바로
     // 따라오지 않아 마우스가 어디 있는지 찾기 어렵다" — 전에는 화면을 한 번 더 눌러야 했다). 닫는 누름 · 키가 사용자 동작이라 바로 된다
     if (this.input.uiOpen && this.input.pointerLocked) this.unlockPointer()
@@ -3700,6 +3760,9 @@ export class Session {
     document.removeEventListener('pointerlockchange', this.onLockChange)
     document.removeEventListener('fullscreenchange', this.syncFs)
     window.removeEventListener('resize', this.fit)
+    // 함께 쓰는 그림이 옛 화면(canvas)을 붙들고 있어, 떼지 않으면 판이 통째로 남는다 — 로비를 오갈 때마다 35MB 씩 (2026-12-23)
+    this.renderer.canvas.removeEventListener('webglcontextlost', this.onGlLost)
+    this.renderer.canvas.removeEventListener('webglcontextrestored', this.onGlBack)
     this.renderer.dispose()
     // 대기실의 캐릭터는 같은 모형을 자세한 판으로
     detail.rich = true

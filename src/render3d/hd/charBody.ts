@@ -17,6 +17,10 @@ export const charPart = (id: string, skin: number): KitPart => {
 }
 
 const faces = new Map<string, THREE.Texture | null>()
+/** 표정 그림을 그래픽카드에서 내린다 (장면에 붙어 있지 않은 표정까지) — 다시 쓰면 도로 올라간다 */
+export function freeFaces(): void {
+  for (const t of faces.values()) t?.dispose()
+}
 export function charFace(id: string, face: Face): THREE.Texture | null {
   if (face === 'normal') return null
   const key = `${id}_${face}`

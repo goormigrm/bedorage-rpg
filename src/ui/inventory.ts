@@ -116,6 +116,8 @@ export class ItemTip {
     // 자리 (2026-10-08 사용자: "아이템에 마우스를 올렸을 때 설명이 가려진다"): 예전에는 늘 칸 왼쪽 250px · 칸 위에 맞춰 띄워
     // 비교 풍선(두 장)이면 둘째 장이 그 칸과 옆 칸을 덮었고, 아래쪽 칸이면 풍선이 화면 밖으로 잘렸다.
     // → 풍선 크기를 재서 **칸을 덮지 않는 쪽**(왼쪽 먼저, 모자라면 오른쪽)에 두고, 위아래 · 좌우를 화면 안으로 당긴다.
+    // 창이 열리며 옆으로 미끄러지는 동안(winIn*) 재면 풍선이 최대 14px 어긋나 칸을 덮는다 — 다 열린 자리로 당겨 놓고 잰다
+    anchor.closest('.inv, .tp')?.getAnimations().forEach((a) => a.finish())
     const r = anchor.getBoundingClientRect()
     const op = this.el.offsetParent as HTMLElement | null
     const pr = op?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }

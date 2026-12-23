@@ -319,6 +319,30 @@ async function openGame(skin) {
   }
   const town = (await me()).area
 
+  // 자동 화질이 가벼운 단계(3 ↔ 4)를 오르내린다 — 두 번째로 내려가는 순간 그림이 영영 멈췄다 (v2.1.1 까지 — 마을에서 단계마다 1.5초씩 두면 늘 났다)
+  const drawn = await page.evaluate(async () => {
+    const S = window.__session
+    const R = S.renderer
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    let n = 0
+    const draw = R.draw
+    R.draw = (...a) => (draw.apply(R, a), n++)
+    S.autoQuality = () => {}
+    for (const l of [3, 4, 3, 4, 3, 4]) {
+      S.gfx.level = l
+      S.applyGfxLevel()
+      await wait(1500)
+      for (let k = 0; k < 300 && R.qualityBusy; k++) await wait(50)
+    }
+    await wait(500)
+    const n0 = n
+    await wait(2500)
+    delete R.draw
+    delete S.autoQuality
+    return n - n0
+  })
+  check(drawn > 0, `화질이 가벼운 단계를 세 번 오르내려도 그림이 이어진다 (2.5초에 ${drawn}장)`)
+
   // 1. 마을 → 들판, 덮개가 내려오는 동안 B(3인칭)
   await useExit(0, 'KeyB')
   await settle()
@@ -368,6 +392,7 @@ async function openGame(skin) {
   })
   await page.waitForTimeout(1200)
   const pack1 = await page.evaluate(() => window.__bd.view().monsters.filter((m) => m.pack === 7000 + 99001).length)
+  if (pack1 === 0) console.log('    ', JSON.stringify(await me()))
   check(pack0 === 0 && pack1 > 0, `함정 상자가 터지면 무리가 덮친다 (${pack0} → ${pack1}마리)`)
 
   // 5. 쓰러졌다 일어나기: 혼자면 쓰러진 뒤 마을에서 일어난다

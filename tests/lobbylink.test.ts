@@ -126,4 +126,15 @@ describe('안 이어진 연결은 스스로 닫는다', () => {
     vi.advanceTimersByTime(300_000)
     expect([a.closed, idle.closed]).toEqual([false, false])
   })
+
+  it('시청자가 몰려도 150개까지만 연다 — 넘으면 닫힌 빈 연결을 주고, 자리가 나면 다시 연다', async () => {
+    const all = []
+    for (let i = 0; i < 400; i++) all.push(await make())
+    const real = all.filter((c) => c instanceof FakeRTC)
+    expect(real.length).toBeLessThanOrEqual(150)
+    expect(all.at(-1)!.connectionState).toBe('closed')
+    real[0].close()
+    expect(await make()).toBeInstanceOf(FakeRTC)
+    for (const c of real) c.close()
+  })
 })

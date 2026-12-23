@@ -226,6 +226,14 @@ export async function connect(): Promise<void> {
   }
   disconnectSocket()
   stream.setStatus('connecting', '세션 주소를 받는 중…')
+  // 응답이 영영 안 오거나(주소 요청) 붙었는데 'connected' 가 안 오면 "연결 중" 에서 멈춰 있었다 — 20초 뒤 다시
+  setTimeout(() => {
+    if (gen !== connectGen || manualOff || stream.status !== 'connecting') return
+    connectGen++
+    disconnectSocket()
+    stream.setStatus('error', '응답이 없습니다 — 다시 연결하는 중')
+    scheduleReconnect()
+  }, 20000)
   try {
     const auth = await api<{ content?: { url?: string } }>('/open/v1/sessions/auth')
     if (gen !== connectGen) return
@@ -274,7 +282,7 @@ function openSocket(io: (typeof import('socket.io-client'))['default'], url: str
     if (socket !== s) return
     const ev = parse(raw) as { type?: string; data?: { sessionKey?: string; eventType?: string } } | null
     if (!ev) return
-    if (ev.type === 'connected' && ev.data?.sessionKey) void subscribeAll(ev.data.sessionKey)
+    if (ev.type === 'connected' && ev.data?.sessionKey) void subscribeAll(s, ev.data.sessionKey)
     else if (ev.type === 'subscribed') {
       subscribed.add((ev.data?.eventType ?? '').toUpperCase())
       reconnectDelay = 5000
@@ -285,18 +293,18 @@ function openSocket(io: (typeof import('socket.io-client'))['default'], url: str
   s.on('CHAT', (raw) => {
     const c = parse(raw) as { senderChannelId?: string; profile?: { nickname?: string }; content?: string; userRoleCode?: string } | null
     if (!c) return
-    const text = stripEmotes(c.content ?? '')
+    const text = stripEmotes(String(c.content ?? ''))
     if (!text) return
-    const nick = (c.profile?.nickname ?? '').trim() || '시청자'
+    const nick = String(c.profile?.nickname ?? '').trim() || '시청자'
     if (dupe(`c|${c.senderChannelId ?? nick}|${text}`)) return
     stream.chat({ nick, text })
   })
   s.on('DONATION', (raw) => {
     const d = parse(raw) as { donatorNickname?: string; donatorChannelId?: string; payAmount?: string | number; donationText?: string } | null
     if (!d) return
-    const amount = Number(d.payAmount) || 0
-    const nick = (d.donatorNickname ?? '').trim() || '익명의 후원자'
-    const text = stripEmotes(d.donationText ?? '')
+    const amount = Number(String(d.payAmount ?? '').replace(/,/g, '')) || 0
+    const nick = String(d.donatorNickname ?? '').trim() || '익명의 후원자'
+    const text = stripEmotes(String(d.donationText ?? ''))
     if (dupe(`d|${d.donatorChannelId ?? nick}|${amount}|${text}`)) return
     stream.donation({ nick, amount, text })
   })
@@ -321,11 +329,15 @@ function openSocket(io: (typeof import('socket.io-client'))['default'], url: str
   })
 }
 
-/** 채팅 · 후원을 따로 구독한다 — 앱에 채팅 권한이 없어도 후원은 받게 */
-async function subscribeAll(sessionKey: string): Promise<void> {
+const EVENTS = [['후원', 'donation'], ['채팅', 'chat']] as const
+/** 채팅 · 후원을 따로 구독한다 — 앱에 채팅 권한이 없어도 후원은 받게. 하나만 실패하면 그것만 30초 · 60초 … 뒤 다섯 번까지 다시 (한 번 삐끗하면 방송 내내 후원을 못 받았다) */
+async function subscribeAll(s: NonNullable<typeof socket>, sessionKey: string, which: readonly (typeof EVENTS)[number][] = EVENTS, tries = 0): Promise<void> {
   const q = `sessionKey=${encodeURIComponent(sessionKey)}`
   const fails: string[] = []
-  for (const [what, path] of [['후원', 'donation'], ['채팅', 'chat']] as const) {
+  const again: (typeof EVENTS)[number][] = []
+  subFail = ''
+  for (const ev of which) {
+    const [what, path] = ev
     try {
       await api(`/open/v1/sessions/events/subscribe/${path}?${q}`, { method: 'POST' })
     } catch (e) {
@@ -334,13 +346,15 @@ async function subscribeAll(sessionKey: string): Promise<void> {
         return
       }
       fails.push(`${what}(${msg(e)})`)
+      again.push(ev)
     }
+    if (socket !== s) return
   }
-
   if (fails.length === 2) handleFailure(new Error(`구독 실패: ${fails.join(' · ')}`))
   else if (fails.length === 1) {
     subFail = `${fails[0]} 구독 실패 — 앱 권한을 확인하세요`
-    if (stream.status === 'on') stream.setStatus('on', `${stream.detail} · ${subFail}`)
+    if (stream.status === 'on' && !stream.detail.includes(subFail)) stream.setStatus('on', `${stream.detail} · ${subFail}`)
+    if (tries < 5) setTimeout(() => socket === s && void subscribeAll(s, sessionKey, again, tries + 1), 30000 * 2 ** tries)
   }
 }
 

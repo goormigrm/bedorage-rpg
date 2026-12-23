@@ -20,7 +20,8 @@ const kbLock = (): KeyboardLock | undefined => (navigator as Navigator & { keybo
 export async function enterFullscreen(): Promise<void> {
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-    await kbLock()?.lock?.(['Escape'])
+    // Ctrl + W · T · N 도 게임으로 — 전체 화면에서는 탭이 닫히지 않는다
+    await kbLock()?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN'])
   } catch {
     /* 지원 안 하는 브라우저 · 거절 — 그냥 넘어간다 */
   }

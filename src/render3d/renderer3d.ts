@@ -55,13 +55,13 @@ import { kitLod, kitPart } from './hd/kit'
 import { beam, chest, gate, kitMesh, rift, runeRing, tickProps, vortex, waypoint } from './hd/props'
 import { DC_AURA, DC_CIRCLE, DC_CONE, DC_LINE, DC_POOL, DC_RING, DC_WAVE, Decal, decal } from './hd/decal'
 import { CharacterRig, buildCharacter, buildGun, enableXray, setRigDisposer, setRigOpacity, makeShield } from './character3d'
-import { FACES, Face, charFace } from './hd/charBody'
+import { FACES, Face, charFace, freeFaces } from './hd/charBody'
 import { itemMesh } from './weapon3d'
 import { VIEW_RADIUS_TILES, Viewer, Vision, canSee, fogStructures, setBossHole, setNearFade } from './vision'
 import { fitMiniLabel } from '../render/miniLabel'
 import { LITE_LIGHTS, detail } from './hd/lod'
 import { Sky } from './sky'
-import { envFor } from './hd/env'
+import { envFor, envForget } from './hd/env'
 import { PUSH } from './hd/grass'
 import { hdLook } from './hd/look'
 import { U, World3D, buildWorld, buildWorldSteps } from './world3d'
@@ -70,6 +70,7 @@ import { MonsterView, isQuadruped, monsterTop } from './monsters3d'
 import { FX } from './fxAtlas'
 import { drawCover, preloadArt } from '../render/art'
 import { BloodDecals, SCORCH, SPLAT_DROPS, SPLAT_POOL, SPLAT_SPRAY } from './blood'
+import { freeScene, sceneParts } from './free'
 import { DARK_VIEW_TILES, DON_DARK, DON_SHAKE } from '../core/donate'
 import { bt, isBright, registerText } from '../game/skin'
 import type { Tomb } from '../game/stream'
@@ -1043,6 +1044,30 @@ export class Renderer3D {
     void Promise.race([wait, new Promise((r) => setTimeout(r, 8000))]).then(done, done)
   }
 
+  /** 덮개를 걷는다 */
+  private endHold(): void {
+    this.areaHold = false
+    this.sweepTextures()
+    const old = this.retired
+    this.retired = undefined
+    if (!old) return
+    // 바꾸기 전 모드의 것 가운데 지금 안 쓰는 것 (모드를 바꿀 때마다 도형이 30개씩 남았다)
+    const keep = new Set([this.scene, this.warmScene, ...(this.kit ? [this.kit] : [])].flatMap((r) => [...sceneParts(r)]))
+    this.afterCompiles(() => {
+      freeScene(old.scene, keep)
+      freeScene(old.warmScene, keep)
+    })
+    old.dispose(true)
+  }
+
+  /** 잃었던 그래픽 맥락을 되찾은 뒤: 구운 그림 · 데워 둔 셰이더가 모두 사라졌다 — 지역에 다시 들어선 것처럼 덮개 뒤에서 새로 준비한다 (전에는 어두운 채로 3.6초 굳었다) */
+  restore(): void {
+    envForget(this.gl)
+    this.warmKeys.clear()
+    this.drawnKeys.clear()
+    this.setMap(this.map)
+  }
+
   /** 지금 도는 비동기 셰이더 컴파일 — 그동안 그 재질을 지우면 three 의 컴파일 확인이 죽는다(currentProgram 이 사라져 "isReady" 오류) */
   private compiling = new Set<Promise<unknown>>()
   private compileAsync(o: THREE.Object3D, scene: THREE.Scene): Promise<unknown> {
@@ -1438,7 +1463,7 @@ export class Renderer3D {
       // 실제로 그리는 곳(후처리 장면 그림)을 대상으로 — compileAsync 와 같은 까닭(색공간 · 톤 매핑이 다르면 다른 셰이더)
       const rt = this.gl.getRenderTarget()
       this.gl.setRenderTarget(this.post.target)
-      type Props = { currentProgram?: unknown; needsLights?: boolean; uniformsList?: unknown; __version?: number }
+      type Props = { currentProgram?: unknown; needsLights?: boolean; uniformsList?: unknown; __version?: number; lightsStateVersion?: number }
       // 한 프레임에 새 셰이더는 둘까지 — 만들기는 가볍지만 한꺼번에 넘기면 GPU 쪽 컴파일이 몰려 그리기가 같이 밀렸다(계측 170ms)
       while (j.i < j.objs.length && performance.now() - t0 < STAGE_MS && (programs?.length ?? 0) - p0 < 2) {
         const o = j.objs[j.i++] as THREE.Mesh
@@ -1475,6 +1500,9 @@ export class Renderer3D {
           if (pr.currentProgram === prog) continue
           pr.currentProgram = prog
           pr.uniformsList = null
+          // 빛 번호표는 새 빛 수의 것으로 남아 있다 — 이 프레임에 곧바로 바뀌면 three 가 "그대로" 로 알고 옛 셰이더(빛 8)에 새 빛 목록(3)을 넣다 죽는다.
+          // 단계가 두 번째로 3 → 4 로 내려갈 때마다 나서, 방송 때 판(v2.1.1)은 그 자리에서 그림이 영영 멈췄다 (2026-12-23). 다음에 그릴 때 다시 고르게
+          pr.lightsStateVersion = -1
         }
         for (const pr of never) pr.__version = -1
       }
@@ -1646,12 +1674,12 @@ export class Renderer3D {
    */
   async prepareStart(): Promise<void> {
     if (this.ready) return
-    this.padLights()
-    // quarks 묶음 셰이더도 이때 컴파일되게 프리셋마다 입자 하나씩 (맵 아래에서 곧 사라진다)
-    this.quarks.primeForCompile()
-    this.quarks.update(1 / 60)
     const timeout = new Promise<void>((r) => setTimeout(r, 20000))
     try {
+      this.padLights()
+      // quarks 묶음 셰이더도 이때 컴파일되게 프리셋마다 입자 하나씩 (맵 아래에서 곧 사라진다)
+      this.quarks.primeForCompile()
+      this.quarks.update(1 / 60)
       await Promise.race([Promise.all([this.compileAsync(this.scene, this.scene), this.post.warm(this.camera)]), timeout])
     } catch {
       /* 컴파일 실패는 그릴 때 다시 — 시작은 막지 않는다 */
@@ -2973,6 +3001,8 @@ export class Renderer3D {
   // ---------- 프레임 ----------
   draw(prev: GameState, curr: GameState, alpha: number, dt: number, opts: RenderOptions): void {
     this.lastCurr = curr
+    // 덮개는 늦어도 HOLD_MAX — 그리기보다 먼저 본다 (그리기가 거듭 실패하면 덮개가 영영 안 걷혔다)
+    if (this.areaHold && !this.areaCompiling && this.ready && performance.now() > this.holdEnd) this.endHold()
     // 빛 상한으로 지난 프레임에 끈 빛을 먼저 되살린다 — 그 뒤 각자(등불 · 장판 …)가 제 켜짐을 정하고, padLights 가 다시 잰다
     for (const l of this.capped) l.visible = true
     this.capped.length = 0
@@ -3143,12 +3173,7 @@ export class Renderer3D {
         this.warmGood = performance.now() - r0 < 25 && this.lastDt < Math.max(0.05, this.holdMin * 1.3) ? this.warmGood + 1 : 0
         // 그림 덮개는 번쩍이고 지나가지 않게 적어도 0.7초
         if (this.card && performance.now() - this.holdAt < 700) this.warmGood = 0
-        if ((!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 10) || performance.now() > this.holdEnd) this.areaHold = false
-        if (!this.areaHold) {
-          this.sweepTextures()
-          this.retired?.dispose(true)
-          this.retired = undefined
-        }
+        if (!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 10) this.endHold()
       }
     }
 
@@ -6457,6 +6482,11 @@ export class Renderer3D {
     }
   }
 
+  /** 창이 가려져 그리지 않는 동안 (session.tick) */
+  age(dt: number): void {
+    this.updateEffects(dt)
+  }
+
   private updateEffects(dt: number): void {
     this.skillFx.update(dt)
     // 자동 화질이 후처리를 끈 단계(2 ~)부터는 터짐마다 입자 절반
@@ -6910,7 +6940,7 @@ export class Renderer3D {
 
   /** keepGl: GL 맥락 · 캔버스는 다음 렌더러가 쓴다 (constructor prev) */
   dispose(keepGl = false): void {
-    setRigDisposer((f) => f())
+    setRigDisposer()
     this.retired?.dispose(true)
     this.dropViewGun()
     this.skillFx.dispose()
@@ -6931,6 +6961,9 @@ export class Renderer3D {
       this.vision.dispose()
       this.world.dispose()
       if (keepGl) return
+      for (const t of this.texUsed.keys()) t.dispose()
+      freeFaces()
+      for (const s of this.kit ? [this.scene, this.warmScene, this.kit] : [this.scene, this.warmScene]) freeScene(s)
       this.gl.dispose()
       // 판을 나갈 때마다 렌더러를 새로 만든다 — 맥락을 바로 돌려줘야 브라우저 한도(16 안팎)에 걸리지 않는다
       this.gl.forceContextLoss()

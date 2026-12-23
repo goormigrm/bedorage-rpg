@@ -106,10 +106,12 @@ export function openStreamPanel(host: HTMLElement, onClose?: () => void): () => 
   })
   // 개발자 모드를 켜고 끄면 시험 단추를 다시 그린다
   const offDev = onDevChange(() => draw())
+  let pinged = 0
   const offAct = stream.onActivity(() => {
     // 받은 것은 보여 주지 않는다 — 불만 한 번 깜빡인다
     const dot = box.querySelector('.czdot') as HTMLElement | null
-    if (dot) {
+    if (dot && performance.now() - pinged > 400) {
+      pinged = performance.now()
       dot.classList.remove('ping')
       void dot.offsetWidth
       dot.classList.add('ping')

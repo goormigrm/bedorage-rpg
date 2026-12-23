@@ -15,6 +15,8 @@ import { isBright, onSkin } from '../game/skin'
 import { envFor } from '../render3d/hd/env'
 import { Flame, buildFlames } from '../render3d/hd/flame'
 import { hdLook } from '../render3d/hd/look'
+import { freeScene } from '../render3d/free'
+import { freeFaces } from '../render3d/hd/charBody'
 import { KIT_SIZE } from '../render3d/hd/kitSizes'
 import { kitMesh } from '../render3d/hd/props'
 import { makeGlowTexture } from '../render3d/hd/load'
@@ -478,11 +480,12 @@ export class BonfireScene {
     this.canvas.removeEventListener('pointermove', this.onMove)
     this.canvas.removeEventListener('pointerleave', this.onLeave)
     window.removeEventListener('resize', this.resize)
-    this.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose()
-    })
+    freeScene(this.scene)
+    freeFaces()
     for (const t of this.textures) t.dispose()
     this.renderer.dispose()
+    // 맥락을 바로 돌려준다 — 두면 판이 도는 내내 대기실의 그래픽 메모리가 남는다
+    this.renderer.forceContextLoss()
   }
 }
 

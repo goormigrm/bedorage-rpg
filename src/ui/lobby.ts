@@ -89,6 +89,8 @@ function saveBotsPref(on: boolean): void {
 /** 깬 난이도 표식: 보통 ★ · 악몽 ★★ · 지옥 ★★★ */
 const clearStars = (t: number): string => '★'.repeat(t)
 
+export const NO_3D = '3D 화면을 열 수 없습니다 — 브라우저 설정의 "시스템" 에서 그래픽(하드웨어) 가속을 켜고 브라우저를 다시 열어 주세요'
+
 export class Lobby {
   private char: CharacterId = 'cheolmyeon'
   /** 던전 미리보기 맵 (게임은 1막 마을에서 시작한다) */
@@ -514,15 +516,21 @@ export class Lobby {
     }
     // 모닥불 장면: 발판 위의 캐릭터를 누르거나 ◀ ▶ 로 고른다. 무대는 오른쪽 패널·아래 카드에 가리지 않는 칸에 맞춘다
     this.bonfire?.dispose()
-    this.bonfire = new BonfireScene(
-      h.querySelector('#bonfire') as HTMLCanvasElement,
-      PLAYABLE,
-      (id) => this.selectChar(id),
-      () => this.sceneFrame(),
-      (id) => `레벨 ${levelOf(id)}`,
-      (id) => clearedTier(id),
-    )
-    this.bonfire.select(this.char)
+    this.bonfire = null
+    try {
+      this.bonfire = new BonfireScene(
+        h.querySelector('#bonfire') as HTMLCanvasElement,
+        PLAYABLE,
+        (id) => this.selectChar(id),
+        () => this.sceneFrame(),
+        (id) => `레벨 ${levelOf(id)}`,
+        (id) => clearedTier(id),
+      )
+      this.bonfire.select(this.char)
+    } catch {
+      // 3D 를 못 여는 브라우저: 여기서 멈추면 아래 단추들이 먹통이 된다
+      setTimeout(() => this.status(NO_3D, 'bad'))
+    }
     const step = (d: number) => {
       const i = PLAYABLE.indexOf(this.char)
       this.selectChar(PLAYABLE[(i + d + PLAYABLE.length) % PLAYABLE.length])
@@ -699,7 +707,7 @@ export class Lobby {
     })
   }
 
-  private status(text: string, kind: '' | 'ok' | 'bad' = '', html = ''): void {
+  status(text: string, kind: '' | 'ok' | 'bad' = '', html = ''): void {
     const s = this.host.querySelector('#status') as HTMLElement
     s.classList.add('show')
     s.innerHTML = html + (text ? `<div class="st ${kind}">${text}</div>` : '')

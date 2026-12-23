@@ -273,6 +273,8 @@ export function buildWorld(map: GameMap): World3D {
     },
     dispose() {
       for (const d of disposables) d.dispose()
+      // 묶음의 자리 버퍼는 묶음이 쥔다 — 지역을 옮길 때마다 쌓였다
+      group.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose())
     },
   }
 }
