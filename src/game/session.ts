@@ -305,8 +305,8 @@ export class Session {
   private joinOpenAt = performance.now()
   private joinReadySent = false
   /** 난입 준비 제한. 이 안에 준비되지 않으면 호스트가 끊고 자리를 되돌린다 */
-  // 2026-11-12: 8초 → 12초 — 난입자가 화면이 고르게 그려질 때까지(최대 5초) 준비를 미루게 됐다. 기다리는 동안 기존 사람들은 멈추지 않는다
-  private static readonly JOIN_TIMEOUT_MS = 12000
+  // 2026-11-12: 8초 → 12초 — 난입자가 화면이 고르게 그려질 때까지(최대 5초) 준비를 미루게 됐다. 기다리는 동안 기존 사람들은 멈추지 않는다 · 2026-12-23: 15초(준비에 괴물 모형 받기까지)
+  private static readonly JOIN_TIMEOUT_MS = 15000
   /** joinLive 를 방송하고 실제로 자리를 채우기까지의 여유 (메시지가 모두에게 닿을 시간) */
   private static readonly JOIN_LEAD_TICKS = 40
   /** 정해진 틱에 자리를 채울 사람들 (난입) */
@@ -887,6 +887,12 @@ export class Session {
       this.prepAt = now + PREP_START
       return
     }
+    // 이웃 지역의 맵(하나에 50 ms 안팎)은 들어서는 덮개 뒤에서 만들어 둔다 — 걷는 중에 만들면 그 장면이 멈칫했다 (2026-12-23 브라우저 넷 계측)
+    if (this.renderer.covering) {
+      const t = this.prepTargets().find((id) => !this.maps.has(id))
+      if (t !== undefined) this.mapOf(t)
+      return
+    }
     if (now < this.prepAt || document.hidden) return
     // 던전에서도 한다 — 싸우지 않을 때만 (2026-10-08: 마을에서만 하던 것이라 던전에서 다음 지역 · 처음 보는 효과를 첫 장면에 컴파일해 멈췄다)
     if (!isTown(this.viewArea) && this.fightNear()) {
@@ -903,14 +909,20 @@ export class Session {
     this.prepAt = now + (more ? Math.max(PREP_GAP, spent * PREP_RATIO) : 1000)
   }
 
-  /** 준비 한 걸음. 할 일이 남았으면 true */
-  private prepOne(): boolean {
+  /** 미리 지을 지역: 이웃 + 이 막에서 연 가장 깊은 웨이포인트 */
+  private prepTargets(): number[] {
     const me = this.state.players[this.cfg.localPlayer]
     const a = areaDef(this.viewArea)
     const targets = [...a.links.filter((l) => !isTown(l))]
     let deep = -1
     for (const id of WAYPOINTS) if (me && (me.wps & wpBit(id)) && !isTown(id) && !areaDef(id).retired && areaDef(id).act === a.act) deep = id
     if (deep >= 0 && !targets.includes(deep)) targets.push(deep)
+    return targets
+  }
+
+  /** 준비 한 걸음. 할 일이 남았으면 true */
+  private prepOne(): boolean {
+    const targets = this.prepTargets()
     for (const t of targets) {
       if (!this.maps.has(t)) {
         this.mapOf(t)
@@ -3471,9 +3483,9 @@ export class Session {
     const link = this.cfg.link
     if (!link) return
     // 세계를 처음 그리는 동안은 셰이더 준비로 메인 스레드가 한 번에 0.8 ~ 1.2초씩 막힌다(2026-11-12 계측 — 세션을 연 0.6초 뒤 839ms).
-    // 그때 앉으면 내 입력이 끊겨 방의 모두가 그만큼 멈췄다 → 화면이 1.5초(90프레임) 내리 고르게 그려진 뒤에 준비를 알린다.
-    // 가려진 탭(화면 신호가 없다) · 아주 느린 PC 는 5초 뒤 그냥 알린다 (방장은 12초를 기다린다 — JOIN_TIMEOUT_MS)
-    if (this.joinWarm < 90 && performance.now() - this.joinOpenAt < 5000) return
+    // 그때 앉으면 내 입력이 끊겨 방의 모두가 그만큼 멈췄다 → 로딩(셰이더 · 괴물 모형 준비)이 끝나고 0.5초 내리 고르게 그려진 뒤에 준비를 알린다.
+    // 가려진 탭(화면 신호가 없다) · 아주 느린 PC 는 10초 뒤 그냥 알린다 (방장은 15초를 기다린다 — JOIN_TIMEOUT_MS)
+    if ((this.joinWarm < 30 || !this.renderer.ready || this.renderer.covering) && performance.now() - this.joinOpenAt < 10000) return
     const ids = this.cfg.peerIds ?? []
     if (!link.peers.has(ids[0])) return
     this.joinReadySent = true

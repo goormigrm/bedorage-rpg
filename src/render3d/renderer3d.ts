@@ -64,7 +64,7 @@ import { Sky } from './sky'
 import { envFor } from './hd/env'
 import { PUSH } from './hd/grass'
 import { hdLook } from './hd/look'
-import { U, World3D, buildWorld } from './world3d'
+import { U, World3D, buildWorld, buildWorldSteps } from './world3d'
 import { buildNpc } from './npc3d'
 import { MonsterView, isQuadruped, monsterTop } from './monsters3d'
 import { FX } from './fxAtlas'
@@ -113,7 +113,7 @@ const NPC_DOT: Record<string, string> = {
  * 첫 싸움에서 빛 수가 바뀌자 셰이더 16개를 한꺼번에 만들며 0.6초 멈췄다(2026-10-23 계측). 덮개 동안은 움직이지도 맞지도 않으니
  * 준비가 끝날 때까지 쥔다 — 처음 한 번만 길다. 판의 덮임 보호 상한(sim LOADING_MAX)이 이보다 길어야 한다
  */
-const HOLD_MAX = 9000
+const HOLD_MAX = 6000
 /** 빛 단계 컴파일에 프레임마다 쓰는 시간(ms) — 셰이더 하나 만들기가 7ms 안팎이라 새로 만들 것이 있으면 프레임에 하나꼴 (stageReady) */
 const STAGE_MS = 5
 /** 프레임에 나눠 하는 컴파일 줄 (sliceStep): 지역 번호표 · 물체들 · 어디까지 · 이미 본 재질 갈래 · 새로 생긴 셰이더 · 다 넘긴 시각 */
@@ -1025,7 +1025,10 @@ export class Renderer3D {
     this.holdTex = false
     this.warmGood = 0
     const done = () => {
-      if (this.areaJob === job) this.areaCompiling = false
+      if (this.areaJob !== job) return
+      this.areaCompiling = false
+      // 망이 느려 모형을 늦게 받았어도 데울 틈은 남긴다 — 들어선 때부터 재면 덮개가 준비 없이 걷혀 첫 장면이 1초 멈췄다 (2026-12-23 브라우저 넷 계측)
+      this.holdEnd = performance.now() + HOLD_MAX
     }
     this.splitDepth(this.scene)
     this.stageOk.clear()
@@ -1073,7 +1076,8 @@ export class Renderer3D {
   private areaJob = 0
   /**
    * 컴파일 뒤 덮개를 쥐고 있는 중: 장면의 텍스처를 한 번에 올리고(첫 던전 바닥 그림 1728 × 1296 을 처음 그릴 때 올리느라 0.45초 멈췄다),
-   * 남은 준비 줄을 마저 하며 덮개 뒤에서 그려 보다가, 줄이 비고 세 장 잇달아 매끄러우면(늦어도 4.5초) 걷는다
+   * 남은 준비 줄을 마저 하며 덮개 뒤에서 그려 보다가, 줄이 비고 열 장 잇달아 매끄러우면(늦어도 HOLD_MAX) 걷는다
+   * (세 장이면 GPU 쪽에 밀린 일이 덮개가 걷힌 바로 그 장면에 0.1초 멈춤으로 왔다 — 2026-12-23)
    */
   private areaHold = false
   /** 지역을 옮길 때 덮는 그림 · 이름 (없으면 검은 화면 — 투기장) */
@@ -1126,12 +1130,13 @@ export class Renderer3D {
     return this.areaCompiling || this.areaHold
   }
   private holdAt = 0
+  private holdEnd = 0
   private holdTex = false
   private warmGood = 0
 
   /** 덮개를 쥐어야 할 준비가 남았나 */
   private holdNeeds(): boolean {
-    return this.prepJobs.length > 0 || (!!this.lastCurr && this.lastCurr.mode === 'dungeon' && !isTown(this.lastCurr.curArea) && this.monsterView.busy())
+    return this.prepJobs.length > 0 || this.undrawn.length > 0 || (!!this.lastCurr && this.lastCurr.mode === 'dungeon' && !isTown(this.lastCurr.curArea) && this.monsterView.busy())
   }
 
   /** 장면 재질의 텍스처를 모두 GPU 로 올린다 (이미 올린 것은 three 가 건너뛴다) */
@@ -1165,12 +1170,16 @@ export class Renderer3D {
       gen = this.prebuildGen(map)
       this.prebuilding.set(map, gen)
     }
-    if (gen.next().done) this.prebuilding.delete(map)
+    // 잔걸음(바닥 섞기 지도)은 한 번에 몇 ms 만큼 몰아서
+    const t0 = performance.now()
+    let done = false
+    while (!(done = !!gen.next().done) && performance.now() - t0 < 3);
+    if (done) this.prebuilding.delete(map)
     return true
   }
 
   private *prebuildGen(map: GameMap): Generator<void, void> {
-    const world = buildWorld(map)
+    const world = yield* buildWorldSteps(map)
     fogStructures(world.group)
     yield
     const vision = new Vision(map)
@@ -1215,6 +1224,10 @@ export class Renderer3D {
     g.add(decal(DC_CIRCLE, 0xffffff, 0xffffff, false), vortex(0xffffff, 0xffffff, false), beam(0xffffff, false, 1, 1), kitMesh('d_barrel'), kitMesh('d_shrine'), this.skillFx.warm())
     // 떨어지는 것: 처음 떨어질 때 받으면 빈 상자로 보인다 → 미리 받아 둔다
     for (const n of ['gold', 'flask', 'medkit', 'grenade', 'cross', 'helm', 'armor', 'ring', 'neck']) g.add(kitMesh(`d_it_${n}`))
+    // 열리는 상자는 속이 보여 양면이다 (hd/props split) — 처음 보는 상자에서 60 ms
+    const open = kitMesh('d_barrel')
+    open.material = Object.assign((open.material as THREE.MeshStandardMaterial).clone(), { side: THREE.DoubleSide })
+    g.add(open)
     // 법선 없는 도형(꼭짓점만 짠 이펙트) — three 는 법선 유무(vertexNormals)로 셰이더를 가른다 (2026-10-23 계측: 덮개 뒤 양면 투명 둘)
     const bare = new THREE.BufferGeometry()
     bare.setAttribute('position', plane.getAttribute('position'))
@@ -1238,7 +1251,7 @@ export class Renderer3D {
       if (!(r.isMesh || r.isSprite || r.isPoints || r.isLine) || !r.material) return
       for (const m of Array.isArray(r.material) ? r.material : [r.material]) {
         const tm = m as THREE.MeshLambertMaterial
-        for (const t of [tm.map, tm.normalMap, tm.emissiveMap, tm.alphaMap]) {
+        for (const t of [tm.map, tm.normalMap, tm.emissiveMap, tm.alphaMap, (m as THREE.MeshStandardMaterial).aoMap, (m as THREE.MeshStandardMaterial).roughnessMap]) {
           if (t && !this.upTex.has(t)) {
             this.upTex.add(t)
             this.prepJobs.push({ t: 'tex', tex: t })
@@ -1304,6 +1317,7 @@ export class Renderer3D {
       one.children = []
       one.visible = true
       const done = this.compileAsync(one, this.warmScene)
+      void done.then(() => this.undrawn.push({ one, of: job.obj }))
       if ((programs?.length ?? 0) > p0) {
         // 덮개 뒤에서는 기다리며 하나씩 할 까닭이 없다 — 하나씩이면 🌙 ↔ ☀ · 새 지역 덮개가 셰이더 75개 × 60ms 로 4 ~ 5초였다 (2026-10-23 계측)
         const par = this.areaHold && this.gl.extensions.has('KHR_parallel_shader_compile') ? WARM_PAR : 1
@@ -1317,6 +1331,36 @@ export class Renderer3D {
       if (performance.now() - t0 > budgetMs) return true
     }
     return false
+  }
+
+  /**
+   * 데웠지만 아직 그려 보지 않은 것. 셰이더를 링크해 두어도 그래픽 드라이버는 **처음 그릴 때** 파이프라인을 만든다 — GPU 쪽 일이라 CPU 는 놀면서
+   * 화면만 멈춘다. 덮개 뒤에서 한 번씩 그려 둔다 (2026-12-23 브라우저 넷 계측: 첫 던전에서 덮개가 걷히고 1초 동안 130 ~ 290 ms 가 서너 번)
+   */
+  private undrawn: { one: THREE.Object3D; of: THREE.Object3D }[] = []
+  private drawnKeys = new Set<string>()
+
+  /** undrawn 을 budgetMs 만큼 그려 본다 (장면 그림을 그리는 곳에 — 곧이어 진짜 장면이 덮는다) */
+  private dryDraw(budgetMs: number): void {
+    const t0 = performance.now()
+    const rt = this.gl.getRenderTarget()
+    this.gl.setRenderTarget(this.post.target)
+    while (this.undrawn.length > 0 && performance.now() - t0 < budgetMs) {
+      const { one, of } = this.undrawn.pop()!
+      if (this.gone.has(of)) continue
+      const mesh = one as THREE.InstancedMesh
+      const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material
+      const prog = (this.gl.properties.get(mat) as { currentProgram?: { id: number } }).currentProgram
+      const k = `${prog?.id}|${mat.blending}|${mat.side}|${mat.transparent}|${mat.depthWrite}|${mat.depthTest}|${mesh.castShadow}|${Object.keys(mesh.geometry?.attributes ?? {})}`
+      if (!prog || this.drawnKeys.has(k)) continue
+      this.drawnKeys.add(k)
+      one.frustumCulled = false
+      if (mesh.isInstancedMesh) mesh.count = 1
+      this.warmScene.children.push(one)
+      this.gl.render(this.warmScene, this.camera)
+      this.warmScene.children.pop()
+    }
+    this.gl.setRenderTarget(rt)
   }
 
   /** 장면에서 지금 켜진 점광원 (빈 빛 제외) */
@@ -1565,6 +1609,20 @@ export class Renderer3D {
       /* 컴파일 실패는 그릴 때 다시 — 시작은 막지 않는다 */
     }
     this.ready = true
+    // 첫 장면들은 로딩 화면 뒤에서 — 파이프라인을 만드느라 0.3 ~ 0.5초 멈추는 것이 로딩 화면이 걷히는 중에 보였다. 열 장 잇달아 매끄러우면(늦어도 7초) 끝.
+    // 지역을 옮길 때처럼 준비 줄까지 마저 한다 — 난입한 사람만 첫 1분에 셰이더를 싸움 중에 만들며 여덟 번 멈췄고, 마을에서 처음 B 를 누르면 0.3초 멈췄다
+    this.areaHold = true
+    this.holdAt = performance.now()
+    this.holdEnd = this.holdAt + HOLD_MAX
+    this.holdTex = false
+    this.warmGood = 0
+    const until = this.holdEnd + 1000
+    for (let good = 0, last = performance.now(); (good < 10 || this.areaHold || this.fpsPrep === 'busy') && performance.now() < until; ) {
+      await Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 500))])
+      const now = performance.now()
+      good = now - last < 40 ? good + 1 : 0
+      last = now
+    }
   }
 
   /** 화면 후처리(빛 번짐 · 색감) 켜고 끄기 — 화질 낮음 · 자동 화질 2 단계부터 끈다. GPU 가 못 하면 늘 꺼져 있다 */
@@ -3021,6 +3079,7 @@ export class Renderer3D {
         const t1 = performance.now()
         do prepBusy = this.prepStep(12)
         while (prepBusy && performance.now() - t1 < 12 && performance.now() >= this.warmUntil)
+        if (!prepBusy) this.dryDraw(8)
       }
       const r0 = performance.now()
       this.post.render(this.scene, this.camera)
@@ -3028,7 +3087,7 @@ export class Renderer3D {
         this.warmGood = performance.now() - r0 < 25 && this.lastDt < 0.05 ? this.warmGood + 1 : 0
         // 그림 덮개는 번쩍이고 지나가지 않게 적어도 0.7초
         if (this.card && performance.now() - this.holdAt < 700) this.warmGood = 0
-        if ((!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 3) || performance.now() - this.holdAt > HOLD_MAX) this.areaHold = false
+        if ((!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 10) || performance.now() > this.holdEnd) this.areaHold = false
         if (!this.areaHold && this.retired) {
           this.retired.dispose(true)
           this.retired = undefined

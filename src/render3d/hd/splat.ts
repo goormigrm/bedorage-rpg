@@ -96,7 +96,28 @@ export interface Splat {
   road(x: number, z: number): number
 }
 
-export function makeSplat(map: GameMap, opt: { grass: number; wet: number; road: number }, indoor = false): Splat {
+type SplatOpt = { grass: number; wet: number; road: number }
+/** 미리 만들어 둔 것 (prepSplat) — 세계를 지을 때 한 번 꺼내 쓴다 */
+const ready = new WeakMap<GameMap, { opt: SplatOpt; sp: Splat }>()
+
+/** 섞기 지도를 몇 줄씩 나눠 미리 만든다 — 한 번에 하면 0.2초라, 다음 지역을 미리 짓는 동안 온라인 판이 멈칫했다 (2026-12-23 브라우저 넷 계측) */
+export function* prepSplat(map: GameMap, opt: SplatOpt, indoor: boolean): Generator<void, void> {
+  ready.set(map, { opt, sp: yield* splatGen(map, opt, indoor) })
+}
+
+export function makeSplat(map: GameMap, opt: SplatOpt, indoor: boolean): Splat {
+  const pre = ready.get(map)
+  ready.delete(map)
+  // 그 사이 분위기를 바꿨으면(다른 opt) 새로 만든다
+  if (pre?.opt === opt) return pre.sp
+  const gen = splatGen(map, opt, indoor)
+  for (;;) {
+    const r = gen.next()
+    if (r.done) return r.value
+  }
+}
+
+function* splatGen(map: GameMap, opt: SplatOpt, indoor: boolean): Generator<void, Splat> {
   const w = map.w + MARGIN * 2
   const h = map.h + MARGIN * 2
   const W = w * PX
@@ -127,9 +148,11 @@ export function makeSplat(map: GameMap, opt: { grass: number; wet: number; road:
     for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) d[y * W + x] = Math.min(d[y * W + x], d[y * W + x - 1] + 1, d[(y - 1) * W + x] + 1, d[(y - 1) * W + x - 1] + 1.414, d[(y - 1) * W + x + 1] + 1.414)
     for (let y = H - 2; y >= 0; y--) for (let x = W - 2; x > 0; x--) d[y * W + x] = Math.min(d[y * W + x], d[y * W + x + 1] + 1, d[(y + 1) * W + x] + 1, d[(y + 1) * W + x + 1] + 1.414, d[(y + 1) * W + x - 1] + 1.414)
   }
+  yield
   const mix = new Uint8Array(W * H * 4)
   const mask = new Uint8Array(W * H * 4)
-  for (let y = 0; y < H; y++)
+  for (let y = 0; y < H; y++) {
+    if (y % 4 === 3) yield
     for (let x = 0; x < W; x++) {
       const i = y * W + x
       const u = x / PX
@@ -153,6 +176,7 @@ export function makeSplat(map: GameMap, opt: { grass: number; wet: number; road:
       mask[i * 4 + 2] = fbm(u * 0.07, v * 0.07, 31) * 255
       mask[i * 4 + 3] = indoor ? (1 - step(0.7, 2.4, df[i] / PX)) * 255 : 255
     }
+  }
   const tex = (d: Uint8Array): THREE.DataTexture => {
     const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat)
     t.minFilter = t.magFilter = THREE.LinearFilter

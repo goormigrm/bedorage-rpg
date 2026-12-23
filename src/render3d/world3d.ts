@@ -5,7 +5,7 @@
 
 import { isBright } from '../game/skin'
 import { hdLook } from './hd/look'
-import { drawMap, makeSplat } from './hd/splat'
+import { drawMap, makeSplat, prepSplat } from './hd/splat'
 import { GROUND_TINT } from './hd/groundTint'
 import { buildGround } from './hd/ground'
 import { buildGrass } from './hd/grass'
@@ -42,6 +42,18 @@ export interface World3D {
 const TORCH = 0.1
 const DIRS: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0]]
 
+const splatArgs = (map: GameMap): Parameters<typeof makeSplat> => {
+  const hd = hdLook(map.id, isBright())
+  return [map, hd.splat, !isBright() && !!(hd.mason || hd.indoor)]
+}
+
+/** 세계를 한 걸음씩 짓는다: 가장 무거운 바닥 섞기 지도를 몇 줄씩, 그다음 나머지 */
+export function* buildWorldSteps(map: GameMap): Generator<void, World3D> {
+  yield* prepSplat(...splatArgs(map))
+  yield
+  return buildWorld(map)
+}
+
 export function buildWorld(map: GameMap): World3D {
   const t = map.theme
   const bright = isBright()
@@ -59,7 +71,7 @@ export function buildWorld(map: GameMap): World3D {
   }
 
   // ---- 바닥 · 풀 ----
-  const sp = makeSplat(map, hd.splat, !bright && (!!hd.mason || hd.indoor))
+  const sp = makeSplat(...splatArgs(map))
   const ground = buildGround(map, sp, hd.ground, swayT)
   ground.mesh.userData.noVisFog = true
   group.add(ground.mesh)
