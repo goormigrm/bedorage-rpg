@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import type { GameMap } from '../../core/map'
 import { retry } from './load'
+import { IF_LITE } from './lod'
 import { MARGIN, type Splat } from './splat'
 
 const SIZE = 1024
@@ -103,6 +104,9 @@ float hdNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0
 void hdTap( float l, vec2 uv, vec2 dx, vec2 dy, float k, out vec3 c, out vec3 n ) {
   float t = k * 6.0; float i = floor( t ); float f = smoothstep( 0.25, 0.75, fract( t ) );
   vec2 a = sin( vec2( 3.0, 7.0 ) * i ), b = sin( vec2( 3.0, 7.0 ) * ( i + 1.0 ) );
+  ${IF_LITE}
+  c = textureGrad( hdC, vec3( uv, l ), dx, dy ).rgb; n = vec3( 0.5 ); return;
+  #endif
   c = textureGrad( hdC, vec3( uv + a, l ), dx, dy ).rgb; n = textureGrad( hdN, vec3( uv + a, l ), dx, dy ).rgb;
   if ( f > 0.0 ) { c = mix( c, textureGrad( hdC, vec3( uv + b, l ), dx, dy ).rgb, f ); n = mix( n, textureGrad( hdN, vec3( uv + b, l ), dx, dy ).rgb, f ); }
 }

@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { KIT_SIZE } from './kitSizes'
 import { retry } from './load'
-import { addLod, setLod } from './lod'
+import { addLod, detail, setLod } from './lod'
 
 export interface KitPart {
   geo: THREE.BufferGeometry
@@ -55,6 +55,11 @@ function pour(dst: THREE.Texture, src: THREE.Texture | null): void {
   dst.dispose()
   dst.image = src.image
   dst.needsUpdate = true
+}
+
+/** 캐릭터 · 무기 · 마을 소품처럼 자세한 판을 바로 쓰는 것도 가벼운 단계에서는 가벼운 판으로 (0.25초마다 — 늦게 받은 것까지). near = 코앞에서 본다(3인칭) */
+export function kitLod(near: boolean): void {
+  for (const p of parts.values()) setLod(p.geo, detail.lite && !near)
 }
 
 /** 이름의 모형 — 지우지 않고 앱이 도는 동안 같이 쓴다 (dispose 하지 말 것) */

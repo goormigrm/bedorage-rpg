@@ -161,11 +161,14 @@ export function applyUiZoom(): void {
 
 /**
  * 화질 (2026-09-23 최적화 — "서버 없는 게임이니 4명이 해도 렉이 없게"). 락스텝이라 한 사람이 느리면 모두가 기다린다.
- * 늘 자동(2026-10-24 사용자: "화질도 무조건 자동으로"): 프레임이 느리면 3D 해상도를 한 단계씩 낮추고(가장 낮으면 그림자도 끈다), 넉넉해지면 다시 올린다 (session.autoQuality).
+ * 늘 자동(2026-10-24 사용자: "화질도 무조건 자동으로"): 그래픽 성능을 재서 시작 단계를 고르고, 프레임이 느리면 내리고 넉넉해지면 올린다 (game/gfxlevel.ts).
  * 계측 도구(tools/perf.mjs · entrycheck.mjs)만 주소에 gfx=high 를 붙여 높게 고정한다
  */
-export type GfxMode = 'auto' | 'high' | 'low'
+export type GfxMode = 'auto' | 'high'
 export const gfxMode = (): GfxMode => (typeof location !== 'undefined' && location.search.includes('gfx=high') ? 'high' : 'auto')
+/** 지난 판이 끝난 화질 단계 (없으면 -1) — 다음 판을 그 언저리에서 시작한다 */
+export const savedGfx = (): number => Number(get('brpg.gfxlv') ?? -1)
+export const saveGfx = (lv: number): void => set('brpg.gfxlv', String(lv))
 
 /** 소리 (audio/sfx.ts 와 같은 열쇠) */
 export const soundMuted = (): boolean => get(MUTE_KEY) === '1'

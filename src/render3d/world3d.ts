@@ -12,7 +12,7 @@ import { buildGrass } from './hd/grass'
 import { Flame, buildFlames } from './hd/flame'
 import { hash } from './hd/load'
 import { buildMason } from './hd/mason'
-import { detail } from './hd/lod'
+import { detail, setLod } from './hd/lod'
 import { kitPart } from './hd/kit'
 import { Block, Lamp, placeKit } from './hd/place'
 import { kitMesh, loadProps } from './hd/props'
@@ -202,8 +202,8 @@ export function buildWorld(map: GameMap): World3D {
   group.add(hemi, sun, sun.target)
   chunkInstances(made)
 
-  /** 화질이 내려가면 숨기는 풀 (세 가지 포기 가운데 둘) */
-  const thin = group.children.filter((o) => o.userData.thin)
+  /** 화질이 내려가면 숨기는 풀 (세 가지 포기 가운데 둘 · 가벼운 단계는 모두) */
+  const thin = group.children.filter((o) => o.userData.thin !== undefined)
   let lastPick = -1
   return {
     group,
@@ -231,8 +231,12 @@ export function buildWorld(map: GameMap): World3D {
       // 전에는 가까운 순서대로 빛을 통째로 다시 놓아 걸을 때마다 빛 웅덩이가 툭툭 켜지고 꺼졌다(3인칭에서 잘 보였다 · 2026-10-25 검토)
       const pick = Math.floor(time * 4)
       if (pick !== lastPick) {
-        for (const l of kit.lods) l.m.geometry = Math.hypot(l.x - x, l.z - z) - l.r > (detail.rich ? 7 : -4) ? l.far : l.near
-        for (const o of thin) o.visible = detail.rich
+        for (const l of kit.lods) {
+          const far = Math.hypot(l.x - x, l.z - z) - l.r > (detail.rich ? 7 : detail.lite ? -99 : -4)
+          l.m.geometry = far ? l.far : l.near
+          if (far) setLod(l.far, true)
+        }
+        for (const o of thin) o.visible = detail.rich || (!detail.lite && o.userData.thin === 0)
       }
       if (pick !== lastPick && lights.length) {
         const want = new Set(

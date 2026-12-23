@@ -51,7 +51,7 @@ import { BASE_H, BASE_W, GL_PIXELS, Hud, RenderOptions, STAGE_SCALE, ScreenText,
 import { dropLabelPanel } from '../render/d4hud'
 import { renderMapTiles } from '../render/minimap'
 import { PITCH, YAW, worldDirToScreen } from './camera'
-import { kitPart } from './hd/kit'
+import { kitLod, kitPart } from './hd/kit'
 import { beam, chest, gate, kitMesh, rift, runeRing, tickProps, vortex, waypoint } from './hd/props'
 import { DC_AURA, DC_CIRCLE, DC_CONE, DC_LINE, DC_POOL, DC_RING, DC_WAVE, Decal, decal } from './hd/decal'
 import { CharacterRig, buildCharacter, buildGun, enableXray, setRigDisposer, setRigOpacity, makeShield } from './character3d'
@@ -59,7 +59,7 @@ import { FACES, Face, charFace } from './hd/charBody'
 import { itemMesh } from './weapon3d'
 import { VIEW_RADIUS_TILES, Viewer, Vision, canSee, fogStructures, setBossHole, setNearFade } from './vision'
 import { fitMiniLabel } from '../render/miniLabel'
-import { detail } from './hd/lod'
+import { LITE_LIGHTS, detail } from './hd/lod'
 import { Sky } from './sky'
 import { envFor } from './hd/env'
 import { PUSH } from './hd/grass'
@@ -140,11 +140,14 @@ const PART_MAX = 1200
 const WHITE = new THREE.Color(1, 1, 1)
 const RING_MAX = 80
 const IMPACT_MAX = 80
+/** GPU 에 올릴 그림 — 가벼운 단계는 색만 (나머지는 셰이더가 읽지 않는다 · 메모리가 1/3) */
+const LITE_MAPS = ['map', 'alphaMap', 'gradientMap', 'emissiveMap']
+const ALL_MAPS = [...LITE_MAPS, 'normalMap', 'aoMap', 'roughnessMap']
 /**
  * 켜 두는 점광원 수 — 늘 이만큼 (모자라면 빈 빛으로 채우고 · 넘치면 카메라에서 먼 것부터 끈다). three 는 빛 수를 셰이더에 상수로 박아, 수가 바뀌면 재질 모두가 셰이더를 다시 만든다.
  * 전에는 0 · 4 · 8 · 12 · 16 다섯 단계를 미리 컴파일했다 — 셰이더 250개, 첫 던전 덮개 5초, 단계가 바뀔 때 0.3 ~ 1.2초 멈춤 (2026-12-23 계측). ☀ 는 햇빛이 다 하므로 절반
  */
-const lightCount = (): number => (isBright() ? 8 : 16) / (detail.rich ? 1 : 2)
+const lightCount = (rich = detail.rich, lite = detail.lite): number => (lite ? LITE_LIGHTS : (isBright() ? 8 : 16) / (rich ? 1 : 2))
 const MINIMAP_PX_PER_TILE = 7
 
 /** 파편 한 알 (그리기는 인스턴스 하나로 모아서 — partMesh) */
@@ -716,7 +719,8 @@ export class Renderer3D {
       prev?.gl ??
       new THREE.WebGLRenderer({
         canvas: this.canvas,
-        antialias: true,
+        // 가장자리는 후처리가 다듬는다. 켜 두면 후처리를 끄는 단계(2 ~)가 MSAA 값 때문에 도로 무거워졌다 (2026-12-23 계측 1.7 → 2.9ms)
+        antialias: false,
         // 스텐실: 가려진 캐릭터 윤곽이 제 몸 · 다른 캐릭터 위에 그려지지 않게 (character3d enableXray)
         stencil: true,
         powerPreference: 'high-performance',
@@ -727,7 +731,7 @@ export class Renderer3D {
     // 켜 두면 처음 쓰는 셰이더마다 컴파일 로그를 동기로 물어 10 ~ 35ms 멈추고, 락스텝이라 모두가 기다린다
     // 계측용 `?shot=1&nocheck=1`: 계측 훅(__session)은 쓰되 확인은 배포판처럼 끈다 (2026-11-13 난입 순간 방장 막힘을 빌드한 판에서 다시 잼)
     this.gl.debug.checkShaderErrors = (import.meta.env.DEV || (typeof location !== 'undefined' && location.search.includes('shot=1'))) && !location.search.includes('nocheck=1')
-    this.gl.shadowMap.enabled = true
+    this.gl.shadowMap.enabled = detail.rich
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     // 캐릭터가 무기 · 장식을 바꿔 낄 때 옛 재질은 도는 컴파일이 끝난 뒤에 지운다 (character3d setRigDisposer)
@@ -1024,6 +1028,7 @@ export class Renderer3D {
     this.holdAt = performance.now()
     this.holdTex = false
     this.warmGood = 0
+    this.holdMin = Infinity
     const done = () => {
       if (this.areaJob !== job) return
       this.areaCompiling = false
@@ -1133,6 +1138,8 @@ export class Renderer3D {
   private holdEnd = 0
   private holdTex = false
   private warmGood = 0
+  /** 덮개 뒤에서 가장 짧았던 프레임 간격(초) — 느린 PC 는 매끄러워도 50ms 를 넘으니 그 1.3배까지는 고른 것으로 친다 (전에는 지역마다 HOLD_MAX 를 꽉 채워 기다렸다) */
+  private holdMin = Infinity
 
   /** 덮개를 쥐어야 할 준비가 남았나 */
   private holdNeeds(): boolean {
@@ -1141,22 +1148,23 @@ export class Renderer3D {
 
   /** 장면 재질의 텍스처를 모두 GPU 로 올린다 (이미 올린 것은 three 가 건너뛴다) */
   private uploadSceneTextures(): void {
+    for (const t of this.sceneTextures(detail.lite)) this.gl.initTexture(t)
+  }
+  private sceneTextures(lite: boolean): Set<THREE.Texture> {
     const seen = new Set<THREE.Texture>()
     const take = (v: unknown) => {
-      if (v && (v as THREE.Texture).isTexture && !seen.has(v as THREE.Texture)) {
-        seen.add(v as THREE.Texture)
-        this.gl.initTexture(v as THREE.Texture)
-      }
+      if (v && (v as THREE.Texture).isTexture) seen.add(v as THREE.Texture)
     }
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
       for (const mm of Array.isArray(m) ? m : m ? [m] : []) {
         const r = mm as unknown as Record<string, unknown>
-        for (const k of ['map', 'alphaMap', 'gradientMap', 'emissiveMap', 'normalMap', 'aoMap']) take(r[k])
+        for (const k of lite ? LITE_MAPS : ALL_MAPS) take(r[k])
         const u = (mm as THREE.ShaderMaterial).uniforms
         if (u) for (const k in u) take(u[k].value)
       }
     })
+    return seen
   }
 
   /**
@@ -1251,7 +1259,8 @@ export class Renderer3D {
       if (!(r.isMesh || r.isSprite || r.isPoints || r.isLine) || !r.material) return
       for (const m of Array.isArray(r.material) ? r.material : [r.material]) {
         const tm = m as THREE.MeshLambertMaterial
-        for (const t of [tm.map, tm.normalMap, tm.emissiveMap, tm.alphaMap, (m as THREE.MeshStandardMaterial).aoMap, (m as THREE.MeshStandardMaterial).roughnessMap]) {
+        for (const k of detail.lite ? LITE_MAPS : ALL_MAPS) {
+          const t = (tm as unknown as Record<string, THREE.Texture | null | undefined>)[k]
           if (t && !this.upTex.has(t)) {
             this.upTex.add(t)
             this.prepJobs.push({ t: 'tex', tex: t })
@@ -1491,59 +1500,81 @@ export class Renderer3D {
       j = this.stageJob = { ...this.sliceJob(), n }
       this.stageOk.set(n, false)
     }
-    // 그 순간만 빛 수를 맞춘다 (compile 은 부르는 동안 동기로 빛 · 재질을 훑는다): 모자라면 빈 빛 · 넘치면 끈다
-    const vis = this.lightPads.map((l) => l.visible)
-    this.lightPads.forEach((l, i) => (l.visible = i < n - real.length))
-    const over = real.slice(n)
-    for (const l of over) l.visible = false
-    const ok = this.sliceStep(j, false)
-    this.lightPads.forEach((l, i) => (l.visible = vis[i]))
-    for (const l of over) l.visible = true
-    if (!ok) return false
+    if (!this.atLights(n, real, () => this.sliceStep(j, false))) return false
     this.stageOk.set(n, true)
     this.stageJob = null
     return true
   }
 
+  /** 그 순간만 빛 수를 n 으로 맞추고 f 를 부른다 (compile 은 부르는 동안 동기로 빛 · 재질을 훑는다): 모자라면 빈 빛 · 넘치면 끈다. real = 지금 켜진 진짜 빛 */
+  private atLights(n: number, real: THREE.PointLight[], f: () => boolean): boolean {
+    const vis = this.lightPads.map((l) => l.visible)
+    this.lightPads.forEach((l, i) => (l.visible = i < n - real.length))
+    const over = real.slice(n)
+    for (const l of over) l.visible = false
+    const ok = f()
+    this.lightPads.forEach((l, i) => (l.visible = vis[i]))
+    for (const l of over) l.visible = true
+    return ok
+  }
+
   /**
-   * 화질(그림자 · 후처리)을 판 도중에 바꾼다 — 자동 화질이 두 단계 내려가거나 되올라올 때 (2026-11-13 빌드한 판에서 난입을 다시 잼):
+   * 화질(그림자 · 후처리 · 가벼운 셰이더)을 판 도중에 바꾼다 — 자동 화질이 두 단계 내려가거나 되올라올 때 (2026-11-13 빌드한 판에서 난입을 다시 잼):
    * 바로 바꾸면 장면의 모든 재질이 다음 그리기에서 셰이더를 새로 만들고 링크를 기다려(30개 안팎 × 30 ~ 60ms) 1 ~ 2초를 통째로 멈췄다 —
    * 난입 순간의 "방장 화면 막힘"이 이것이었다(난입의 작은 멈칫 → 자동 화질이 내려감 → 전체 다시 컴파일 · 락스텝이라 모두가 기다린다).
    * 새 설정으로 먼저 나눠 컴파일해 두고(sliceStep) 다 되면 바꾼다. 덮개 뒤 · 시작 전에는 바로
    */
-  setQuality(shadows: boolean, post: boolean): void {
+  setQuality(shadows: boolean, post: boolean, lite = false): void {
     post = post && this.post.supported
     if (!this.ready || this.covering) {
       this.qualityJob = null
-      this.setShadows(shadows)
-      this.setPost(post)
+      this.applyQuality(shadows, post, lite)
       return
     }
-    const cur = this.qualityJob
-    if (cur ? cur.shadows === shadows && cur.post === post : this.gl.shadowMap.enabled === shadows && this.post.enabled === post) return
-    this.qualityJob = this.gl.shadowMap.enabled === shadows && this.post.enabled === post ? null : { ...this.sliceJob(), shadows, post }
+    const is = (q: { shadows: boolean; post: boolean; lite: boolean }): boolean => q.shadows === shadows && q.post === post && q.lite === lite
+    const now = is({ shadows: this.gl.shadowMap.enabled, post: this.post.enabled, lite: detail.lite })
+    if (this.qualityJob ? is(this.qualityJob) : now) return
+    this.qualityJob = now ? null : { ...this.sliceJob(), shadows, post, lite }
   }
-  private qualityJob: (SliceJob & { shadows: boolean; post: boolean }) | null = null
+  private qualityJob: (SliceJob & { shadows: boolean; post: boolean; lite: boolean; tex?: THREE.Texture[] }) | null = null
+  private applyQuality(shadows: boolean, post: boolean, lite: boolean): void {
+    detail.lite = lite
+    this.setShadows(shadows)
+    this.setPost(post)
+  }
+  private lodAt = -9
+  /** 화질을 바꾸는 중인가 (새 셰이더를 만드느라 프레임이 길다 — 자동 화질이 이때는 재지 않는다) */
+  get qualityBusy(): boolean {
+    return !!this.qualityJob || !!this.stageJob
+  }
   /** 프레임마다 (빛 수를 맞춘 뒤): 바꿀 화질 설정으로 한 몫 컴파일하고, 다 됐으면 바꾼다 */
   private qualityStep(): void {
     let j = this.qualityJob
     if (!j) return
     // 그사이 지역이 바뀌었으면 새 장면으로 처음부터 (덮개 뒤라면 바로 바꾼다 — 덮개가 컴파일을 가린다)
-    if (this.covering) return this.setQuality(j.shadows, j.post)
-    if (j.area !== this.areaJob) j = this.qualityJob = { ...this.sliceJob(), shadows: j.shadows, post: j.post }
+    if (this.covering) return this.setQuality(j.shadows, j.post, j.lite)
+    if (j.area !== this.areaJob) j = this.qualityJob = { ...j, ...this.sliceJob() }
+    // 가벼운 단계에서 올라갈 때: 그동안 안 올린 요철 · 거칠기 그림을 한 프레임에 하나씩 먼저 올린다 (한꺼번에면 멈칫한다)
+    if (detail.lite && !j.lite) {
+      const next = (j.tex ??= [...this.sceneTextures(false)]).pop()
+      if (next) return this.gl.initTexture(next)
+    }
+    const job = j
     const s0 = this.gl.shadowMap.enabled
     const p0 = this.post.enabled
     this.gl.shadowMap.enabled = j.shadows
     this.post.enabled = j.post
-    const ok = this.sliceStep(j, true)
+    const n = lightCount(j.shadows, j.lite)
+    const ok = this.atLights(n, this.realLights(), () => this.sliceStep(job, true))
     this.gl.shadowMap.enabled = s0
     this.post.enabled = p0
     if (!ok) return
     this.qualityJob = null
-    this.setShadows(j.shadows)
-    this.setPost(j.post)
-    // 새 설정의 셰이더는 지금 빛 수로만 만들었다 — 다른 빛 단계는 갈 때 다시 (stageReady)
+    this.applyQuality(j.shadows, j.post, j.lite)
+    // 새 설정의 셰이더는 그 설정의 빛 수로만 만들었다 — 이번 프레임부터 그 수로
     this.stageOk.clear()
+    this.stageOk.set(n, true)
+    this.padLights()
   }
 
   /** 켜진 점광원 수를 늘 lightCount 로 맞춘다 (화질이 바뀔 때만 다른 수로 — 그 수의 셰이더를 나눠 만든 뒤에) */
@@ -1582,7 +1613,7 @@ export class Renderer3D {
    * 1 = 화면 해상도대로. 바뀌면 캔버스 크기를 다시 잡는다.
    */
   setRenderScale(k: number): void {
-    const v = Math.max(0.35, Math.min(1, k))
+    const v = Math.max(0.3, Math.min(1, k))
     if (Math.abs(v - this.renderScale) < 0.01) return
     this.renderScale = v
     this.resize()
@@ -1617,11 +1648,13 @@ export class Renderer3D {
     this.holdEnd = this.holdAt + (this.lastCurr?.mode === 'arena' ? 1500 : HOLD_MAX)
     this.holdTex = false
     this.warmGood = 0
+    this.holdMin = Infinity
     const until = this.holdEnd + 1000
-    for (let good = 0, last = performance.now(); (good < 10 || this.areaHold || this.fpsPrep === 'busy') && performance.now() < until; ) {
+    for (let good = 0, min = Infinity, last = performance.now(); (good < 10 || this.areaHold || this.fpsPrep === 'busy') && performance.now() < until; ) {
       await Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 500))])
       const now = performance.now()
-      good = now - last < 40 ? good + 1 : 0
+      min = Math.min(min, now - last)
+      good = now - last < Math.max(40, min * 1.3) ? good + 1 : 0
       last = now
     }
   }
@@ -3030,6 +3063,10 @@ export class Renderer3D {
     this.skillFx.nearCam = this.fpsCam && !this.fpsFirst ? this.camera.position : null
     this.updateViewGun(opts.localPlayer >= 0 ? curr.players[opts.localPlayer] : undefined, this.vis[opts.localPlayer]?.swing ?? 0)
     this.world.update(this.t, this.lightRef.x, this.lightRef.z)
+    if (Math.abs(this.t - this.lodAt) > 0.25) {
+      this.lodAt = this.t
+      kitLod(this.fpsCam)
+    }
     // 떠다니는 것: 던전만 (투기장은 끈다) · 지역이 바뀌면 그 막 · 분위기의 종류로
     const amb = curr.mode === 'dungeon' && curr.curArea >= 0
     if (amb && curr.curArea !== this.ambientArea) {
@@ -3085,7 +3122,8 @@ export class Renderer3D {
       const r0 = performance.now()
       this.post.render(this.scene, this.camera)
       if (this.areaHold) {
-        this.warmGood = performance.now() - r0 < 25 && this.lastDt < 0.05 ? this.warmGood + 1 : 0
+        this.holdMin = Math.min(this.holdMin, this.lastDt || Infinity)
+        this.warmGood = performance.now() - r0 < 25 && this.lastDt < Math.max(0.05, this.holdMin * 1.3) ? this.warmGood + 1 : 0
         // 그림 덮개는 번쩍이고 지나가지 않게 적어도 0.7초
         if (this.card && performance.now() - this.holdAt < 700) this.warmGood = 0
         if ((!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 10) || performance.now() > this.holdEnd) this.areaHold = false

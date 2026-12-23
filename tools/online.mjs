@@ -2,14 +2,19 @@
 // 브라우저 N 개(따로 프로세스 · 따로 저장소)가 진짜 중계기 · WebRTC 로 한 방에 모여 봇 손놀림으로 싸우며 지역을 옮긴다. 홀수 사람은 ☀ 쿼터뷰, 짝수는 🌙 3인칭.
 // 개발 서버가 있어야 한다(세이브 만들기가 /src 를 부른다). 파일이 바뀌어도 새로 고치지 않게 감시를 끈 서버를 권한다.
 //   node tools/online.mjs <지역,지역…> [지역마다 초]
-//   PORT(5173) · N(4) · JOIN=1(마지막 사람은 도중 난입) · NET='&lag=35&jitter=25&loss=1'(망 흉내) · PROF=1(긴 프레임마다 무엇을 하고 있었나) · W · H · CHARS · OUT(사진 폴더)
+//   PORT(5173) · N(4) · JOIN=1(마지막 사람은 도중 난입) · NET='&lag=35&jitter=25&loss=1'(망 흉내) · PROF=1(긴 프레임마다 무엇을 하고 있었나) · W · H · CHARS · WEAK=1(마지막 사람은 느린 노트북 흉내) · OUT(사진 폴더)
 import { chromium } from 'playwright'
 import { gpuLaunch } from './gpu.mjs'
 const URL = `http://localhost:${process.env.PORT ?? 5173}/bedorage-rpg/?shot=1&nocheck=1${process.env.NET ?? ''}`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const t0 = Date.now()
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a)
-const openBrowser = () => chromium.launch(gpuLaunch('--enable-gpu-rasterization'))
+// WEAK=1: 마지막 사람만 느린 노트북 흉내 (그래픽카드 없이 CPU 로 그리고 CPU 를 반으로 늦춘다 — weak.mjs 와 같은 조건). 남은 사람이 따라 느려지는지 본다
+const WEAK = process.env.WEAK === '1'
+const openBrowser = (weak) => {
+  const o = gpuLaunch('--enable-gpu-rasterization')
+  return chromium.launch(weak ? { ...o, env: { ...o.env, GALLIUM_DRIVER: 'llvmpipe', LP_NUM_THREADS: '8' } } : o)
+}
 
 async function person(browser, name, { char = 'chim', level = 1, act = 0, w = 1280, h = 720 } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } })
@@ -90,11 +95,12 @@ const [areasS = '0,1,11,29', secS = '35'] = process.argv.slice(2)
 const N = Number(process.env.N ?? 4), w = Number(process.env.W ?? 1280), h = Number(process.env.H ?? 720), LATE = process.env.JOIN === '1'
 const CH = ['chim', 'magic', 'oknyang', 'seungwoo'], names = ['방장', '손님B', '손님C', '손님D']
 const chars = process.env.CHARS?.split(',') ?? CH
-const bs = await Promise.all(Array.from({ length: N }, () => openBrowser()))
+const bs = await Promise.all(Array.from({ length: N }, (_, i) => openBrowser(WEAK && i === N - 1)))
 const P = []
 for (let i = 0; i < N; i++) P.push(await person(bs[i], names[i], { char: chars[i], level: 30, act: 3, w, h }))
 for (const [i, p] of P.entries()) await p.page.evaluate((s) => localStorage.setItem('brpg.skin', s), i % 2 ? 'bright' : 'dark')
-log('사람', N, `${w}x${h}`, URL)
+if (WEAK) await (await P[N - 1].ctx.newCDPSession(P[N - 1].page)).send('Emulation.setCPUThrottlingRate', { rate: 2 })
+log('사람', N, `${w}x${h}`, URL, WEAK ? '· 마지막 사람은 느린 노트북 흉내' : '')
 await host(P[0], { lim: 0 })
 const inGame = (p) => p.page.waitForFunction(() => window.__bd?.phase?.() === 'playing' && window.__session?.renderer?.ready && !window.__session.renderer.covering && !document.querySelector('.game-load'), null, { timeout: 150000 })
 const rec = (p, i) => p.page.evaluate(async (i) => {

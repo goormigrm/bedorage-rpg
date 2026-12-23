@@ -54,7 +54,7 @@ await sleep(3000)
 const gpuName = await page.evaluate(async (low) => {
   const S = window.__session
   if (low) {
-    S.gfx.level = 4
+    S.gfx.level = 7 // 가장 낮은 단계
     S.applyGfxLevel()
     await new Promise((r) => setTimeout(r, 6000))
   }

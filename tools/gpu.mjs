@@ -4,5 +4,5 @@ import { existsSync } from 'node:fs'
 
 export const gpuLaunch = (...args) =>
   existsSync('/dev/dxg')
-    ? { channel: 'chrome', args: ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', ...args], env: { ...process.env, GALLIUM_DRIVER: 'd3d12' } }
+    ? { channel: 'chrome', args: ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', ...args], env: { GALLIUM_DRIVER: 'd3d12', ...process.env } }
     : { channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', ...args] }

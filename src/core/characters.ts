@@ -152,7 +152,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     },
   },
   dangun: {
-    id: 'dangun', name: '단군란', basedOn: '단군', tagline: '무대 위의 게임 캐스터. 물방울 재킷과 파란 선글라스, 마이크는 놓지 않는다.',
+    id: 'dangun', name: '단군란', basedOn: '단군', tagline: '무대 위의 게임 캐스터. 물방울 재킷과 동그란 안경, 마이크는 놓지 않는다.',
     prominence: 3, role: 'dps',
     // 2026-09-20 사용자: 권총 계열을 없애고 SMG 로 (재장전이 없어 권총과 SMG 가 같게 느껴진다). 소음기는 캐릭터 특성으로 남는다
     maxHp: 200, speed: 3.6, weapon: 'smg', dashCooldown: 35,

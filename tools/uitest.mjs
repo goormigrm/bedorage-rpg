@@ -26,6 +26,13 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
 })
 
+/** 덮개(시작 · 모드 바꾸기의 로딩 화면 · 지역 덮개)가 걷힐 때까지 — 사람도 그때부터 누른다. 떠 있는 동안의 G 는 게임이 받지 않는다 (session.switchSkin) */
+const uncovered = (page, ms = 90_000) =>
+  page.waitForFunction(() => {
+    const s = window.__session
+    return !s.loadEl && s.renderer.ready && !s.renderer.covering && s.renderer.fpsPrep !== 'busy'
+  }, null, { timeout: ms }).catch(() => {})
+
 /** 판 하나를 연다 (skin = dark | bright) — 열린 page 를 돌려준다 */
 async function openGame(skin) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
@@ -59,6 +66,7 @@ async function openGame(skin) {
   }, skin)
   await page.waitForFunction(() => window.__bd?.phase?.() === 'playing', null, { timeout: 120_000 })
   await page.waitForTimeout(3000)
+  await uncovered(page)
   await page.evaluate(() => document.querySelector('.ending .ending-go')?.click())
   await page.waitForTimeout(500)
   return { page, errors }
@@ -282,7 +290,7 @@ async function openGame(skin) {
   /** 덮개 · 3인칭 준비가 끝날 때까지 */
   const settle = async (ms = 60_000) => {
     await page.waitForTimeout(400)
-    await page.waitForFunction(() => !window.__session.renderer.covering && window.__session.renderer.fpsPrep !== 'busy', null, { timeout: ms }).catch(() => {})
+    await uncovered(page, ms)
     await page.waitForTimeout(400)
   }
   /** 판 입력 키는 틱에 잡히게 잠깐 눌러 둔다 */
@@ -342,7 +350,8 @@ async function openGame(skin) {
   // 3. 분위기 바꾸기(G) 왕복 — 렌더러를 새로 만든다
   for (const want of [false, true]) {
     await page.keyboard.press('KeyG')
-    await page.waitForFunction((want) => !!document.querySelector('.skin-bright') === want && !!window.__session.renderer && !window.__session.renderer.covering, want, { timeout: 90_000 }).catch(() => {})
+    await page.waitForTimeout(400)
+    await uncovered(page)
     await page.waitForTimeout(800)
     check((await page.evaluate(() => !!document.querySelector('.skin-bright'))) === want, `G — ${want ? '☀ 로 돌아온다' : '🌙 로 바뀐다'}`)
   }

@@ -5,7 +5,7 @@
 //   MODE=patch24 → 10월 23일 이후 패치 플레이 영상 docs/img/patch-2026-10-24/patch_1024_play(_hq).webm (☀ · 720 은 20 MB 안)
 //   MODE=patch24 MODES=1 → 같은 영상을 🌙 · ☀ 장면마다 바꿔 가며 patch_1024_modes(_hq).webm
 //   MODE=patch24 REL=1|2|3 → 새로 올리는 곳 트레일러 (1 소개 · 2 같이 하기 · 방송 · 3 세계 · 막 보스 — 편마다 44초 · 11 MB 안) docs/img/release-2026-11-03/trailer<편>_*.webm (2편은 tools/splitcap.mjs 먼저)
-//   MODE=patch24 REL=4 → 한 편짜리(2분 이내 · 네이버 카페 — 720 은 38 MB 안) docs/img/release-2026-11-13/trailer_final(_hq).webm (tools/splitcap.mjs 먼저)
+//   MODE=patch24 REL=4 → 한 편짜리(2분 이내 · 네이버 카페 — 720 은 38 MB 안) docs/img/release-2026-12-23/trailer_final(_hq).webm (tools/promo.mjs cells hero · tools/splitcap.mjs 먼저 — PORT=5174 감시 없는 서버)
 //   MODE=patch24 TPPV=1 → 쿼터뷰 ↔ 3인칭 · ☀ ↔ 🌙 를 게임 중에 바꿔 가며 · 보스 예고 뒤에 달 — docs/img/patch-2026-10-25/patch_1025_views(_hq).webm (예전 모두 3인칭 판 patch_1025_tpp 는 그대로 둔다)
 //   짧게 확인: MAXSEC=12(영상 12초에서 멈춤) · OUTDIR=patch-0000-1(docs/img 아래 다른 폴더 — 이름은 patch- · release- + 숫자만) ·
 //   DIAG=3(녹화 없이 3초 동안 장마다 판 틱 · 위치 · 카메라를 적는다) · WHY=1(장을 담다 / 빼는 까닭) · NOSAVE=1
@@ -30,7 +30,7 @@ await page.addInitScript(() => {
 const cdp = await page.context().newCDPSession(page)
 await cdp.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } })
 await page.exposeFunction('__grabUi', async () => (await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })).data)
-await page.goto('http://localhost:5173/bedorage-rpg/?shot=1')
+await page.goto(`http://localhost:${process.env.PORT ?? 5173}/bedorage-rpg/?shot=1&gfx=high`)
 await page.waitForFunction(() => !!document.querySelector('#btn-host'), null, { timeout: 60000 })
 await new Promise((r) => setTimeout(r, 2500))
 const t0 = Date.now()

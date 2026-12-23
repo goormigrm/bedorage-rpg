@@ -32,7 +32,7 @@ import { angleToRad } from '../core/fixedmath'
 import { DeathRule, GameMode, GameState, TICK_MS, isTeamMatch, teamKills } from '../core/state'
 import { PvpBotMemory, makePvpBot, pvpBotInput } from '../core/pvpbot'
 import { Sheet, gearScore, sanitizeSheet } from '../core/items'
-import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, settingsHtml, toggleFullscreen } from '../ui/settings'
+import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, saveGfx, savedGfx, settingsHtml, toggleFullscreen } from '../ui/settings'
 
 import { activeSlot, commitSheet, playerSheet, saveFailed, sheetOf } from './save'
 import { Inventory } from '../ui/inventory'
@@ -41,7 +41,7 @@ import { artUrl } from '../render/art'
 import { Lockstep, wantDelay } from '../net/lockstep'
 import { CtlMessage, LobbyLink, RoomLink, levelBlock } from '../net/room'
 import { banPeer, isBanned } from '../net/bans'
-import { UiRect, VIEW_H, VIEW_W, setStageScale, setViewSize } from '../render/hud'
+import { GL_PIXELS, UiRect, VIEW_H, VIEW_W, setStageScale, setViewSize } from '../render/hud'
 import { worldDirToScreen } from '../render3d/camera'
 import { U } from '../render3d/world3d'
 import { Renderer3D, VIEWER_TAG } from '../render3d/renderer3d'
@@ -50,6 +50,10 @@ import { LocalInput } from './localInput'
 import { TouchControls, enterLandscape, isTouchDevice } from './touch'
 import { COME_BACK_MS, Parted, goneAction, partedView, stallAction } from './peergone'
 import { resumeConfig } from './resume'
+import { gpuProbe, softwareGl } from '../render3d/gpuProbe'
+import { kitLod } from '../render3d/hd/kit'
+import { detail } from '../render3d/hd/lod'
+import { GFX_STEPS, newGfx, startLevel, tuneGfx } from './gfxlevel'
 import { Ticker, shouldDraw } from './ticker'
 import { APP_VERSION, rejectGuestText, sameVersion } from '../ui/update'
 
@@ -818,7 +822,8 @@ export class Session {
    * 글 · 맵 테마를 갈아 끼우고 렌더러를 새로 만든다(GL 맥락은 넘겨받아 셰이더를 다시 쓴다) — 지역을 옮길 때의 덮개(covering → BTN_LOADING)가 덮고, CMD_SKIN 이 덮임 보호를 다시 받게 한다
    */
   private switchSkin(): void {
-    if (this.arena || this.renderer.covering || !this.renderer.ready) return
+    // 시작 덮개가 아직 떠 있을 때 바꾸면 그 덮개가 임자를 잃고 영영 안 걷혔다 (2026-12-23 사진 찍다 겪음)
+    if (this.arena || this.loadEl || this.renderer.covering || !this.renderer.ready) return
     const b = isBright()
     const s: Skin = b ? 'dark' : 'bright'
     setSkin(s)
@@ -1106,58 +1111,37 @@ export class Session {
   }
 
   /**
-   * 자동 화질 (2026-09-23 최적화). 프레임 간격의 평균이 24ms(약 42fps)를 2초 넘게 넘으면 3D 해상도를 한 단계 낮춘다.
-   * 60fps 에 붙어(18ms 아래) 8초 가면 한 단계 올려 본다 — 올렸다가 다시 느려지면 1분 동안은 올리지 않는다.
-   * 가장 낮은 단계에서는 그림자도 끈다(셰이더를 한 번 다시 고르므로 오르내림을 줄인다). 탭이 가려져 있거나 멈춘 간격(120ms 넘게)은 세지 않는다.
+   * 자동 화질 (2026-09-23 최적화 · 2026-12-23 저사양 노트북): 판을 만들 때 GPU 를 잠깐 재고(gpuProbe) 지난 판의 단계를 참고해 시작 단계를 고르고,
+   * 도는 동안 프레임 간격으로 오르내린다. 단계와 규칙은 gfxlevel.ts
    */
-  private static readonly GFX_STEPS = [1, 0.85, 0.72, 0.6, 0.5]
-  private gfx = { mode: 'auto' as GfxMode, level: 0, ema: 16.7, slow: 0, fast: 0, holdUntil: 0 }
+  private gfx = newGfx()
 
   private applyGfx(mode: GfxMode): void {
     this.gfx.mode = mode
-    this.gfx.slow = 0
-    this.gfx.fast = 0
-    if (mode === 'high') this.gfx.level = 0
-    else if (mode === 'low') this.gfx.level = 3
+    if (mode === 'auto') {
+      const k = window.devicePixelRatio || 1
+      this.gfx.level = startLevel(gpuProbe(), Math.min(GL_PIXELS, window.innerWidth * window.innerHeight * k * k), savedGfx())
+      if (softwareGl) this.renderer.hud.notice('그래픽 가속이 꺼져 느립니다 — 브라우저 설정의 "시스템" 에서 켜 주세요', '#ff9a8a', 15)
+    }
     this.applyGfxLevel()
   }
 
   private applyGfxLevel(): void {
-    const steps = Session.GFX_STEPS
-    const lv = Math.max(0, Math.min(steps.length - 1, this.gfx.level))
-    this.renderer.setRenderScale(steps[lv])
-    // 그림자: 낮게 고정이거나 자동으로 두 단계 내려가면(0.72) 끈다 — 느린 기기(내장 그래픽)는 해상도보다 그림자 맵이 더 무겁다 (2026-09-24)
-    // 빛 번짐 · 색감(후처리)도 그림자와 같이 끈다 (2026-10-08 퀄리티 2차 2단계).
+    const step = GFX_STEPS[this.gfx.level]
+    this.renderer.setRenderScale(step.scale)
+    // 느린 기기(내장 그래픽)는 해상도보다 그림자 맵 · 후처리 · 모형의 면 수가 더 무겁다.
     // 판 도중이면 새 설정의 셰이더를 먼저 나눠 만들고 바꾼다 (renderer setQuality — 바로 바꾸면 장면 전체를 다시 컴파일하며 1 ~ 2초 멈췄다)
-    const rich = !(this.gfx.mode === 'low' || lv >= 2)
-    this.renderer.setQuality(rich, rich)
-    // 소리도 가볍게: 가장 낮은 단계까지 내려간 기기 · 낮게 고정 (2026-09-25 개선 11 — 소리가 늘어 느린 PC 에서 끊길 수 있다)
-    if (this.gfx.mode === 'low' || lv >= steps.length - 1) this.sfx.setLite(true)
+    this.renderer.setQuality(step.rich, step.rich, step.lite)
+    // 소리도 가볍게 (2026-09-25 개선 11 — 소리가 늘어 느린 PC 에서 끊길 수 있다)
+    if (step.lite) this.sfx.setLite(true)
   }
 
   private autoQuality(ms: number): void {
-    const g = this.gfx
-    if (g.mode !== 'auto' || document.hidden || !(ms > 0) || ms > 120) return
-    g.ema = g.ema * 0.92 + ms * 0.08
-    const now = performance.now()
-    g.slow = g.ema > 24 ? g.slow + ms : 0
-    g.fast = g.ema < 18 ? g.fast + ms : 0
-    const last = Session.GFX_STEPS.length - 1
-    if (g.slow > 2000 && g.level < last) {
-      // 방금 올렸다가 느려졌으면 한동안 올리지 않는다
-      if (now - g.holdUntil < 0) g.holdUntil = now + 60000
-      g.level++
-      g.slow = 0
-      g.fast = 0
-      g.ema = 20
-      this.applyGfxLevel()
-    } else if (g.fast > 8000 && g.level > 0 && now > g.holdUntil) {
-      g.level--
-      g.fast = 0
-      g.slow = 0
-      g.holdUntil = now + 8000
-      this.applyGfxLevel()
-    }
+    // 덮개 뒤 · 새 셰이더를 만드는 동안의 긴 프레임은 화질 탓이 아니다
+    if (document.hidden || !this.renderer.ready || this.renderer.covering || this.renderer.qualityBusy) return
+    if (!tuneGfx(this.gfx, ms, performance.now())) return
+    this.applyGfxLevel()
+    saveGfx(this.gfx.level)
   }
 
   private fit = (): void => {
@@ -3680,6 +3664,10 @@ export class Session {
     document.removeEventListener('fullscreenchange', this.syncFs)
     window.removeEventListener('resize', this.fit)
     this.renderer.dispose()
+    // 대기실의 캐릭터는 같은 모형을 자세한 판으로
+    detail.rich = true
+    detail.lite = false
+    kitLod(true)
     this.root.remove()
     // 게임 방 통로를 **닫는다**(2026-09-06). 전에는 안 닫아서 페이지가 그 방에 계속 붙어 있었고, 같은 방에 다시 난입하면
     // Trystero 가 캐시한 옛 방을 돌려줘 피어 연결 이벤트가 안 나 joinAsk 를 보내지 못했다 → 15초 뒤 "연결되지 않았습니다".

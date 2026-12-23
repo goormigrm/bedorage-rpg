@@ -95,9 +95,17 @@ try {
   log('판 시작')
   for (const p of people) await p.page.evaluate(() => document.querySelector('.ending.intro .ending-go')?.click())
   // 방의 분위기는 방장 것(☀) — 🌙 자리는 G 로 바꾼다 (게임의 모드 스위치와 같은 길)
+  // 시작 덮개가 떠 있는 동안의 요청은 게임이 받지 않는다 → 바뀔 때까지 다시
   for (const p of people) {
-    const bright = await p.page.evaluate(() => !!document.querySelector('.skin-bright'))
-    if (bright !== (p.skin === 'bright')) await p.page.evaluate(() => window.__session.switchSkin())
+    for (let k = 0; k < 40; k++) {
+      const ok = await p.page.evaluate((want) => {
+        if (!!document.querySelector('.skin-bright') === want) return true
+        window.__session.switchSkin()
+        return false
+      }, p.skin === 'bright')
+      if (ok) break
+      await sleep(500)
+    }
   }
   await sleep(6000)
   // 방장이 마을 문으로 첫 들판에 → 모두 같이 (방장이 이끈다)

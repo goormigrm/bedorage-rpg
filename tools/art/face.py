@@ -9,7 +9,9 @@ ComfyUI venv 의 파이썬으로 (numpy · scipy · PIL)
 import io, json, os, re, struct, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from scipy.cluster.vq import kmeans2
 from scipy.ndimage import gaussian_filter, map_coordinates, binary_dilation, binary_erosion, distance_transform_edt
+from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.expanduser('~/store/data/bedorage-rpg/art-src/char'); OUT = f'{ROOT}/public/hd/char'; TS = f'{ROOT}/src/render3d/hd/charSizes.ts'
@@ -100,12 +102,12 @@ for n in names:
             see = on & (at[..., 3] > 0.12) & (at[..., 2] > zz - 0.02 * np.ptp(P[:, 1]))
             maps[sz] = at, on, np.where(see, np.clip((at[..., 3] - 0.12) / 0.25, 0, 1), 0), distance_transform_edt(~on, return_distances=False, return_indices=True)
         return maps[sz]
-    def shoot(base, front, e, lo, png):  # front → e 로 달라진 자리만 base(UV 그림)에 얹는다
+    def shoot(base, front, e, lo, png):  # front → e 로 달라진 자리만 base(UV 그림)에 얹는다 (lo = 0 이면 앞면을 통째로)
         sz = base.shape[0]; at, on, w, i = back(sz)
         d = np.where(hit[..., None], e - front, 0)
-        d -= np.median(d[hit], 0)  # 전체 색이 조금 밀린 것
+        if lo: d -= np.median(d[hit], 0)  # 전체 색이 조금 밀린 것
         big = gaussian_filter(np.abs(d).max(-1), 2)
-        m = gaussian_filter(binary_dilation(big > lo, iterations=5).astype(float), 3)
+        m = gaussian_filter(binary_dilation(big > lo, iterations=5).astype(float), 3) if lo else np.ones(big.shape)
         # 모형의 윤곽 바로 안쪽은 그림의 윤곽이 1 ~ 2점 어긋나 배경이 묻는다 → 뺀다
         m *= gaussian_filter(binary_erosion(hit, iterations=8).astype(float), 2)
         D = look(d * m[..., None], at[..., 0] - 0.5, at[..., 1] - 0.5)
@@ -129,7 +131,14 @@ for n in names:
     if 'label' in C[n]:  # 모자의 이름표 글자 — 그림 모델은 한글을 못 쓴다
         l = C[n]['label']
         ImageDraw.Draw(e).text(l['xy'], l['text'], fill=l['color'], font=ImageFont.truetype(FONT, l['size']), anchor='mm')
-    big, k0 = shoot(big, f0, np.asarray(e, np.float64) / 255, 0.06, lambda im: im.save(f'{SRC}/{n}_base.png'))
+    e = np.asarray(e, np.float64) / 255
+    # 손본 색(피부 · 머리 · 옷)을 옆 · 뒤에도: 앞면 색을 무리 짓고 무리마다 바뀐 만큼을 색 그림 전체에 준다 → 그 위에 앞면을 통째로 얹는다
+    ok = binary_erosion(hit, iterations=8); a, b = f0[ok][::7], e[ok][::7]
+    c = kmeans2(a, 14, minit='++', seed=1)[0]; near = cKDTree(c).query(a)[1]
+    dc = np.array([np.median((b - a)[near == k], 0) if (near == k).any() else np.zeros(3) for k in range(len(c))])
+    dd, ii = cKDTree(c).query(big, k=3); w = 1 / (dd + 0.02) ** 4; big = np.clip(big + (dc[ii] * (w / w.sum(-1, keepdims=True))[..., None]).sum(-2), 0, 1)
+    f0 = view(big)
+    big, k0 = shoot(big, f0, e, 0, lambda im: im.save(f'{SRC}/{n}_base.png'))
     print(n, 'base', f'{k0:.1f}%', flush=True)
     subprocess.run([sys.executable, f'{HERE}/charmesh.py', n, '--pack'], check=True)
     base = np.asarray(Image.fromarray((big * 255 + 0.5).astype(np.uint8)).resize((T, T), Image.LANCZOS), np.float64) / 255

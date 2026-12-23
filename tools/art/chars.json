@@ -1,21 +1,131 @@
 {
- "cheolmyeon": {"base": "remove the pink blotchy spots so the red skin is perfectly smooth, draw a simple round red nose and a small flat bored mouth line in dark red.", "seed": 1, "p": "very wide and squat round egg body, bright vermilion red-orange skin, tall wild spiky jet black hair standing straight up like a crown with one small white star shaped clump at the front, short grey hair on the sides, sleepy heavy half-closed eyelids with tiny pupils, bold arched black eyebrows, wide flat nose, big thick closed pouting lips pushed forward, mouth closed, droopy cheeks, very big round ears, plain black t-shirt", "h": 1.2},
- "chim": {"keep": "small black mustache and the dotted chin stubble, do not add glasses, do not add a beard", "seed": 1, "p": "tall slim egg body, warm golden yellow skin, maroon baseball cap with a short white brim and a plain blank white rectangular patch on the front, calm sharp eyes, very thick straight black eyebrows, small short trimmed black mustache, sparse dotted beard stubble on the chin, thick red lips, plain white crew neck t-shirt", "h": 1.18, "label": {"text": "침착", "xy": [512, 139], "face": [97, 34, 20], "size": 62, "color": "#460a18"}},
- "dangun": {"base": "make every white polka dot on the blue shirt a perfectly round clean dot of equal size, make the sunglasses lenses a clean smooth teal blue gradient.", "keep": "big black framed teal sunglasses, the eyes stay hidden behind the lenses, only the eyebrows and the mouth change", "seed": 1, "p": "round egg body, peach skin, glossy black bowl cut hair with straight bangs, big blue tinted sunglasses with black frames, wide open singing mouth, cobalt blue show jacket with white polka dots, white shirt, white bow tie", "h": 0.88},
- "magic": {"base": "redraw both eyes behind the glasses as clean friendly round black pupils with a white highlight, make the smile a clean white teeth smile and remove the grey area under the mouth so it is plain skin.", "keep": "black rimmed glasses", "seed": 3, "p": "very large wide chubby egg body, peach skin, short black hair with side swept bangs, thin black rectangular glasses, happy closed smiling eyes, big friendly toothy grin, clean shaven with a faint beard shadow, no mustache, no goatee, navy blue v-neck dentist scrubs with a small yellow name badge", "h": 1.08},
- "jupeol": {"keep": "small black goatee and the thin mustache line", "seed": 1, "p": "a man, round egg body, shiny completely bald polished head, peach skin, happy squinting smiling eyes, small black chin goatee only, thick lips, warm confident smile, dark navy crew neck sweater", "h": 0.95},
- "uwon": {"base": "add a small nose and a small gentle smile in dark rose, make both eyes clean and symmetrical, make the necktie plain navy with thin diagonal stripes, add a soft grey sheen band on the black hair.", "seed": 13, "p": "perfectly egg shaped body, one smooth fair skinned egg with no neck and no shoulders, the face is drawn on the upper half of the egg, neat short black haircut with bangs covering the forehead like a cap on top of the egg, calm gentle big eyes, soft small smile, elegant dark navy suit jacket with white shirt collar and blue patterned necktie wrapped around the lower half of the egg", "h": 1.12},
- "giyeol": {"base": "redraw both eyes as clean cheerful round black eyes with white highlights, remove the white scratches on the black suit.", "seed": 1, "p": "tall egg body, peach skin, short messy brown hair, thick brown eyebrows, joyful closed eyes, huge wide open shouting mouth showing teeth and tongue, black suit jacket, white shirt, bright red necktie", "h": 1.22},
- "pungwol": {"seed": 3, "p": "a chubby cheerful middle aged man, very short very wide egg body, fair skin, hair dyed bright yellow blonde in a glossy smooth bowl cut with straight bangs made of thick hair strands, no hat, narrow gentle smiling eyes, chubby rosy cheeks, small content smile, sky blue hoodie with a thick hood collar and white drawstrings", "h": 0.9},
- "oknyang": {"base": "redraw both eyes as clean happy round glossy black eyes with white highlights, make the white whiskers thin and crisp, add two white drawstrings hanging from the hood.", "keep": "cat ears, whiskers and the white muzzle marking", "seed": 1, "p": "egg shaped orange tabby cat, pointed cat ears with pink inner ears, white muzzle and face marking, happy closed smiling eyes, pink nose, whiskers, open laughing mouth with tongue out, golden yellow hoodie with a thick hood collar and drawstrings, small curled striped tail at the back", "h": 1.05},
- "tongdak": {"base": "repaint the knit sweater with clean even horizontal stripes alternating thick red and thin sky blue, redraw both eyes as glossy round black eyes with white highlights, add a soft grey sheen band on the black hair.", "seed": 3, "p": "round egg body, fair skin, glossy black bob haircut with straight bangs, happy closed smiling eyes, rosy cheeks, sweet smile, chunky knit sweater with thick red and light blue horizontal stripes, no arms", "h": 0.92},
- "juwoojae": {"base": "add a small nose and a small straight cool closed mouth in dark rose, clean up both eyes so they are sharp and symmetrical, add a soft grey sheen band on the black hair and thin grey seam lines on the leather jacket.", "seed": 13, "p": "tall narrow egg shaped body, one smooth fair skinned egg with no neck and no shoulders, the face is drawn on the upper half of the egg, stylish short black haircut with a side swept fringe like a cap on top of the egg, cool sharp big eyes, straight eyebrows, small serious mouth, black leather biker jacket with silver zippers over a cream shirt wrapped around the lower half of the egg", "h": 1.28},
- "seungwoo": {"base": "add the missing thick black right eyebrow so both eyebrows match, add a thin light mustache and a small tired frowning mouth in dark brown, add a white seam curve on the black baseball cap.", "keep": "black baseball cap and the thin light mustache", "seed": 14, "p": "perfectly round egg shaped body, one smooth peach skinned egg with no neck and no shoulders, the face is drawn on the upper half of the egg, plain black baseball cap with a short brim and one small red round pin on top of the egg, tired half closed eyes, light short stubble, flat straight unimpressed mouth, blue denim cooking apron with a front pocket over a black shirt wrapped around the lower half of the egg", "h": 1.0},
- "npc_merchant": {"seed": 1, "p": "round plump egg body, peach skin, cheerful face with rosy cheeks and a curly brown mustache, flat green cap, mustard yellow shirt under a brown leather apron with a coin pouch", "h": 1.05},
- "npc_smith": {"seed": 1, "p": "wide sturdy egg body, tanned skin with soot smudges, thick dark brown braided beard, red cloth headband, dark leather apron with brass rivets", "h": 1.05},
- "npc_forger": {"seed": 2, "p": "egg body, fair skin, short fiery red hair, brass welding goggles pushed up on the forehead, confident grin, scorched dark coat with an orange scarf", "h": 1.05},
- "npc_gambler": {"seed": 2, "p": "slim egg body, fair skin, sly smiling woman with long eyelashes and red lips, wavy violet hair, tall purple top hat with a playing card in the band, purple velvet vest with a gold bow tie", "h": 1.2},
- "npc_elder": {"seed": 1, "p": "old wise grandfather egg body, wrinkled peach skin, very long white beard and bushy white eyebrows, kind eyes, brown hooded wool robe with a rope belt", "h": 1.12},
- "npc_captain": {"seed": 1, "p": "sturdy egg body, tan skin with a scar over one eye, stern brave face, steel open-face knight helmet with a big red feather plume, polished steel breastplate with leather straps", "h": 1.2},
- "npc_momo": {"seed": 1, "h": 1.08, "p": "round egg body, fair rosy skin, cheerful young park guide girl with big sparkling eyes and pink blush, short brown bob hair, pink sports cap with a white visor, pink and white polo shirt with a golden whistle necklace"}
+ "cheolmyeon": {
+  "seed": 31,
+  "p": "perfectly egg shaped body, one single smooth egg with no arms, no separate head, no neck and no shoulders, the facial features sit directly on the front of the upper half of the egg, very wide squat egg body with a broad heavy face and very full round cheeks, bright vermilion red skin, tall wild spiky jet black hair standing straight up like a flame crown with one small white star shaped clump at the front, short grey shaved hair on the sides above the ears, small narrow sleepy eyes with heavy eyelids and tiny pupils looking up, thick straight black eyebrows, wide round nose, small puckered pouting closed lips, soft double chin with a small chin dimple, big round ears, plain black t-shirt",
+  "h": 1.2,
+  "base": "keep the plain black t-shirt covering the whole lower half exactly as it is, remove the dark speckles beside the nose, draw the mouth as one tiny short plain curved dark red line with no lips, redraw both eyes as clean symmetrical sleepy half closed eyes with small black pupils, turn the white mark in the hair into a clean white five pointed star, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
+  "keep": "thick black eyebrows and the sleepy face"
+ },
+ "chim": {
+  "seed": 32,
+  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, tall slim egg, warm golden yellow skin, maroon baseball cap with a short white brim and a plain blank white rectangular patch on the front, wavy black hair tufts sticking out under the cap at both sides, gentle sleepy narrow brown eyes, thick natural black eyebrows, thin black mustache and a small soft black chin beard with sparse dotted stubble around it, relaxed friendly half smile, plain white crew neck t-shirt",
+  "h": 1.18,
+  "label": {
+   "text": "침착",
+   "xy": [
+    512,
+    142
+   ],
+   "face": [
+    97,
+    34,
+    20
+   ],
+   "size": 66,
+   "color": "#460a18"
+  },
+  "base": "keep the t-shirt pure white, change only the face skin to a warm honey yellow, make the cap rich maroon red with a clean white brim and the rectangular patch on the cap plain clean white, redraw both eyes as gentle sleepy narrow eyes with clear dark brown pupils looking forward, turn the solid beard into a thin mustache and light sparse stubble dots on the chin, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
+  "keep": "thin black mustache and the dotted chin stubble, do not add glasses, do not add a bigger beard"
+ },
+ "dangun": {
+  "seed": 32,
+  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, soft full cheeks and light peach skin, short fluffy tousled black hair with choppy uneven bangs like a thick cap, big round black framed glasses with clear pale sky blue lenses, behind them two simple small friendly black dot eyes, soft straight black eyebrows, small round nose, happy open talking smile, cobalt blue show jacket with white polka dots, white shirt, white bow tie",
+  "h": 0.88,
+  "base": "redraw both eyes behind the glasses as friendly smiling eyes with a white eyeball, a big dark brown pupil and a white highlight, make the lenses transparent with only a faint sky blue tint, remove the white marks under the glasses and draw a small round nose and a cheerful open smile with white upper teeth, turn the white shape at the neck into a clean white bow tie with grey fold lines, make the jacket bright cobalt blue with perfectly round clean white polka dots, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
+  "keep": "big round black framed glasses with pale blue lenses"
+ },
+ "magic": {
+  "seed": 31,
+  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, very large wide chubby egg, peach skin and full cheeks, short black hair brushed up and to the side showing the forehead like a cap, thin rounded rectangular black glasses, small narrow smiling black eyes, thick black eyebrows, neat short black mustache and a small short black goatee, big friendly grin with white teeth, navy blue v-neck dentist scrubs with a small yellow name badge",
+  "h": 1.08,
+  "base": "redraw both eyes behind the glasses as clean friendly slightly narrow black eyes looking forward with a white highlight, make the smile clean white teeth, change the scrubs to clear navy blue with a thin lighter v-neck seam and make the name badge bright yellow, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
+  "keep": "black rimmed glasses, black mustache and small black goatee"
+ },
+ "jupeol": {
+  "seed": 33,
+  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, shiny completely bald perfectly smooth round top, light peach skin, slim narrow kind smiling eyes with small dark pupils, soft short thin dark eyebrows, broad soft nose, full lips in a calm warm closed smile, clean shaven, small round ears, dark navy crew neck sweater",
+  "h": 0.95,
+  "base": "redraw both eyes as kind narrow smiling eyes with dark brown pupils and no eyelashes, make the eyebrows short and thin, draw a small soft nose line and a warm gentle closed smile with full rose lips, make the skin light warm peach, make the sweater navy blue with a ribbed knit collar band.",
+  "keep": "bald head with no hair, no eyelashes"
+ },
+ "uwon": {
+  "seed": 52,
+  "p": "tall narrow slender egg shape, perfectly smooth one piece egg with no arms, no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg, slim cheeks, handsome young man, small round ears on both sides fully visible, a men's medium short haircut sitting on the top of the egg like a cap, soft natural black hair with long layered bangs parted slightly off center falling to the eyebrows and covering the top of the ears, fair skin, long narrow sleepy single eyelid eyes, thick straight black eyebrows, small straight nose, quiet slightly crooked half smile, the lower half of the egg is wrapped in a dark navy suit with white shirt collar and a dark blue striped necktie",
+  "h": 1.12,
+  "base": "redraw both eyes as clean symmetrical long narrow sleepy eyes with clear black pupils, draw a small nose and a quiet gentle closed smile in dark rose, make the skin light warm fair and remove the blush circles from the cheeks completely, add thin lighter lapel seam lines on the navy suit and thin diagonal stripes on the necktie, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible."
+ },
+ "giyeol": {
+  "seed": 42,
+  "p": "perfectly egg shaped body, one single smooth egg with no arms, no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, masculine young man, small round ears on both sides fully visible, a men's short haircut sitting only on the top of the egg like a cap and ending above the ears, shaggy messy black hair with straight bangs covering the forehead down to the eyebrows, fair skin, eyes laughing shut as small upward crescents, thick short eyebrows, smile lines, huge wide open laughing mouth with big white teeth, black suit jacket, white shirt and bright red necktie wrapped around the lower half of the egg",
+  "h": 1.22,
+  "base": "redraw both eyes as clean happy closed eyes shaped like upward black crescents, make the laughing mouth clean with two even rows of white teeth, make the skin fair instead of orange, add thin grey lapel seam lines on the black suit, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible."
+ },
+ "pungwol": {
+  "seed": 31,
+  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, a chubby cheerful middle aged man, very short very wide egg, fair skin, messy tousled bright yellow blonde short hair with choppy bangs, big black over-ear gaming headset with teal ear cushions worn over the hair, small sleepy narrow eyes, thick short eyebrows, very chubby round cheeks, round nose, full lips in a soft amused smile, sky blue hoodie with a thick hood collar and white drawstrings",
+  "h": 0.9,
+  "base": "change the orange hair to bright golden yellow blonde hair (#ffd23c) with darker golden strand lines, make the skin fair peach, redraw both eyes as clean small friendly sleepy eyes with black pupils, draw a soft amused closed smile in rose, make the hoodie clear sky blue.",
+  "keep": "black gaming headset and yellow eyebrows"
+ },
+ "oknyang": {
+  "seed": 31,
+  "p": "perfectly egg shaped body, one single smooth egg with no arms, no separate head, no neck and no shoulders, the facial features sit directly on the front of the upper half of the egg, egg shaped bright orange cat, pointed cat ears with fluffy flame shaped fur tufts, big fluffy cream white cheeks and muzzle, two small dark brow marks, eyes closed in happy upward arcs, small pink nose, wide open cheerful laughing mouth with tongue, black over-ear headset with a small microphone, golden yellow hoodie with a thick hood collar and white drawstrings, small curled orange tail at the back",
+  "h": 1.05,
+  "base": "keep the fur vivid saturated orange and the hoodie vivid golden yellow, make the fur edges clean, add three thin white whiskers on each cheek, add soft darker seam lines on the yellow hoodie.",
+  "keep": "cat ears, headset, whiskers and the white muzzle"
+ },
+ "tongdak": {
+  "seed": 31,
+  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, round egg, feminine cheerful face, fair skin, sleek straight glossy black chin length bob hair parted near the center with the forehead showing, slender almond shaped dark eyes with fine eyelashes, soft arched thin eyebrows, small neat nose, coral pink lips in a bright friendly smile, soft blush, chunky knit sweater with thick red and light blue horizontal stripes",
+  "h": 0.92,
+  "base": "redraw both eyes as glossy round dark brown eyes with white highlights and fine eyelashes, make the lips coral pink in a bright friendly smile with a small nose, make the skin fair, repaint the knit sweater with clean even horizontal stripes alternating red and light sky blue with knit texture, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible."
+ },
+ "juwoojae": {
+  "seed": 53,
+  "p": "tall narrow slender egg shape, perfectly smooth one piece egg with no arms, no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg, slim cheeks, handsome young man, small round ears on both sides fully visible, a men's medium short haircut sitting on the top of the egg like a cap, voluminous black hair with airy see-through bangs brushing the eyebrows, fair skin, long narrow sharp calm eyes, straight thick black eyebrows, small straight nose, small flat deadpan mouth, the lower half of the egg is wrapped in smooth black leather with a biker jacket collar, two silver zippers and a narrow cream shirt triangle at the top, black leather clings to the egg surface",
+  "h": 1.28,
+  "base": "redraw both eyes as clean symmetrical long narrow calm eyes with clear black pupils, draw a small nose and a small straight deadpan mouth in dark rose, make the skin fair, add thin grey seam lines and clean silver zippers on the black leather jacket, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible."
+ },
+ "seungwoo": {
+  "seed": 32,
+  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, round egg, light tanned peach skin, plain black baseball cap with a short brim and one small red round pin on top, short black hair showing under the cap at the sides, small narrow friendly eyes with slightly tired eyelids, thick black eyebrows, thin black mustache and short dark stubble dots on the chin, wry lopsided smile, dark navy cooking apron with thin vertical stripes and a front pocket over a black shirt wrapped around the lower half of the egg",
+  "h": 1.0,
+  "base": "redraw both eyes as clean symmetrical narrow friendly eyes with dark brown pupils looking forward and slightly heavy eyelids, keep the thin black mustache above the mouth clearly visible, draw a small wry smile under it, turn the chin beard into light sparse stubble dots, make the apron dark navy with clean thin white vertical pin stripes and a front pocket outline, add a thin grey seam curve on the black cap.",
+  "keep": "black baseball cap, thin black mustache and the dotted chin stubble"
+ },
+ "npc_merchant": {
+  "seed": 1,
+  "p": "round plump egg body, peach skin, cheerful face with rosy cheeks and a curly brown mustache, flat green cap, mustard yellow shirt under a brown leather apron with a coin pouch",
+  "h": 1.05
+ },
+ "npc_smith": {
+  "seed": 1,
+  "p": "wide sturdy egg body, tanned skin with soot smudges, thick dark brown braided beard, red cloth headband, dark leather apron with brass rivets",
+  "h": 1.05
+ },
+ "npc_forger": {
+  "seed": 2,
+  "p": "egg body, fair skin, short fiery red hair, brass welding goggles pushed up on the forehead, confident grin, scorched dark coat with an orange scarf",
+  "h": 1.05
+ },
+ "npc_gambler": {
+  "seed": 2,
+  "p": "slim egg body, fair skin, sly smiling woman with long eyelashes and red lips, wavy violet hair, tall purple top hat with a playing card in the band, purple velvet vest with a gold bow tie",
+  "h": 1.2
+ },
+ "npc_elder": {
+  "seed": 1,
+  "p": "old wise grandfather egg body, wrinkled peach skin, very long white beard and bushy white eyebrows, kind eyes, brown hooded wool robe with a rope belt",
+  "h": 1.12
+ },
+ "npc_captain": {
+  "seed": 1,
+  "p": "sturdy egg body, tan skin with a scar over one eye, stern brave face, steel open-face knight helmet with a big red feather plume, polished steel breastplate with leather straps",
+  "h": 1.2
+ },
+ "npc_momo": {
+  "seed": 1,
+  "h": 1.08,
+  "p": "round egg body, fair rosy skin, cheerful young park guide girl with big sparkling eyes and pink blush, short brown bob hair, pink sports cap with a white visor, pink and white polo shirt with a golden whistle necklace"
+ }
 }

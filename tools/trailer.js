@@ -131,7 +131,7 @@ function flash(a) {
 function caption(text, sub) {
   ov.cap = { text, sub, at: now() }
 }
-const cue = (kind, o = {}) => music.push({ t: vidSec(), kind, town: !!o.town, act: o.act ?? 0 })
+const cue = (kind, o = {}) => music.push({ t: vidSec(), kind, style: o.style ?? (document.querySelector('.skin-bright') ? 'bright' : 'dark'), town: !!o.town, act: o.act ?? 0 })
 
 // ---------- 그리기 ----------
 /**
@@ -179,8 +179,8 @@ function drawGame() {
   // 2026-10-08: 게임에 빛 번짐 · 색감(후처리)이 들어온 뒤로는 1.6 배면 스킬 빛 · 불빛이 하얗게 날아갔다 → 1.22
   // 마을(밤 · 모닥불 빛만)은 조금 더 밝게 — ov.bright
   const bright = MODES || TPPV ? !!document.querySelector('.skin-bright') : BRIGHT
-  // 모드 영상의 🌙 3인칭 숲은 1.22 로는 거의 까맸다 — 조금 더 밝게
-  g.filter = bright ? 'none' : `brightness(${ov.bright ?? (MODES || TPPV ? 1.4 : 1.22)}) contrast(1.03)`
+  // 2026-12-23: 새 그래픽(v2.0)은 🌙 도 제 밝기로 보인다 — 1.22 · 1.4 배면 불빛이 하얗게 날아갔다
+  g.filter = bright ? 'none' : `brightness(${ov.bright ?? 1.08}) contrast(1.03)`
   g.drawImage(cvs[0], (W - dw) / 2, (H - dh) / 2, dw, dh)
   g.filter = 'none'
   for (const c of cvs.slice(1)) {
@@ -280,6 +280,21 @@ function drawSlide() {
   g.drawImage(img, (W - W * k) * sl.fx, (H - H * k) * sl.fy, W * k, H * k)
 }
 
+/** 게임 이름 로고 그림 (public/hd/ui/logo_*.webp) — 가운데 (cx, cy) · 너비 w */
+const LOGO = {}
+async function loadPics() {
+  const get = async (src) => { const i = new Image(); i.src = src; return i.decode().then(() => i, () => void log.push('그림 없음 ' + src)) }
+  for (const k of ['b', 'd']) LOGO[k] = await get(`/bedorage-rpg/hd/ui/logo_${k}.webp`)
+  LOGO.lobby = await get('/bedorage-rpg/hd/ui/lobby_b.webp')
+  // 사진 5장을 찍을 때 같이 만든 것 (tools/promo.mjs) — 여덟 장면 모음 · 끝 카드 배경
+  SLIDES.grid = await get('/bedorage-rpg/.frames/cells/grid.jpg')
+  SLIDES.hero = await get('/bedorage-rpg/.frames/cells/hero_end.jpg')
+}
+function drawLogo(k, cx, cy, w) {
+  const i = LOGO[k]
+  if (i) g.drawImage(i, cx - w / 2, cy - (w * i.height) / i.width / 2, w, (w * i.height) / i.width)
+}
+
 function drawOverlay() {
   const t = now()
   if (ov.slide) drawSlide()
@@ -296,8 +311,12 @@ function drawOverlay() {
       g.save()
       g.globalAlpha = a * 0.62
       g.fillStyle = '#050403'
-      g.fillRect(0, 0, W, H)
+      if (!ov.title.logo) g.fillRect(0, 0, W, H)
       g.globalAlpha = a
+      if (ov.title.logo) {
+        drawLogo(ov.title.logo, W / 2, H * 0.3, W * 0.74)
+        g.restore()
+      } else {
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       const rise = (1 - ease((t - ov.title.at) / 1200)) * 30
@@ -313,6 +332,7 @@ function drawOverlay() {
       g.fillStyle = '#e8dcc0'
       g.fillText(ov.title.sub, W / 2, H / 2 + 118 + rise)
       g.restore()
+      }
     }
   }
 
@@ -356,6 +376,21 @@ function drawOverlay() {
     g.globalAlpha = ov.end.solid ? Math.min(1, a * 1.4) : a
     g.textAlign = 'center'
     g.textBaseline = 'middle'
+    if (REL === 4 && SLIDES.hero) {
+      g.globalAlpha = 1
+      const k = 1.05 - 0.05 * ease((t - ov.end.at) / 4000)
+      g.drawImage(SLIDES.hero, (W - W * k) / 2, (H - H * k) / 2, W * k, H * k)
+      const band = g.createLinearGradient(0, H - 230, 0, H)
+      band.addColorStop(0, 'rgba(20,10,30,0)')
+      band.addColorStop(1, 'rgba(20,10,30,0.85)')
+      g.fillStyle = band
+      g.fillRect(0, H - 230, W, 230)
+      g.font = '400 64px "Black Han Sans", sans-serif'
+      g.fillStyle = '#ffffff'
+      g.fillText('goormigrm.github.io/bedorage-rpg', W / 2, H - 78)
+      g.restore()
+      return finishOverlay(t)
+    }
     g.shadowColor = 'rgba(255,150,60,0.5)'
     g.shadowBlur = 36
     g.fillStyle = '#f1d58a'
@@ -429,7 +464,8 @@ function forceCanon() {
 function key(code, down) {
   window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key: code.replace('Key', '').toLowerCase(), code, bubbles: true }))
 }
-function openSpot() {
+/** 둘레 r 칸이 트인 가장 가까운 자리 — 없으면 한 칸씩 줄여 찾는다 (5칸까지) */
+function openSpot(r = 5) {
   const map = window.__bd.map()
   const p = st().players[0]
   let best = null
@@ -437,7 +473,7 @@ function openSpot() {
   for (let ty = 6; ty < map.h - 6; ty++) {
     for (let tx = 6; tx < map.w - 6; tx++) {
       let ok = true
-      for (let dy = -5; dy <= 5 && ok; dy++) for (let dx = -5; dx <= 5 && ok; dx++) if (map.tiles[(ty + dy) * map.w + tx + dx] !== 0) ok = false
+      for (let dy = -r; dy <= r && ok; dy++) for (let dx = -r; dx <= r && ok; dx++) if ((map.tiles[(ty + dy) * map.w + tx + dx] ?? 1) !== 0) ok = false
       if (!ok) continue
       const x = tx * T + 16
       const y = ty * T + 16
@@ -448,7 +484,7 @@ function openSpot() {
       }
     }
   }
-  return best
+  return best ?? (r > 5 ? openSpot(r - 1) : null)
 }
 function spawn(kinds, n, r0 = 4, r1 = 11) {
   const s = st()
@@ -1024,7 +1060,7 @@ function drawSplit() {
     const y = Math.floor(i / 2) * h
     if (img) {
       // 🌙 는 영상의 다른 장면처럼 조금 밝게 (drawGame 과 같은 값)
-      g.filter = seat.skin === 'dark' ? 'brightness(1.4) contrast(1.03)' : 'none'
+      g.filter = seat.skin === 'dark' ? 'brightness(1.08) contrast(1.03)' : 'none'
       g.drawImage(img, x, y, w, h)
       g.filter = 'none'
     }
@@ -1056,7 +1092,7 @@ function drawSplit() {
 const SC_DUR = 6.4
 let sc = null
 async function showcaseSetup() {
-  const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/\.vite\/deps\/three\.js/.test(n))
+  const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/\.vite[^/]*\/deps\/three\.js/.test(n))
   const THREE = await import(url ?? 'three')
   const canvas = document.createElement('canvas')
   canvas.width = W
@@ -1104,6 +1140,11 @@ function drawShowcase() {
   bg.addColorStop(1, '#d9e9ff')
   g.fillStyle = bg
   g.fillRect(0, 0, W, H)
+  if (LOGO.lobby) {
+    g.filter = 'blur(14px) brightness(1.05)'
+    g.drawImage(LOGO.lobby, -40, -40, W + 80, H + 80)
+    g.filter = 'none'
+  }
   const at = (rig, y) => {
     sc.v.set(rig.root.position.x, y, rig.root.position.z).project(sc.cam)
     return { x: ((sc.v.x + 1) / 2) * W, y: ((1 - sc.v.y) / 2) * H }
@@ -1174,10 +1215,11 @@ function patch24Scenes() {
   let base = 0
   let mv = null
   // 트인 자리로 옮겨 가장 멀리 트인 쪽을 본다 · 곁의 원래 떼는 뺀다(부른 괴물만 상대한다 — 조준점이 묻히지 않게)
-  const place = () => {
+  // 3인칭이 이어지는 장면은 넓은 자리(r)로 — 생울타리에 붙으면 카메라가 당겨져 내 캐릭터가 안 보였다
+  const place = (r) => {
     const s = st()
     const p = s.players[0]
-    const spot = openSpot()
+    const spot = openSpot(r)
     if (spot) {
       p.x = spot.x
       p.y = spot.y
@@ -1199,6 +1241,7 @@ function patch24Scenes() {
     ov.split = null
     if ((MODES || TPPV) && skin && !!document.querySelector('.skin-bright') !== (skin === 'bright')) S().switchSkin()
     if (st().players[0].area !== area) warpParty(area)
+    if (REL === 4 && music.length) cue('hot', { style: skin, act: Math.min(3, Math.floor(area / 9.5)) })
     // 장면이 바뀌면 HTML UI 겹을 새로 찍는다 (로딩 덮개 · 바뀐 모드 색)
     uiDirty = true
     uiAge = 99
@@ -1218,26 +1261,6 @@ function patch24Scenes() {
     // 3인칭 시선(input.yaw)에서 달 쪽 = π - MOON_AZ (sky.ts — 세계 방향 (-cos az, sin az) 의 각)
     const moonYaw = Math.PI - M.sky.MOON_AZ
     const don = (amount, text) => M.stream.donation({ nick: DON_NICKS[amount % DON_NICKS.length], amount, text })
-    // 달 쪽(12칸)이 트이고 등 뒤(카메라 4칸)에 벽이 없는 가까운 자리로 옮겨 달을 본다 — 모드를 바꾸며 화면이 녹는 동안이라 옮긴 것이 안 보인다.
-    // 붙어 있던 괴물은 비운다 (바위 · 괴물 떼에 달이 가려진 판이 있었다)
-    const faceMoon = () => {
-      const s = st()
-      const p = s.players[0]
-      const ok = (x, y) => clearRay(x, y, moonYaw, 12 * T) && clearRay(x, y, moonYaw + Math.PI, 4 * T)
-      search: for (let r = 0; r <= 12; r += 2) {
-        for (let k = 0; k < (r ? 16 : 1); k++) {
-          const x = p.x + Math.cos((k / 16) * Math.PI * 2) * r * T
-          const y = p.y + Math.sin((k / 16) * Math.PI * 2) * r * T
-          if (!ok(x, y)) continue
-          p.x = x
-          p.y = y
-          break search
-        }
-      }
-      s.monsters = s.monsters.filter((m) => m.hp > 0 && Math.hypot(m.x - p.x, m.y - p.y) > 24 * T)
-      base = moonYaw
-      inp().yaw = moonYaw
-    }
     // 3인칭으로 바꿀 때 볼 쪽: 지금 조준에서 덜 돌면서 앞(10칸)이 트이고 뒤(5칸 — 카메라 자리 · 양옆 2칸까지)에 벽이 적은 쪽
     // (벽에 등을 대면 화면이 벽으로 덮였다 · ☀ 나무 · 생울타리는 칸보다 크게 그려져 곁에 있어도 카메라를 덮었다)
     const tppYaw = () => {
@@ -1294,9 +1317,9 @@ function patch24Scenes() {
         goto(1, 'bright')
       })
       at(1.5, () => {
-        place()
+        place(9)
         levelUpParty()
-        quarter(1, 12, 0.85)
+        quarter(1, 14, REL === 4 ? 0.95 : 0.85)
         cue('hot', { act: 0 })
         // 첫 장이 썸네일이 된다 — 첫 장부터 제목이 다 떠 있게
         if (title) ov.title = { ...title, at: now() - 1300 }
@@ -1328,11 +1351,12 @@ function patch24Scenes() {
       every(s1c + 0.6, s1c + 2.6, 0.6, () => ahead() < 3 && spawnAhead(K(1), 2, 10, 14, 0.35, 3))
       at(2.6, () => inp().mouseDown.clear())
     }
-    // 그 자리에서 🌙 로 (게임의 G) — 3인칭 그대로 · 달 쪽을 보며 싸운다 → 🌙 쿼터뷰
+    // 그 자리에서 🌙 로 (게임의 G) — 3인칭 그대로 싸운다 → 🌙 쿼터뷰
     const seqMoon = () => {
       at(0, () => goto(1, 'dark'))
       at(1.0, () => {
-        faceMoon()
+        // 달 쪽만 고집하면 앞이 벽이라 괴물이 하나도 안 나오고 서 있기만 했다 (2026-12-23 첫 녹화 8.5초) — 트인 자리 · 트인 쪽으로
+        place(9)
         // 달(높이 22°)은 시선을 -0.12 까지 내려도 화면 위쪽에 남는다 — -0.03 에 묶으면 조준점이 괴물 머리 위로 지나가 쏘지 않았다(어둠 속이라 괴물도 안 보였다)
         tpp(1, { n: 12, hp: 1.6, spread: 0.55, pitch: 0, r0: 5, r1: 9 })
         aimOn({ minPitch: -0.12 })
@@ -1346,7 +1370,7 @@ function patch24Scenes() {
         mv.stop()
         inp().mouseDown.clear()
         flip()
-        quarter(1, 14, 0.85)
+        quarter(1, 14, REL === 4 ? 0.95 : 0.85)
       })
       const s3 = tl.t
       every(s3 + 0.5, s3 + 4.6, 0.8, () => alive() < 22 && spawn(K(1), 6, 6, 11))
@@ -1462,6 +1486,7 @@ function patch24Scenes() {
         inp().yaw = face
         inp().pitch = -0.32
         perFrame = both(bossTilt(face), botsBehind(4))
+        if (REL === 4) cue('boss', { act: Math.min(3, Math.floor(area / 9.5)) })
         holding = false
       })
       at(show, () => {
@@ -1532,10 +1557,51 @@ function patch24Scenes() {
       at(1.6, () => {})
     }
     const seqBosses = () => {
-      seqBoss(9, 'bright', { dist: 6.5, show: 3.6 })
-      seqBoss(18, 'bright', { dist: 7, show: 3.6 })
-      seqBoss(27, 'bright', { dist: 7, show: 3.6 })
-      seqBoss(34, 'dark', { dist: 7.5, show: 4.2, moon: true })
+      seqBoss(9, 'bright', { dist: 6.5, show: 2.9 })
+      seqBoss(18, 'dark', { dist: 7, show: 2.9 })
+      seqBoss(27, 'bright', { dist: 7, show: 2.9 })
+      seqBoss(34, 'dark', { dist: 7.5, show: 3.8, moon: true })
+    }
+    // 지역 여섯을 🌙 · ☀ 번갈아 짧게 — 막마다 다른 동네 · 다른 괴물 (view: q = 쿼터뷰 · t = 3인칭)
+    const seqWorld = () => {
+      const list = [[6, 'dark', 'q'], [11, 'bright', 't'], [20, 'dark', 'q'], [22, 'bright', 'q'], [29, 'dark', 'q'], [14, 'bright', 't']]
+      list.forEach(([area, skin, view], i) => {
+        at(0, () => goto(area, skin))
+        at(1.2, () => {
+          place(view === 't' ? 9 : 5)
+          // 자리마다 다른 무기 — 탄 모양 · 소리가 달라진다
+          equipWeapon(['shotgun', 'rifle', 'flamer', 'smg', 'shotgun', 'rifle'][i])
+          inp().fps = view === 't'
+          if (view === 't') {
+            tpp(area, { n: 14, hp: 1.8, spread: 0.6 })
+            aimOn({ storm: true })
+          } else {
+            quarter(area, 34, 0.72)
+            perFrame = both(botCursor(), skillStorm())
+          }
+          cue('hot', { act: Math.min(3, Math.floor(area / 9.5)) })
+          holding = false
+        })
+        const w0 = tl.t
+        every(w0 + 0.5, w0 + 2.6, 0.5, () => (view === 't' ? ahead() < 14 && spawnAhead(K(area), 6, 5, 10, 0.6, 1.8) : alive() < 40 && spawn(K(area), 10, 5, 11)))
+        at(2.6, () => inp().mouseDown.clear())
+      })
+    }
+    // 여덟 장면 + 로고 (3×3) — 가운데에서 물러나며 모두 보인다
+    const seqGrid = () => {
+      if (!SLIDES.grid) return
+      at(0, () => {
+        dissolve(260)
+        perFrame = null
+        S().autopilot = false
+        inp().mouseDown.clear()
+        M.stream.tried = false
+        ov.split = null
+        ov.showcase = false
+        ov.slide = { file: 'grid', at: now(), dur: 2.6, fx: 0.5, fy: 0.5, z0: 2.2, z1: 1 }
+        cue('calm', { style: 'bright' })
+      })
+      at(4.2, () => {})
     }
     const seqLoot = () => {
       // 전리품: 사람마다 따로 · 등급마다 빛기둥 (희귀 · 전설 · 신화 · 세트) — 싸우는 둘레로 쏟아진다 (자동 줍기는 꺼 둔 채라 바닥에 남는다)
@@ -1584,15 +1650,17 @@ function patch24Scenes() {
     if (REL === 4) {
       // 한 편짜리(2026-11-13 사용자: "2분 이내 webm 하나 · 네이버 카페 · 게임의 특성과 흥미 요소가 잘 보이게"):
       // (고르는 화면) → 운동장 쿼터뷰 → 3인칭 → 정조준 → 🌙 → 무기 → 마을 → 막 보스 넷 → 전리품 → 4분할 같이 하기 → 후원 전투
+      // 2026-12-23 (사용자: "소개 영상 다시" — 그래픽 · 소리를 전부 새로 만든 뒤): 지역을 두루 보이는 싸움 여섯(seqWorld)과
+      // 여덟 장면 모음(seqGrid — "그 화면이 퀄리티가 올라갔다는 게 확실하게 보이더라")을 더하고 마을 · 전리품은 뺐다
       seqPlayground(null)
       seqMoon()
+      seqWorld()
       seqShowcase()
-      seqTown({ text: '걸어서 이어지는 4막', sub: '막마다 마을 · 들판 · 던전 · 막 보스' })
       seqBosses()
-      seqLoot()
       seqSplit(SPLIT_DUR_REL, { text: '같이 하기 · 최대 4명', sub: '같은 판 · 분위기와 시점은 사람마다' })
       seqDonation({ dark: true, title: { text: '방송 연동 · 치지직', sub: '채팅은 괴물의 입으로 · 후원은 판 위의 사건으로' } })
-      endCard(tl, 0, 700)
+      seqGrid()
+      endCard(tl, 0, 300)
       return tl.done()
     }
 
@@ -2577,8 +2645,8 @@ async function renderAudio(durSec) {
     sx.ending = false
     sx.intensity = s.kind === 'hot' || s.kind === 'boss' || s.kind === 'rage' ? 1 : s.kind === 'win' ? 0.4 : 0
     // 게임과 같은 고르기(sfx.bgmNow) · 곡이 바뀌면 1.2초 엇바꾼다
-    sx.bgmStyle = BRIGHT ? 'bright' : 'dark'
-    sx.fighting = false
+    sx.bgmStyle = s.style ?? (BRIGHT ? 'bright' : 'dark')
+    sx.fighting = s.kind === 'hot'
     const name = sx.bgmNow().music
     const prev = songs[songs.length - 1]
     if (prev?.name === name) prev.to = s.to
@@ -2755,7 +2823,7 @@ async function lobbyPhase(ve) {
   at(0, () => {
     cue('calm')
     zoomTo(1.1, 1.0, 5000)
-    ov.title = { text: '배도라지 알PG', sub: BRIGHT ? '계란이 된 배도라지 크루의 놀이 섬 슈팅 RPG' : '계란이 된 배도라지 크루의 쿼터뷰 슈팅 RPG', at: now() - 1300 }
+    ov.title = { logo: REL === 4 ? (BRIGHT ? 'b' : 'd') : null, text: '배도라지 알PG', sub: BRIGHT ? '계란이 된 배도라지 크루의 놀이 섬 슈팅 RPG' : '계란이 된 배도라지 크루의 쿼터뷰 슈팅 RPG', at: now() - 1300 }
   })
   at(1.6, () => (ov.title.out = now()))
   at(1.9, () => caption('배도라지 크루 12명', '탱커 3 · 딜러 6 · 힐러 3 — 누구로 떠날까'))
@@ -2922,7 +2990,7 @@ export async function start(opts = {}) {
         // 모드 영상은 🌙 장면이 압축이 안 돼 1.9 Mbps 도 23.5 MB 였다 — 더 낮은 후보까지
         // 모드 영상은 🌙 장면이 압축이 안 돼 VP8 은 비트레이트를 낮춰도 22 MB 였다 → 720 도 VP9
         // 트레일러는 11 MB 안에서 가장 큰 것 — 짧은 편(30초)은 3 Mbps 까지 쓴다
-        ...(REL === 4 ? [3_100_000, 2_800_000, 2_300_000, 2_000_000] : REL ? [3_000_000, 2_600_000, 2_300_000, 2_000_000, 1_700_000] : MODES || TPPV ? [2_000_000, 1_600_000, 1_300_000] : [3_000_000, 2_400_000, 1_900_000]).map((bitrate) => ({ name: P24NAME, ...(MODES || TPPV ? { codec: 'vp09.00.40.08' } : {}), w: 1280, h: 720, bitrate, mode: 'constant', low: true, key: FPS * 8, chunks: [] })),
+        ...(REL === 4 ? [3_100_000, 2_700_000, 2_400_000, 2_100_000] : REL ? [3_000_000, 2_600_000, 2_300_000, 2_000_000, 1_700_000] : MODES || TPPV ? [2_000_000, 1_600_000, 1_300_000] : [3_000_000, 2_400_000, 1_900_000]).map((bitrate) => ({ name: P24NAME, ...(MODES || TPPV ? { codec: 'vp09.00.40.08' } : {}), w: 1280, h: 720, bitrate, mode: 'constant', low: true, key: FPS * 8, chunks: [] })),
         (await VideoEncoder.isConfigSupported({ codec: 'vp09.00.41.08', width: W, height: H, bitrate: 24_000_000, framerate: FPS })).supported
           ? { name: P24NAME + '_hq', codec: 'vp09.00.41.08', w: W, h: H, bitrate: opts.hqBitrate ?? 24_000_000, mode: 'variable', low: false, key: FPS * 2, chunks: [] }
           : { name: P24NAME + '_hq', w: W, h: H, bitrate: opts.hqBitrate ?? 40_000_000, mode: 'variable', low: false, key: FPS * 2, chunks: [] },
@@ -2977,6 +3045,7 @@ export async function start(opts = {}) {
   }
   const chunks = encs[0].chunks
 
+  await loadPics()
   // 여는 장면: 캐릭터 고르는 화면 — 로비에서 부르면 모닥불 장면을 담고 방을 만들어 판을 연다
   Object.defineProperty(window, 'devicePixelRatio', { get: () => 1, configurable: true })
   // 패치 영상은 게임 그대로의 HUD 크기 (보통) — 소개 영상은 작게
@@ -3202,7 +3271,7 @@ export async function start(opts = {}) {
           for (let k = 0; k < d.length; k += 4) sum += d[k] + d[k + 1] + d[k + 2]
           return Math.round((sum / (d.length / 4) / 3) * 10) / 10
         }
-        diag.push({ t: +((vt - t0) / 1000).toFixed(2), tick: st().tick, hs: +R.hitStop.toFixed(3), last: Math.round(sess.last - vt), bots: st().players.slice(1).map((q) => [Math.round(q.x), Math.round(q.y), q.aim]), acc: +sess.acc.toFixed(1), area: st().curArea, alive: me.alive, x: Math.round(me.x), y: Math.round(me.y), cam: R.camera.position.toArray().map((v) => +v.toFixed(1)), pl, gl: b(c[0]), hud: b(c[1]), progs: R.gl.info.programs.length, calls: R.gl.info.render.calls, mapOpen: R.mapOpen, lost: R.gl.getContext().isContextLost() })
+        diag.push({ nm: st().monsters.filter((m) => m.hp > 0).length, hold: holding, t: +((vt - t0) / 1000).toFixed(2), tick: st().tick, hs: +R.hitStop.toFixed(3), last: Math.round(sess.last - vt), bots: st().players.slice(1).map((q) => [Math.round(q.x), Math.round(q.y), q.aim]), acc: +sess.acc.toFixed(1), area: st().curArea, alive: me.alive, x: Math.round(me.x), y: Math.round(me.y), cam: R.camera.position.toArray().map((v) => +v.toFixed(1)), pl, gl: b(c[0]), hud: b(c[1]), progs: R.gl.info.programs.length, calls: R.gl.info.render.calls, mapOpen: R.mapOpen, lost: R.gl.getContext().isContextLost() })
         if (opts.diag.shots?.includes(i)) {
           const sc = document.createElement('canvas')
           sc.width = 960
@@ -3289,7 +3358,7 @@ export async function start(opts = {}) {
   }
   const au = await encodeAudio(abuf)
   // 저장 폴더: 패치 영상은 그날 폴더 · start({ dir: 'release-<날짜>' }) 면 그 폴더 (예전 공지에 붙은 같은 이름 영상을 덮지 않게)
-  const saveDir = opts.outDir ?? (P24 ? (REL === 4 ? 'release-2026-11-13' : REL ? 'release-2026-11-03' : TPPV ? 'patch-2026-10-25' : P24_DIR) : NOTES ? NOTES_DIR : opts.dir)
+  const saveDir = opts.outDir ?? (P24 ? (REL === 4 ? 'release-2026-12-23' : REL ? 'release-2026-11-03' : TPPV ? 'patch-2026-10-25' : P24_DIR) : NOTES ? NOTES_DIR : opts.dir)
   const mux = (e) => muxWebM({ width: e.w, height: e.h, video: e.chunks, audio: au.chunks, opusHead: au.head, durationMs: dur * 1000, codec: e.codec?.startsWith('vp09') ? 'V_VP9' : 'V_VP8' })
   // 게시판용: 38 MB 안에서 가장 큰 것 — 같은 크기대면 1080 을 먼저 (모두 넘으면 가장 작은 것)
   const lows = encs.filter((e) => e.low).map((e) => { const file = mux(e); return { e, file, size: file.byteLength ?? file.size } })
