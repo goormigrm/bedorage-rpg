@@ -1613,7 +1613,8 @@ export class Renderer3D {
     // 지역을 옮길 때처럼 준비 줄까지 마저 한다 — 난입한 사람만 첫 1분에 셰이더를 싸움 중에 만들며 여덟 번 멈췄고, 마을에서 처음 B 를 누르면 0.3초 멈췄다
     this.areaHold = true
     this.holdAt = performance.now()
-    this.holdEnd = this.holdAt + HOLD_MAX
+    // 투기장은 로딩 중에도 카운트다운 3초가 흐른다 — 짧게
+    this.holdEnd = this.holdAt + (this.lastCurr?.mode === 'arena' ? 1500 : HOLD_MAX)
     this.holdTex = false
     this.warmGood = 0
     const until = this.holdEnd + 1000
