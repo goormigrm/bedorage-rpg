@@ -4781,6 +4781,11 @@ export class Renderer3D {
           if (gold) {
             glow(0xffc84a, 4, 3, 0.8)
             g.add(beam(bright ? 0xe09a10 : 0xffc84a, bright, 0.5, 2.6))
+          } else if (!bright) {
+            // 밤에는 안 연 상자가 돌무더기에 묻힌다 — 열면 꺼지는 금빛 고리
+            const ring = runeRing(0xffa03a, 0xffe0b0, bright, 0.95)
+            ring.userData.orb = true
+            g.add(ring)
           }
         } else if (o.kind === OBJ_URN) {
           g.add(kitMesh(`${sk}urn1`))

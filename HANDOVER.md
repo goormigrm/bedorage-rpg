@@ -32,7 +32,7 @@
 
 - ComfyUI 는 `~/work/tools/ComfyUI`(127.0.0.1:8188 만) — 띄우기: `.venv/bin/python main.py --listen 127.0.0.1 --port 8188 --disable-api-nodes --disable-dynamic-vram --output-directory ~/store/data/bedorage-rpg/ai-out`. 가중치는 D: `~/store/data/bedorage-rpg/ai-models`(`extra_model_paths.yaml`). VRAM 16GB 라 그림 · 입체 · 소리를 **섞어 돌리지 않는다**(가중치를 갈아 끼우느라 몇 배 느려진다).
 - 화면 쪽: `src/render3d/hd/` — `look.ts`(🌙) · `lookBright.ts`(☀)에 지역마다 해 · 안개 · 땅 · 소품 목록. `kitPart(이름)` 은 glb 가 없으면 회색/파란 상자를 그린다(상자가 보이면 그 소품이 아직 없는 것 — `tests/assets.test.ts` 가 빠진 파일을 잡는다).
-- **옛 그래픽 코드는 없다**: 손그림 바닥 · 상자 벽(`brightFloor` · `brightWalls` · `brightLandmarks`), 도형 괴물(`monsters3d BUILDERS`), 도형 주민(`npc3d`)을 지웠다. 괴물 모델이 오기 전에는 눈만 빛나는 검은 형체(`monsters3d stand`)로 그리고, 던전에 들어설 때는 덮개가 모델까지 기다린다(`renderer3d.holdNeeds` · 길어야 9초). "실사 괴물" 켬/끔(`setReal`)도 없다.
+- **옛 그래픽 코드는 없다**: 손그림 바닥 · 상자 벽(`brightFloor` · `brightWalls` · `brightLandmarks`), 도형 괴물(`monsters3d BUILDERS`), 도형 주민(`npc3d`)을 지웠다. 괴물 모델이 오기 전에는 눈만 빛나는 검은 형체(`monsters3d stand`)로 그리고, 던전에 들어설 때는 덮개가 모델까지 기다린다(`renderer3d.holdNeeds` · 셰이더가 다 된 뒤 길어야 6초). "실사 괴물" 켬/끔(`setReal`)도 없다.
 - 투기장은 늘 🌙 모습이다(`session.ts` setSkin) → `look.ts` 의 `d_studio` · `d_yard` · `d_garage` 만 쓰인다. 들판의 꽉 찬 3×2 벽 덩어리에는 볼거리를 하나씩 놓는다(`KitLook.big`). 마을 집 앞 가로등은 `KitLook.yard`.
 
 **겪은 것 (다시 만들 때)**
@@ -45,6 +45,13 @@
 - **광원 수를 바꾸지 않는다**(`renderer3d.lightCount` — three.js 는 광원 수가 바뀌면 모든 재질을 다시 컴파일한다 = 1초 멈춤). 괴물의 모핑 수도 40 으로 맞춰 둔다(`monsterBake MORPHS`).
 - 밝은 바닥 색이 1 을 넘으면 번짐이 위에 선 캐릭터까지 허옇게 덮는다 → `ground.ts` 가 밝은 색을 누른다 · 주민 재질은 밤에 0.55.
 - 소리 크기는 `tools/sfxlevels.js` 를 판 안에서 돌려 예전 합성음 크기에 맞춘다. 파일을 다시 뽑으면 다시 잰다.
+
+**온라인 버벅임 (12/23 — 사용자: "실제 브라우저 3~4개 띄워서 … 꼭 테스트")** — 재는 도구 `tools/online.mjs`:
+`PORT=5174 OUT=.frames/next/on JOIN=1 N=4 NET='&lag=35&jitter=25&loss=1' node tools/online.mjs 0,1,2,11,29 25` (지역 번호 · 지역마다 초 · `PROF=1` 이면 끊긴 순간의 함수까지). 끝에 사람 · 지역마다 fps · 분당 끊김 · 판 멈춤 · 덮개 시간 표가 나온다. 수치는 CHANGELOG v2.0.0 "성능".
+- 재는 동안 **개발 서버가 파일을 지켜보면 안 된다**(파일이 바뀌면 새로 고쳐져 판이 깨진다) — 지켜보기를 끈 vite 를 따로 띄운다. 이 PC 메모리가 모자라면(`free -g` · 스왑이 참) 0.1 ~ 0.2초 끊김이 섞이니 ComfyUI 를 내리고 잰다. 같은 지역을 두 번 적으면 "판이 멈춘 것" 최대가 두 방문 사이 시간으로 나온다(무시).
+- 오래 걸리는 일은 나눠서: `world3d.buildWorldSteps` · `splat.prepSplat`(네 줄마다 쉼) → `session.idlePrep` 이 덮개 뒤에서 이웃 지역을 만든다. 새로 무거운 것을 넣으면 여기에 `yield` 를 넣는다.
+- `renderer3d.dryDraw`: 준비한 셰이더를 덮개 뒤에서 한 번씩 그린다. 덮개 · 시작 화면은 준비 줄이 비고 고른 프레임 10번이 이어져야 걷힌다(`HOLD_MAX` 6초는 셰이더가 다 된 때부터 센다 · 투기장은 카운트다운이 있어 1.5초).
+- 난입: `session.checkJoinReady` 가 준비를 기다린 뒤 판에 선다(길어야 10초 · `JOIN_TIMEOUT_MS` 15초).
 
 ## 🔖 기능별 검토 → 제안한 것 모두 넣음 (2026-12-22 · 원격 개발 PC — v1.11.0 배포)
 

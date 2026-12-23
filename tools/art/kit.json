@@ -601,30 +601,35 @@
   "p": "a closed sinister black iron treasure chest wrapped in thick heavy chains with a horned skull padlock, glowing purple runes",
   "w": 1.3,
   "faces": 3500,
-  "fill": 2
+  "fill": 2,
+  "yaw": -90
  },
  "b_cursed": {
   "p": "a closed chunky dark purple toy treasure chest with a cute grumpy ghost face on the front, wrapped with chunky toy chains",
   "w": 1.3,
   "faces": 3000,
-  "fill": 2
+  "fill": 2,
+  "yaw": -90
  },
  "d_goldc": {
   "p": "a closed ornate royal golden treasure chest with engraved filigree and red gems, lid shut",
   "w": 1.15,
   "faces": 3500,
-  "fill": 2
+  "fill": 2,
+  "yaw": 90
  },
  "b_goldc": {
   "p": "a closed chunky golden toy treasure chest with a big star shaped lock, lid shut",
   "w": 1.15,
   "faces": 2500,
-  "fill": 2
+  "fill": 2,
+  "yaw": 90
  },
  "b_chest": {
   "p": "a closed chunky wooden toy treasure chest with mint and pink pastel trim and heart lock, lid shut",
   "w": 1.1,
-  "faces": 2500
+  "faces": 2500,
+  "yaw": 90
  },
  "d_hoard": {
   "p": "a small heap of gold coins with a goblet, a crown and a few gems",
@@ -673,10 +678,11 @@
   "fill": 2
  },
  "b_stash": {
-  "p": "a large closed chunky mint and yellow toy storage box chest with a big round lock",
+  "p": "a large closed toy storage trunk, rounded mint green lid with thick yellow straps, pink body panels with big embossed star and heart shapes, chunky golden round lock on the front, purple corner bumpers",
   "w": 1.2,
   "faces": 2500,
-  "fill": 2
+  "fill": 2,
+  "yaw": 90
  },
  "d_trial": {
   "p": "a tall ancient stone gate arch with two carved pillars and a skull keystone, violet glowing runes, empty open doorway",

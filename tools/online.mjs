@@ -88,7 +88,7 @@ async function join(p, hostName) {
 
 const [areasS = '0,1,11,29', secS = '35'] = process.argv.slice(2)
 const N = Number(process.env.N ?? 4), w = Number(process.env.W ?? 1280), h = Number(process.env.H ?? 720), LATE = process.env.JOIN === '1'
-const CH = ['chim', 'magic', 'ttang', 'chilli'], names = ['방장', '손님B', '손님C', '손님D']
+const CH = ['chim', 'magic', 'oknyang', 'seungwoo'], names = ['방장', '손님B', '손님C', '손님D']
 const chars = process.env.CHARS?.split(',') ?? CH
 const bs = await Promise.all(Array.from({ length: N }, () => openBrowser()))
 const P = []
