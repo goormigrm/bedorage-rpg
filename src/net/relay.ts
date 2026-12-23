@@ -5,6 +5,8 @@
 // 사라지고 방장이 새로 고칠 때까지 아무도 못 들어왔다 (2026-12-22 재현: 끊기 전 0.8초에 보이던 방이 끊긴 뒤 85초 동안 안 보였다).
 // 그래서 Trystero 에게 **끊기지 않는 것처럼 보이는 연결**(RelaySocket)을 준다: 안에서 다시 붙고, 살아 있는 구독을 다시 보낸다.
 
+import { createEvent, subscribe } from 'trystero/nostr'
+
 /**
  * 쓰는 중계기 여덟. Trystero 기본 목록에서 앱 ID 로 뽑히던 10곳은 **신호가 실제로 오가는 곳이 넷뿐**이었다(2026-12-22 — 넷은 안 붙음 ·
  * nostromo 는 "white-list" 거절 · fountain 은 이 종류의 구독을 안 받는다). 45곳에 Trystero 와 같은 모양의 신호를 보내고 받아 보고 고른 기준:
@@ -45,6 +47,8 @@ export class RelaySocket {
   /** 한 번 붙은 뒤로는 늘 1 (끊긴 사이에 보낸 구독을 Trystero 가 버리지 않게 — 여기서 들고 있다가 붙으면 보낸다) */
   readyState = 0
   readonly url: string
+  /** Trystero 말고 같이 듣는 곳 (relayCast): 받은 글 · 붙을 때마다 */
+  taps: { got(data: unknown): void; up(): void }[] = []
   /** 살아 있는 구독: 번호 → REQ 글 */
   private subs = new Map<string, string>()
   private ws!: WebSocket
@@ -61,11 +65,15 @@ export class RelaySocket {
     ws.onopen = () => {
       this.retry = RETRY_MIN
       for (const [id, req] of this.subs) ws.send(refresh(id, req))
+      for (const t of this.taps) t.up()
       if (this.readyState === 1) return
       this.readyState = 1
       this.onopen?.({})
     }
-    ws.onmessage = (e) => this.onmessage?.(e)
+    ws.onmessage = (e) => {
+      this.onmessage?.(e)
+      for (const t of this.taps) t.got(e.data)
+    }
     ws.onclose = () => {
       setTimeout(() => this.dial(), this.retry)
       this.retry = Math.min(this.retry * 2, RETRY_MAX)
@@ -91,6 +99,14 @@ function refresh(id: string, req: string): string {
   return JSON.stringify(['REQ', id, { ...filter, since: Math.floor(Date.now() / 1000) - 60 }])
 }
 
+/** 중계기마다 연결 하나 — 대기실(relayCast)과 게임 방(Trystero)이 같이 쓴다 */
+const pool = new Map<string, RelaySocket>()
+function pooled(url: string, Native: typeof WebSocket): RelaySocket {
+  let s = pool.get(url)
+  if (!s) pool.set(url, (s = new RelaySocket(url, Native)))
+  return s
+}
+
 /**
  * f 가 도는 동안만 `new WebSocket` 이 RelaySocket 을 만들게 한다. Trystero 는 중계기 연결을 처음 joinRoom 안에서 곧바로(기다리지 않고) 모두 만들고
  * 그 뒤로는 만들지 않는다(RelaySocket 은 닫혔다고 알리지 않으니까) → 치지직(socket.io) · 다른 연결은 늘 브라우저의 것 그대로다
@@ -98,14 +114,82 @@ function refresh(id: string, req: string): string {
 export function withRelaySockets<T>(f: () => T): T {
   const g = globalThis as { WebSocket?: unknown }
   const Native = globalThis.WebSocket
-  g.WebSocket = class extends RelaySocket {
+  g.WebSocket = class {
     constructor(url: string | URL) {
-      super(url, Native)
+      const s = pooled(String(url), Native)
+      // 대기실이 먼저 붙여 둔 연결이면 onopen 을 걸고 난 뒤에 "붙었다" 를 알린다
+      if (s.readyState === 1) queueMicrotask(() => s.onopen?.({}))
+      return s
     }
   }
   try {
     return f()
   } finally {
     g.WebSocket = Native
+  }
+}
+
+/** 받은 글 하나의 끝 길이 (암호로 싼 뒤) — 모르는 사람이 보낸 큰 글은 풀지 않는다 */
+const CAST_MAX = 6000
+/** 같은 글은 중계기마다 한 번씩 온다 — 이만큼의 번호를 기억해 한 번만 넘긴다 */
+const SEEN_MAX = 4000
+
+export interface RelayCast {
+  /** 모두에게 (지금 붙어 있는 중계기로) */
+  send(text: string): Promise<void>
+  close(): void
+}
+
+/**
+ * 모두에게 알리는 통로 (2026-12-23): 중계기를 그대로 거쳐 topic 을 듣는 모두에게 간다 — **사람끼리 WebRTC 로 붙지 않는다**.
+ * from 은 보낸 쪽 열쇠(중계기가 서명을 확인한다 — 남을 흉내 낼 수 없다) · at 은 보낸 시각(초). 내가 보낸 글은 돌아오지 않는다.
+ * 글은 방 이름으로 만든 열쇠로 싼다 — 게임을 받은 사람은 누구나 풀지만 공개 중계기에 닉네임 · 채팅이 그대로 남지 않는다
+ */
+export function relayCast(topic: string, got: (text: string, from: string, at: number) => void, up: () => void): RelayCast {
+  const key = crypto.subtle
+    .digest('SHA-256', new TextEncoder().encode(topic))
+    .then((k) => crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt']))
+  const id = `cast-${Math.random().toString(36).slice(2)}`
+  const seen = new Set<string>()
+  const fresh = (event: string): boolean => {
+    if (seen.has(event)) return false
+    seen.add(event)
+    if (seen.size > SEEN_MAX) seen.delete(seen.values().next().value!)
+    return true
+  }
+  const tap = {
+    up,
+    got(data: unknown) {
+      void (async () => {
+        const [type, sub, e] = JSON.parse(String(data)) as [string, string, { id: string; pubkey: string; created_at: number; content: string }]
+        if (type !== 'EVENT' || sub !== id || typeof e?.content !== 'string' || e.content.length > CAST_MAX || !fresh(e.id)) return
+        const raw = Uint8Array.from(atob(e.content), (c) => c.charCodeAt(0))
+        const text = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.subarray(0, 12) }, await key, raw.subarray(12))
+        got(new TextDecoder().decode(text), String(e.pubkey), Number(e.created_at) || 0)
+      })().catch(() => {
+        /* 우리 글이 아니다 */
+      })
+    },
+  }
+  const socks = RELAY_URLS.map((u) => pooled(u, globalThis.WebSocket))
+  const req = refresh(id, subscribe(id, topic))
+  for (const s of socks) {
+    s.taps.push(tap)
+    s.send(req)
+  }
+  return {
+    async send(text) {
+      const iv = crypto.getRandomValues(new Uint8Array(12))
+      const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key, new TextEncoder().encode(text)))
+      const frame = await createEvent(topic, btoa(String.fromCharCode(...iv, ...body)))
+      fresh((JSON.parse(frame) as [string, { id: string }])[1].id)
+      for (const s of socks) s.send(frame)
+    },
+    close() {
+      for (const s of socks) {
+        s.taps = s.taps.filter((t) => t !== tap)
+        s.send(JSON.stringify(['CLOSE', id]))
+      }
+    },
   }
 }

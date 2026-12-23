@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GFX_STEPS, newGfx, startLevel, tuneGfx } from '../src/game/gfxlevel'
+import { GFX_STEPS, gfxLost, newGfx, startLevel, tuneGfx } from '../src/game/gfxlevel'
 
 const HD = 1920 * 1080
 /** ms 간격으로 sec 초를 흘린다. 돌려주는 것 = 끝난 시각 */
@@ -15,6 +15,16 @@ const run = (g: ReturnType<typeof newGfx>, ms: number | ((lv: number) => number)
 const gpu = (full: number) => (lv: number) => Math.max(1, Math.ceil((full * GFX_STEPS[lv].cost) / 16.7)) * 16.7
 
 describe('자동 화질', () => {
+  it('그래픽 장치를 잃었다 되찾으면 가벼운 단계로 내리고 10분은 올리지 않는다', () => {
+    const g = newGfx()
+    gfxLost(g, 0)
+    expect(GFX_STEPS[g.level].lite).toBe(true)
+    const was = g.level
+    const t = run(g, 16.7, 590)
+    expect(g.level).toBe(was)
+    run(g, 16.7, 60, t)
+    expect(g.level).toBeLessThan(was)
+  })
   it('아주 느린 PC(6fps)도 몇 초 안에 내려간다', () => {
     const g = newGfx()
     run(g, 170, 3)

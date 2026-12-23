@@ -42,6 +42,13 @@ export function startLevel(probe: number, pixels: number, saved: number): number
   return saved < 0 ? guess : Math.max(0, Math.min(LAST, Math.max(guess - 2, Math.min(guess + 2, saved))))
 }
 
+/** 그래픽 장치가 멈췄다 되살아났다 (메모리 부족이 흔한 까닭): 그림을 적게 쓰는 가벼운 단계로 내리고 10분은 올리지 않는다 */
+export function gfxLost(g: Gfx, now: number): void {
+  if (g.mode !== 'auto') return
+  g.level = Math.max(g.level, GFX_STEPS.findIndex((s) => s.lite))
+  g.holdUntil = now + 600_000
+}
+
 /**
  * 프레임 간격 하나를 넣는다. 단계가 바뀌었으면 true.
  * 평균이 24ms(약 42fps)를 2초(아주 느리면 1초) 넘게 넘으면 내린다: 조금 느리면 한 단계, 많이 느리면 비용표로 어림해 한 번에.

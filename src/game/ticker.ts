@@ -1,29 +1,29 @@
 // 백그라운드 탭에서도 멈추지 않는 틱 타이머.
 // requestAnimationFrame 은 탭이 뒤로 가면 멈추고 setInterval 은 1초로 느려지지만,
-// 전용 Web Worker 의 타이머는 그렇게 조여지지 않는다. 워커가 16ms 마다 신호를 보낸다.
+// 전용 Web Worker 의 타이머는 그렇게 조여지지 않는다. 워커가 16ms 마다(대기실 알림은 1초마다 — net/room.ts) 신호를 보낸다.
 
 const WORKER_SRC = `
 let id = null
 onmessage = (e) => {
-  if (e.data === 'start') { if (id === null) id = setInterval(() => postMessage(0), 16) }
-  else if (e.data === 'stop') { if (id !== null) { clearInterval(id); id = null } }
+  if (e.data === 'stop') { if (id !== null) { clearInterval(id); id = null } }
+  else if (id === null) id = setInterval(() => postMessage(0), e.data)
 }
 `
 
 export class Ticker {
   private worker: Worker | null = null
-  private fallback = 0
+  private fallback: ReturnType<typeof setInterval> | undefined
 
-  constructor(private cb: () => void) {}
+  constructor(private cb: () => void, private ms = 16) {}
 
   start(): void {
     try {
       const blob = new Blob([WORKER_SRC], { type: 'application/javascript' })
       this.worker = new Worker(URL.createObjectURL(blob))
       this.worker.onmessage = () => this.cb()
-      this.worker.postMessage('start')
+      this.worker.postMessage(this.ms)
     } catch {
-      this.fallback = window.setInterval(() => this.cb(), 16)
+      this.fallback = setInterval(() => this.cb(), this.ms)
     }
   }
 
@@ -33,10 +33,8 @@ export class Ticker {
       this.worker.terminate()
       this.worker = null
     }
-    if (this.fallback) {
-      clearInterval(this.fallback)
-      this.fallback = 0
-    }
+    clearInterval(this.fallback)
+    this.fallback = undefined
   }
 }
 

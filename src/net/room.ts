@@ -1,5 +1,5 @@
 // Trystero 기반 방 목록·방 생성·참가. 서버 없이 공개 Nostr 릴레이(기본)로 시그널링한다.
-// - 로비 방('lobby'): 접속 중인 모든 사람이 모이는 공용 방. 호스트가 방 정보를 방송하고, 다른 사람은 목록으로 본다.
+// - 로비: 중계기로 알리기만 한다(사람끼리 붙지 않는다 — openLobby). 호스트가 방 정보를 방송하고, 다른 사람은 목록으로 본다.
 // - 게임 방(code): 호스트 + 게스트 최대 3명 (정원 MAX_PLAYERS). 풀 메시라 모두가 모두에게 보낸다 —
 //   손님끼리 못 붙은 짝은 호스트가 되받아 넘겨준다(호스트와만 붙으면 된다 — 2026-12-22 lacking · relayInput · fwd).
 //   방 상태(멤버 순서·준비·팀)는 호스트가 'room' 메시지로 방송하는 것이 정본이다.
@@ -8,16 +8,17 @@
 import { joinRoom, selfId, type Room } from 'trystero'
 import { MAX_PLAYERS } from '../core/state'
 import type { Sheet } from '../core/items'
-import { RELAY_URLS, withRelaySockets } from './relay'
+import { Ticker } from '../game/ticker'
+import { RELAY_URLS, relayCast, withRelaySockets } from './relay'
+import { selfClosingRtc } from './rtc'
 
 /** 프로토콜이 바뀌면 올린다 (다른 버전 클라이언트와 섞이지 않게) */
 // 배도라지 덕('bedorage-duck-v3')과 다른 값이어야 로비 방송·방이 섞이지 않는다 (같은 릴레이를 쓴다)
 export const APP_ID = 'bedorage-rpg-v1'
-const LOBBY_ID = 'lobby'
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 /** 중계기 · 다시 붙어도 이어지는 연결은 net/relay.ts */
-const joinTrystero = (roomId: string): Room => withRelaySockets(() => joinRoom({ appId: APP_ID, rtcConfig: RTC_CONFIG, relayUrls: RELAY_URLS }, roomId))
+const joinTrystero = (roomId: string): Room => withRelaySockets(() => joinRoom({ appId: APP_ID, rtcConfig: RTC_CONFIG, rtcPolyfill: selfClosingRtc(), relayUrls: RELAY_URLS } as Parameters<typeof joinRoom>[0], roomId))
 
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
@@ -69,7 +70,7 @@ export interface RoomInfo {
   state: 'open' | 'full' | 'playing' | 'closed'
   /** 수신 시각 (로컬) */
   seenAt: number
-  /** 방송한 피어 */
+  /** 방송한 사람 (중계기 열쇠 — net/relay.ts relayCast) */
   peerId: string
 }
 
@@ -78,7 +79,7 @@ export type RoomAnnounce = Omit<RoomInfo, 'seenAt' | 'peerId'>
 export interface LobbyLink {
   /** 목록이 바뀔 때마다 (만료 포함) */
   onRooms(cb: (rooms: RoomInfo[]) => void): void
-  /** 호스트: 내 방 정보를 방송 (2초마다 자동 재방송) */
+  /** 호스트: 내 방 정보를 방송 (4초마다 자동 재방송 · 바뀌면 곧바로) */
   announce(info: RoomAnnounce | null): void
   onlineCount(): number
   /**
@@ -106,10 +107,30 @@ const cleanLine = (raw: unknown, max: number): string =>
   // eslint-disable-next-line no-control-regex
   typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : ''
 
+/** 대기실 글: 여기 있다(ask = 처음 왔다 · 방장은 방을 바로 알려 달라) · 방(null = 닫음) · 채팅 */
+type LobbyMsg = { t: 'here'; ask?: 1 } | { t: 'room'; r: RoomAnnounce | null } | { t: 'chat'; n: string; m: string }
+/** 방 알림 간격 · 바뀌었거나 누가 새로 왔을 때의 가장 짧은 간격 · 이만큼 안 오면 목록에서 뺀다 (ms) */
+const ROOM_BEAT = 4000
+const ROOM_GAP = 2000
+const ROOM_LOST = 13_000
+/** "여기 있다" 간격: 사람이 늘면 뜸하게 — 몇 명이 와도 모두 합쳐 1초에 열 번을 넘지 않는다 */
+export const hereGap = (online: number): number => Math.max(20_000, online * 100)
+/** 목록에 두는 방 수 (모르는 사람이 가짜 방을 쏟아부어도) */
+const ROOMS_MAX = 200
+
+/** 받은 방 정보 — 모르는 사람이 보낸 것이므로 화면에 쓰는 글자는 여기서 거른다. 이상하면 null */
+export function cleanRoom(r: RoomAnnounce, from: string): RoomInfo | null {
+  if (typeof r !== 'object' || !/^[A-Z0-9]{4,12}$/.test(String(r.code)) || !/^\w{1,24}$/.test(String(r.hostChar))) return null
+  if (!['open', 'full', 'playing', 'closed'].includes(r.state)) return null
+  return { ...r, hostName: cleanLine(r.hostName, LOBBY_NICK_MAX), map: cleanLine(r.map, 40), seenAt: performance.now(), peerId: from }
+}
+
+/**
+ * 대기실 통로. **중계기로만 알린다** (2026-12-23 방송 중 끊김): 전에는 사이트를 연 모두가 서로 WebRTC 로 붙었다(방장은 게임 중에도).
+ * 방송에서 시청자가 몰리면 방장 브라우저가 그 수백 명과 이어지느라 연결 한도(500)를 넘겼고 — 200명이면 5초 — 그 뒤로는 아무도 새로 못 붙었다.
+ * 이제 방장은 4초에 한 번 알리기만 하면 몇 명이 보든 똑같다. WebRTC 는 같은 게임 방 사람끼리만 (openRoom)
+ */
 export function openLobby(): LobbyLink {
-  const room: Room = joinTrystero(LOBBY_ID)
-  const [sendRoom, onRoom] = room.makeAction<RoomAnnounce | null>('room')
-  const [sendChatMsg, onChatMsg] = room.makeAction<{ n: string; t: string }>('chat')
   const chatLog: LobbyChatLine[] = []
   let chatCb: ((line: LobbyChatLine) => void) | null = null
   const lastFrom = new Map<string, number>()
@@ -118,45 +139,74 @@ export function openLobby(): LobbyLink {
     if (chatLog.length > LOBBY_CHAT_KEEP) chatLog.shift()
     chatCb?.(line)
   }
-  onChatMsg((m, peerId) => {
-    const now = performance.now()
-    if (now - (lastFrom.get(peerId) ?? -1e9) < LOBBY_CHAT_GAP) return
-    lastFrom.set(peerId, now)
-    const text = cleanLine(m?.t, LOBBY_CHAT_MAX)
-    if (!text) return
-    pushChat({ nick: cleanLine(m?.n, LOBBY_NICK_MAX) || '손님', text, mine: false })
-  })
   const rooms = new Map<string, RoomInfo>()
+  /** 접속한 사람: 열쇠 → 마지막 글을 받은 때(ms) · 그 글을 보낸 시각(초) */
+  const online = new Map<string, { seen: number; at: number }>()
   let mine: RoomAnnounce | null = null
+  let dirty = false
+  let roomAt = -1e9
+  let hereAt = -1e9
+  let asked = false
   let cb: ((rooms: RoomInfo[]) => void) | null = null
-  let peers = 0
 
+  const send = (m: LobbyMsg) => void cast.send(JSON.stringify(m)).catch(() => {})
   const emit = () => {
     const now = performance.now()
-    for (const [k, r] of rooms) if (now - r.seenAt > 7000 || r.state === 'closed') rooms.delete(k)
+    for (const [k, r] of rooms) if (now - r.seenAt > ROOM_LOST || r.state === 'closed') rooms.delete(k)
     cb?.([...rooms.values()].sort((a, b) => a.code.localeCompare(b.code)))
   }
-  onRoom((info, peerId) => {
-    if (!info) {
-      rooms.delete(peerId)
-    } else {
-      rooms.set(peerId, { ...info, seenAt: performance.now(), peerId })
+  const sendRoom = () => {
+    const now = performance.now()
+    if (!mine || now - roomAt < (dirty ? ROOM_GAP : ROOM_BEAT)) return
+    roomAt = now
+    dirty = false
+    send({ t: 'room', r: mine })
+  }
+  const got = (text: string, from: string, at: number) => {
+    const was = online.get(from)
+    // 신호를 쌓아 두는 중계기가 돌려준 지난 글 (닫은 방이 되살아나지 않게)
+    if (was && at < was.at) return
+    const now = performance.now()
+    online.set(from, { seen: now, at })
+    const m = JSON.parse(text) as LobbyMsg
+    if (m.t === 'here') {
+      if (m.ask && mine) {
+        dirty = true
+        sendRoom()
+      }
+    } else if (m.t === 'room') {
+      const r = m.r && cleanRoom(m.r, from)
+      if (!r) rooms.delete(from)
+      else if (rooms.has(from) || rooms.size < ROOMS_MAX) rooms.set(from, r)
+      emit()
+    } else if (m.t === 'chat') {
+      if (now - (lastFrom.get(from) ?? -1e9) < LOBBY_CHAT_GAP) return
+      lastFrom.set(from, now)
+      const line = cleanLine(m.m, LOBBY_CHAT_MAX)
+      if (line) pushChat({ nick: cleanLine(m.n, LOBBY_NICK_MAX) || '손님', text: line, mine: false })
     }
-    emit()
+  }
+  // 중계기가 (다시) 붙었다: 1초 안에 여기 있다고 알리고 방을 묻는다
+  const cast = relayCast(`${APP_ID}@lobby2`, got, () => {
+    asked = false
+    hereAt = -1e9
   })
-  room.onPeerJoin(() => {
-    peers++
-    if (mine) void sendRoom(mine)
-  })
-  room.onPeerLeave((id) => {
-    peers = Math.max(0, peers - 1)
-    rooms.delete(id)
+  const beat = () => {
+    const now = performance.now()
+    const gap = hereGap(online.size)
+    for (const [k, v] of online) if (now - v.seen > gap * 3) online.delete(k)
+    if (now - hereAt > gap) {
+      hereAt = now
+      send(asked ? { t: 'here' } : { t: 'here', ask: 1 })
+      asked = true
+      dirty ||= mine !== null
+    }
+    sendRoom()
     emit()
-  })
-  const timer = setInterval(() => {
-    if (mine) void sendRoom(mine)
-    emit()
-  }, 2000)
+  }
+  // 창이 가려져도 느려지지 않는 타이머로 — 브라우저가 1분에 한 번으로 조이면 기다리던 방이 목록에서 사라진다
+  const ticker = new Ticker(beat, 1000)
+  ticker.start()
 
   return {
     onRooms(f) {
@@ -164,17 +214,19 @@ export function openLobby(): LobbyLink {
       emit()
     },
     announce(info) {
+      if (!info && mine) send({ t: 'room', r: null })
+      dirty ||= JSON.stringify(info) !== JSON.stringify(mine)
       mine = info
-      void sendRoom(info)
+      sendRoom()
     },
     onlineCount() {
-      return peers + 1
+      return online.size + 1
     },
     sendChat(nick, text) {
       const t = cleanLine(text, LOBBY_CHAT_MAX)
       if (!t) return
       const n = cleanLine(nick, LOBBY_NICK_MAX) || '손님'
-      void sendChatMsg({ n, t })
+      send({ t: 'chat', n, m: t })
       pushChat({ nick: n, text: t, mine: true })
     },
     onChat(f) {
@@ -184,9 +236,9 @@ export function openLobby(): LobbyLink {
       return chatLog.slice()
     },
     leave() {
-      clearInterval(timer)
-      if (mine) void sendRoom(null)
-      setTimeout(() => void room.leave(), 200)
+      ticker.stop()
+      if (mine) send({ t: 'room', r: null })
+      setTimeout(() => cast.close(), 200)
     },
   }
 }

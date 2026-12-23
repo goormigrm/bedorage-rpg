@@ -53,7 +53,7 @@ import { resumeConfig } from './resume'
 import { gpuProbe, softwareGl } from '../render3d/gpuProbe'
 import { kitLod } from '../render3d/hd/kit'
 import { detail } from '../render3d/hd/lod'
-import { GFX_STEPS, newGfx, startLevel, tuneGfx } from './gfxlevel'
+import { GFX_STEPS, gfxLost, newGfx, startLevel, tuneGfx } from './gfxlevel'
 import { Ticker, shouldDraw } from './ticker'
 import { APP_VERSION, rejectGuestText, sameVersion } from '../ui/update'
 
@@ -426,6 +426,8 @@ export class Session {
     this.applyKeys()
     this.viewArea = this.wantedArea()
     this.makeRenderer()
+    this.renderer.canvas.addEventListener('webglcontextlost', this.onGlLost)
+    this.renderer.canvas.addEventListener('webglcontextrestored', this.onGlBack)
     this.areaBanner()
     // 캔버스가 UI 아래에 오도록 UI 를 맨 뒤로
     const ui = this.stage.querySelector('.game-ui') as HTMLElement
@@ -753,6 +755,32 @@ export class Session {
   }
 
   /** 렌더러를 만들고 세션 쪽 설정을 건다 (처음 · 분위기를 바꿀 때) */
+  /**
+   * 그래픽 장치가 멈춰 3D 화면을 잃었다 (그래픽 메모리 부족 · 드라이버 되살림 — 방송 프로그램과 같이 쓰면 난다). 전에는 아무 말 없이 까만 화면에 판만 흘러
+   * 보이지 않는 채로 죽었다 (2026-12-23). 저장해 두고, 되살아날 때까지 덮개 때와 같은 보호를 받으며 서 있는다. 안 되살아나면 새로 고침을 권한다
+   */
+  private glLost = false
+  private glTimer: ReturnType<typeof setTimeout> | undefined
+  private onGlLost = (): void => {
+    if (this.disposed) return
+    this.glLost = true
+    this.saveMine(false)
+    this.input.queueCmd(CMD_SKIN, 0)
+    clearTimeout(this.glTimer)
+    this.glTimer = setTimeout(() => {
+      this.glTimer = undefined
+      if (this.glLost && !this.disposed) this.showOverlay('그래픽 장치가 멈췄습니다', '키운 것은 저장했습니다. 새로 고침하면 이어서 할 수 있습니다.', [{ label: '새로 고침', primary: true, onClick: () => location.reload() }])
+    }, 8000)
+  }
+  private onGlBack = (): void => {
+    if (this.disposed) return
+    this.glLost = false
+    if (this.glTimer) clearTimeout(this.glTimer)
+    else this.hideOverlay()
+    gfxLost(this.gfx, performance.now())
+    this.applyGfxLevel()
+  }
+
   private makeRenderer(prev?: Renderer3D): void {
     this.renderer = new Renderer3D(this.stage, this.map, prev)
     this.renderer.setSummonLabel((by, seq) => {
@@ -2125,7 +2153,7 @@ export class Session {
             this.touch ? { state: this.view(), map: this.map, me: this.cfg.localPlayer } : undefined,
           )
       // 내 화면이 덮여 있는 동안("길을 여는 중…")은 서 있고 판에 알린다 — 보이지 않는 채로 맞지 않게 (sim BTN_LOADING · 2026-10-23)
-      if (this.renderer.covering && !this.arena) localIn = { ...localIn, mx: 0, my: 0, buttons: BTN_LOADING }
+      if ((this.renderer.covering || this.glLost) && !this.arena) localIn = { ...localIn, mx: 0, my: 0, buttons: BTN_LOADING }
       if (!this.autopilot) this.sealHint(localIn)
       let inputs: Input[]
       if (this.lockstep) {
@@ -2323,8 +2351,17 @@ export class Session {
     this.frame(now)
   }
 
+  /** 한 장. 그리다 오류가 나도 다음 장은 그린다 — 전에는 다음 신호를 맨 끝에서만 걸어, 오류 한 번에 화면이 멈춘 채 판만 흘렀다 (2026-12-23) */
   private frame = (now: number): void => {
     if (this.disposed) return
+    try {
+      this.drawFrame(now)
+    } finally {
+      if (!this.disposed) this.raf = this.autopilot ? (setTimeout(() => this.frame(performance.now()), 500) as unknown as number) : requestAnimationFrame(this.rafFrame)
+    }
+  }
+
+  private drawFrame(now: number): void {
     this.lastFrameAt = performance.now()
     this.autoQuality(now - this.last)
     // 난입: 화면이 고르게 그려진 뒤에 "준비" 를 알린다 (checkJoinReady)
@@ -2339,6 +2376,7 @@ export class Session {
     const lp = this.cfg.localPlayer
     let message = this.message
     if (this.lockstep && this.stallSince >= 0 && now - this.stallSince > 400) message = '상대 입력 대기 중…'
+    if (this.glLost) message = '그래픽 장치가 잠깐 멈췄습니다 — 되살리는 중…'
     this.pollTouchMenu()
     // 게임패드 Start = Esc(메뉴 · 창 닫기) · Back = 가방 — 키 처리와 같은 길로 (2026-10-08 퀄리티 2차 5단계)
     if (this.input.takePadPress(9)) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))
@@ -2445,7 +2483,6 @@ export class Session {
       this.prepStarted = true
       void this.renderer.prepareStart().then(() => this.hideLoading())
     }
-    this.raf = this.autopilot ? (setTimeout(() => this.frame(performance.now()), 500) as unknown as number) : requestAnimationFrame(this.rafFrame)
   }
 
   /** 게임 위 반투명 DOM 의 자리 (논리 좌표 — 무대 배율을 되돌린다). 바닥 이름표가 그 밑에 깔리지 않게 (RenderOptions.uiRects) */

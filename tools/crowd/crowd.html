@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf8"><title>시청자</title><body><script>
+// 시청자 k 명 = 창틀 k 개 (한 브라우저에 25명까지 — 크롬은 웹소켓을 255개까지만 연다)
+const q = new URLSearchParams(location.search)
+for (let i = 0; i < +q.get('k'); i++) {
+  const f = document.createElement('iframe')
+  f.style.cssText = 'width:9px;height:9px'
+  f.src = `viewer.html?mode=${q.get('mode')}&code=${q.get('code')}&relay=${q.get('relay')}&bad=${i < +q.get('badk') ? 1 : 0}`
+  document.body.append(f)
+}
+</script>

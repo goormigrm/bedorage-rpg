@@ -611,7 +611,8 @@ export class Renderer3D {
   private prepJobs: ({ t: 'tex'; tex: THREE.Texture } | { t: 'warm'; obj: THREE.Object3D; n: number; k: string } | { t: 'run'; run: () => void })[] = []
   /** 이미 줄 세운 것 (재질 · 대상 모양 · 빛 수) — 같은 셰이더를 두 번 부르지 않게 */
   private warmKeys = new Set<string>()
-  private upTex = new WeakSet<THREE.Texture>()
+  /** GPU 에 올린 텍스처 → 마지막으로 쓴 지역 차례 (areaJob — sweepTextures) */
+  private texUsed = new Map<THREE.Texture, number>()
   /** 새로 만든 셰이더가 다 될 때까지(이 시각까지) 다음 컴파일을 미룬다 — 다 됐다는 소식이 안 와도 3초면 넘어간다 */
   private warmUntil = 0
   /** 데우기에서 새로 만들어 컴파일 중인 셰이더 수 — 덮개 동안은 WARM_PAR 개까지 함께 (병렬 컴파일이 될 때) */
@@ -1150,12 +1151,12 @@ export class Renderer3D {
   private uploadSceneTextures(): void {
     for (const t of this.sceneTextures(detail.lite)) this.gl.initTexture(t)
   }
-  private sceneTextures(lite: boolean): Set<THREE.Texture> {
+  private sceneTextures(lite: boolean, root: THREE.Object3D = this.scene): Set<THREE.Texture> {
     const seen = new Set<THREE.Texture>()
     const take = (v: unknown) => {
       if (v && (v as THREE.Texture).isTexture) seen.add(v as THREE.Texture)
     }
-    this.scene.traverse((o) => {
+    root.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
       for (const mm of Array.isArray(m) ? m : m ? [m] : []) {
         const r = mm as unknown as Record<string, unknown>
@@ -1165,6 +1166,23 @@ export class Renderer3D {
       }
     })
     return seen
+  }
+
+  /** 아무 때나 처음 나올 수 있는 효과 · 소품 (warmKit) — 장면에 없어도 그림을 내리지 않는다 */
+  private kit?: THREE.Object3D
+  /**
+   * 오래 안 쓴 텍스처를 GPU 에서 내린다 (2026-12-23 — 모형 그림은 앱이 도는 내내 남아 지역을 다닐수록 1.2 → 2.3GB, 모드를 바꾸면 3GB 까지 쌓였다.
+   * 방송 프로그램과 나눠 쓰는 그래픽카드에서 메모리가 모자라면 화면을 통째로 잃는다). 세 지역 넘게 안 나온 것 · 바꾸기 전 모드의 것만 —
+   * 그림 자체는 메모리에 있어 다시 쓰면 three 가 도로 올린다(지역에 들어설 때 덮개 뒤에서)
+   */
+  private sweepTextures(): void {
+    for (const root of this.kit ? [this.scene, this.kit] : [this.scene]) for (const t of this.sceneTextures(false, root)) if (!t.isRenderTargetTexture) this.texUsed.set(t, this.areaJob)
+    for (const [t, at] of this.texUsed) {
+      if (this.areaJob - at < 3) continue
+      this.texUsed.delete(t)
+      t.dispose()
+    }
+    for (const t of this.retired?.texUsed.keys() ?? []) if (!this.texUsed.has(t)) t.dispose()
   }
 
   /**
@@ -1261,10 +1279,9 @@ export class Renderer3D {
         const tm = m as THREE.MeshLambertMaterial
         for (const k of detail.lite ? LITE_MAPS : ALL_MAPS) {
           const t = (tm as unknown as Record<string, THREE.Texture | null | undefined>)[k]
-          if (t && !this.upTex.has(t)) {
-            this.upTex.add(t)
-            this.prepJobs.push({ t: 'tex', tex: t })
-          }
+          if (!t) continue
+          if (!this.texUsed.has(t)) this.prepJobs.push({ t: 'tex', tex: t })
+          this.texUsed.set(t, this.areaJob)
         }
         const g = r.geometry
         const shape = `${r.isInstancedMesh ? 1 : 0}${r.instanceColor ? 1 : 0}${r.morphTexture ? 1 : 0}${g?.morphAttributes?.position ? 1 : 0}${g?.attributes?.color ? 1 : 0}${r.receiveShadow ? 1 : 0}${r.isSprite ? 's' : ''}`
@@ -1294,7 +1311,7 @@ export class Renderer3D {
       // 캐릭터 · 괴물(도형) · 효과 재질은 장면에 있다 — 던전의 빛 수에서도 쓰게 한 번 줄 세운다
       this.sceneQueued = true
       this.queueWarm(this.scene)
-      this.queueWarm(this.warmKit())
+      this.queueWarm((this.kit = this.warmKit()))
     }
     const t0 = performance.now()
     if (t0 < this.warmUntil) return true
@@ -3127,8 +3144,9 @@ export class Renderer3D {
         // 그림 덮개는 번쩍이고 지나가지 않게 적어도 0.7초
         if (this.card && performance.now() - this.holdAt < 700) this.warmGood = 0
         if ((!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 10) || performance.now() > this.holdEnd) this.areaHold = false
-        if (!this.areaHold && this.retired) {
-          this.retired.dispose(true)
+        if (!this.areaHold) {
+          this.sweepTextures()
+          this.retired?.dispose(true)
           this.retired = undefined
         }
       }
