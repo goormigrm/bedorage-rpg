@@ -148,7 +148,7 @@ const ALL_MAPS = [...LITE_MAPS, 'normalMap', 'aoMap', 'roughnessMap']
  * 켜 두는 점광원 수 — 늘 이만큼 (모자라면 빈 빛으로 채우고 · 넘치면 카메라에서 먼 것부터 끈다). three 는 빛 수를 셰이더에 상수로 박아, 수가 바뀌면 재질 모두가 셰이더를 다시 만든다.
  * 전에는 0 · 4 · 8 · 12 · 16 다섯 단계를 미리 컴파일했다 — 셰이더 250개, 첫 던전 덮개 5초, 단계가 바뀔 때 0.3 ~ 1.2초 멈춤 (2026-12-23 계측). ☀ 는 햇빛이 다 하므로 절반
  */
-const lightCount = (rich = detail.rich, lite = detail.lite): number => (lite ? LITE_LIGHTS : (isBright() ? 8 : 16) / (rich ? 1 : 2))
+const lightCount = (bright: boolean, rich = detail.rich, lite = detail.lite): number => (lite ? LITE_LIGHTS : (bright ? 8 : 16) / (rich ? 1 : 2))
 const MINIMAP_PX_PER_TILE = 7
 
 /** 파편 한 알 (그리기는 인스턴스 하나로 모아서 — partMesh) */
@@ -289,7 +289,7 @@ interface Ping {
 
 export class Renderer3D {
   readonly canvas: HTMLCanvasElement
-  readonly hud: Hud
+  hud: Hud
   private gl: THREE.WebGLRenderer
   /** GL 맥락을 넘겨준 앞 렌더러 — 덮개가 걷히면 치운다 (constructor prev) */
   private retired?: Renderer3D
@@ -390,7 +390,9 @@ export class Renderer3D {
   /** 거대한 막 보스를 카메라 쪽에서 비추는 빛 (등불 반경 밖으로 몸이 나가 검은 덩어리로 보였다 — 2026-09-24) */
   private giantLight = new THREE.PointLight(0xffb48c, 0, 30, 1.1)
   /** 3인칭 하늘 — ☀ 낮 하늘 · 🌙 달 · 달빛 구름 (2026-10-25 사용자: "아예 검은 하늘보다는 달과 달에 비친 구름") */
-  private readonly sky: Sky | null = new Sky(!isBright())
+  /** 이 렌더러의 모드 — 뒤에서 준비하는 동안(bgStep) 늦게 오는 콜백(괴물 모델 도착)도 제 모드로 셈하게 붙박는다 */
+  private readonly bright = isBright()
+  private readonly sky: Sky | null = new Sky(!this.bright)
   /** 스킬 연출: 땅의 무대(스포트라이트) · 던진 수류탄 · 버프 고리 */
   private zoneMeshes = new Map<number, THREE.Group>()
   private throwMeshes = new Map<number, THREE.Mesh>()
@@ -675,7 +677,7 @@ export class Renderer3D {
   // ☀ 밝은 바닥에서는 더하기 빛이 하얗게 묻힌다 → 보통 섞기 + 진한 색 (2026-11-12 — 꼬리만 그랬고 탄 머리는 그대로 묻혔다).
   // 무기마다 탄이 다르게: 레일건 = 푸른 빛줄 · 석궁 = 짧은 나무 화살 · 유탄 = 굵은 덩이 · 화염 = 붉은 불길
   // 꼬리(tracer): 🌙 는 더하기 빛이라 옅기(0.55)를 색에 곱해 둔다
-  private streakCols = isBright()
+  private streakCols = this.bright
     ? {
         default: new THREE.Color(0xff8a1a), sniper: new THREE.Color(0xe8452a), shotgun: new THREE.Color(0xff6a2a),
         rail: new THREE.Color(0x1aa8ff), bolt: new THREE.Color(0x7a4a20), boom: new THREE.Color(0x3a6a1a), flame: new THREE.Color(0xff5a1a),
@@ -687,7 +689,7 @@ export class Renderer3D {
         tracer: new THREE.Color(0xffc070).multiplyScalar(0.55),
       }
   /** 🌙 모난 살점 · 돌 조각 · ☀ 네모 색종이 */
-  private particleGeo: THREE.BufferGeometry = isBright() ? new THREE.BoxGeometry(0.1, 0.1, 0.1) : new THREE.DodecahedronGeometry(0.055, 0).scale(1.3, 0.7, 0.9)
+  private particleGeo: THREE.BufferGeometry = this.bright ? new THREE.BoxGeometry(0.1, 0.1, 0.1) : new THREE.DodecahedronGeometry(0.055, 0).scale(1.3, 0.7, 0.9)
   private raycaster = new THREE.Raycaster()
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 
@@ -701,11 +703,14 @@ export class Renderer3D {
      * 앞 렌더러의 재질은 이 렌더러의 덮개가 걷힐 때 치운다 — 먼저 치우면 쓰는 재질이 없어진 셰이더를 three 가 지운다
      */
     prev?: Renderer3D,
+    /** 앞 렌더러가 계속 그리는 동안 뒤에서 준비한다 (bgStep → front) */
+    behind = false,
   ) {
     this.map = map
     if (prev) {
       this.canvas = prev.canvas
-      prev.hud.canvas.remove()
+      this.renderScale = prev.renderScale
+      if (!behind) prev.hud.canvas.remove()
       this.retired = prev
     } else {
       this.canvas = document.createElement('canvas')
@@ -713,8 +718,7 @@ export class Renderer3D {
     }
     const hudCanvas = document.createElement('canvas')
     hudCanvas.className = 'hud'
-    container.appendChild(this.canvas)
-    container.appendChild(hudCanvas)
+    if (!behind) container.append(this.canvas, hudCanvas)
     this.hud = new Hud(hudCanvas)
 
     this.gl =
@@ -734,13 +738,12 @@ export class Renderer3D {
     // 계측용 `?shot=1&nocheck=1`: 계측 훅(__session)은 쓰되 확인은 배포판처럼 끈다 (2026-11-13 난입 순간 방장 막힘을 빌드한 판에서 다시 잼)
     this.gl.debug.checkShaderErrors = (import.meta.env.DEV || (typeof location !== 'undefined' && location.search.includes('shot=1'))) && !location.search.includes('nocheck=1')
     this.gl.shadowMap.enabled = detail.rich
-    this.gl.shadowMap.type = THREE.PCFSoftShadowMap
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     // 캐릭터가 무기 · 장식을 바꿔 낄 때 옛 재질은 도는 컴파일이 끝난 뒤에 지운다 (character3d setRigDisposer)
-    setRigDisposer((f) => this.afterCompiles(f))
+    this.takeRigs()
     // ☀ 은 Neutral — ACES 는 파스텔 · 흰색을 회색 쪽으로 바래게 했다(2026-10-17 그래픽 개편 A). Neutral 은 같은 노출에서 어두워 노출을 올린다
-    this.gl.toneMapping = isBright() ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping
-    this.gl.toneMappingExposure = isBright() ? 1.2 : 1.05
+    this.tone = this.bright ? [THREE.NeutralToneMapping, 1.2] : [THREE.ACESFilmicToneMapping, 1.05]
+    this.useTone()
     this.post = new PostFx(this.gl)
 
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, VIEW_W / VIEW_H, 0.5, 140)
@@ -755,11 +758,11 @@ export class Renderer3D {
     // 거대한 막 보스의 걸음마다 발밑 먼지 (2026-11-13 2차 — 4배 몸이 소리 없이 미끄러지듯 걸었다 · 연기 묶음이라 그리기 호출은 그대로)
     this.monsterView.onStep = (x, z, size, n) => {
       const side = n % 2 === 0 ? 1 : -1
-      const col = isBright() ? 0xf4e6c8 : 0x5a5248
+      const col = this.bright ? 0xf4e6c8 : 0x5a5248
       for (let k = 0; k < 5; k++) {
         const a = Math.random() * Math.PI * 2
         const r = size * (0.12 + Math.random() * 0.1)
-        this.spawnPuff(x + Math.cos(a) * r + side * size * 0.08, 0.15, z + Math.sin(a) * r, Math.cos(a) * 0.012, 0.008 + Math.random() * 0.006, Math.sin(a) * 0.012, 0.7 + Math.random() * 0.3, col, size * 0.22, isBright() ? 0.4 : 0.3)
+        this.spawnPuff(x + Math.cos(a) * r + side * size * 0.08, 0.15, z + Math.sin(a) * r, Math.cos(a) * 0.012, 0.008 + Math.random() * 0.006, Math.sin(a) * 0.012, 0.7 + Math.random() * 0.3, col, size * 0.22, this.bright ? 0.4 : 0.3)
       }
     }
     // 구운 실사 모델: 텍스처 올리기 · 셰이더 컴파일을 줄 세우고, 다 되면 보이게 한다(show — 그때 모양 키 텍스처를 만든다).
@@ -785,13 +788,13 @@ export class Renderer3D {
           }),
         ),
     )
-    this.partMesh = new THREE.InstancedMesh(this.particleGeo, isBright() ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.35, flatShading: true }), PART_MAX)
+    this.partMesh = new THREE.InstancedMesh(this.particleGeo, this.bright ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.35, flatShading: true }), PART_MAX)
     this.partMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PART_MAX * 3), 3)
     this.partMesh.count = 0
     this.partMesh.frustumCulled = false
     this.scene.add(this.partMesh)
     // ☀ 밝은 바닥에서는 더하기 빛이 하얗게 묻힌다 → 보통 섞기 + 진한 색 (streakCols)
-    this.shotInst = new THREE.InstancedMesh(this.streakGeo, this.streakMat(0xffffff, isBright()), SHOT_INST)
+    this.shotInst = new THREE.InstancedMesh(this.streakGeo, this.streakMat(0xffffff, this.bright), SHOT_INST)
     this.shotInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(SHOT_INST * 3), 3)
     this.shotInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.shotInst.count = 0
@@ -804,7 +807,7 @@ export class Renderer3D {
     this.glow = new SpriteFx(900, true)
     this.puff = new SpriteFx(360, false)
     this.scene.add(this.puff.mesh, this.glow.mesh)
-    this.ambient = new AmbientFx(ambientFor(0, false, isBright()))
+    this.ambient = new AmbientFx(ambientFor(0, false, this.bright))
     this.scene.add(this.ambient.points)
     this.skillFx = new SkillFx(this.scene, {
       glow: (x, y, z, vx, vy, vz, life, color, size) => this.spawnGlow(x, y, z, vx, vy, vz, life, color, size),
@@ -818,7 +821,7 @@ export class Renderer3D {
       // 2026-10-08 사용자: "맵 흔들림이 멀미 날 정도 — 너무 자주 · 너무 심하다" → 스킬 연출의 흔들림은 절반
       shake: (k) => (this.shake = Math.max(this.shake, k * 0.5)),
     })
-    this.quarks = new QuarksFx(isBright())
+    this.quarks = new QuarksFx(this.bright)
     this.scene.add(this.quarks.group)
     for (let i = 0; i < 4; i++) {
       const l = new THREE.PointLight(0xffcf9a, 0, 10, 1.4)
@@ -852,6 +855,17 @@ export class Renderer3D {
     }
     this.splitDepth(this.scene)
     this.resize()
+    if (behind) prev?.useTone()
+  }
+
+  /** 색조는 GL 맥락의 값이라, 두 렌더러가 하나를 같이 쓰는 동안(bgStep)에는 그릴 때마다 제 것으로 맞춘다 */
+  private readonly tone: [THREE.ToneMapping, number]
+  private useTone(): void {
+    ;[this.gl.toneMapping, this.gl.toneMappingExposure] = this.tone
+  }
+  /** 캐릭터의 옛 재질은 도는 컴파일이 끝난 뒤에 지운다 — 두 렌더러가 같이 있는 동안에는 둘 다 */
+  private takeRigs(): void {
+    setRigDisposer((f) => (this.retired ? this.retired.afterCompiles(() => this.afterCompiles(f)) : this.afterCompiles(f)))
   }
 
   /**
@@ -951,7 +965,7 @@ export class Renderer3D {
 
   /** 지역의 공기: 배경 · 안개 · 주변광 (HD 지역은 하늘빛을 구운 IBL — 재질이 비춘다) */
   private setAir(map: GameMap): void {
-    const hd = hdLook(map.id, isBright())
+    const hd = hdLook(map.id, this.bright)
     this.scene.background = new THREE.Color(hd.fog.color)
     this.scene.fog = new THREE.Fog(hd.fog.color, 26, hd.fog.far)
     this.sky?.setAir(hd.env, hd.fog.color, !!hd.indoor)
@@ -972,17 +986,21 @@ export class Renderer3D {
     )
   }
 
+  private bloodLayer(): BloodDecals {
+    if (!this.blood) {
+      this.blood = new BloodDecals()
+      this.scene.add(this.blood.mesh)
+    }
+    return this.blood
+  }
+
   /** 새 판(새 맵)으로 교체 */
   setMap(map: GameMap): void {
     this.emotes.clear()
     this.says.clear()
     // 핏자국 · 시체는 떠나온 지역 것 — 새 지역 바닥에 남지 않게.
     // 핏자국 묶음은 여기서 장면에 넣는다 — 덮개 동안 셰이더를 데우게 (2026-10-23: 첫 타격 때 만들어 첫 싸움에서 100 ~ 330ms 멈췄다)
-    if (!this.blood) {
-      this.blood = new BloodDecals()
-      this.scene.add(this.blood.mesh)
-    }
-    this.blood.clear()
+    this.bloodLayer().clear()
     this.monsterView.clearCorpses()
     this.hud.clearNotices()
     this.skillFx?.clear()
@@ -1050,14 +1068,20 @@ export class Renderer3D {
     this.sweepTextures()
     const old = this.retired
     this.retired = undefined
-    if (!old) return
-    // 바꾸기 전 모드의 것 가운데 지금 안 쓰는 것 (모드를 바꿀 때마다 도형이 30개씩 남았다)
-    const keep = new Set([this.scene, this.warmScene, ...(this.kit ? [this.kit] : [])].flatMap((r) => [...sceneParts(r)]))
-    this.afterCompiles(() => {
-      freeScene(old.scene, keep)
-      freeScene(old.warmScene, keep)
-    })
+    if (old) this.release(old)
+  }
+
+  /** 다른 렌더러를 치운다 (바꾸기 전 모드 · 준비하다 그만둔 모드) — 이 렌더러가 안 쓰는 것만 (모드를 바꿀 때마다 도형이 30개씩 남았다) */
+  private release(old: Renderer3D): void {
+    old.afterCompiles(() =>
+      this.afterCompiles(() => {
+        const keep = new Set([this.scene, this.warmScene, ...(this.kit ? [this.kit] : [])].flatMap((r) => [...sceneParts(r)]))
+        for (const r of [old.scene, old.warmScene, ...(old.kit ? [old.kit] : [])]) freeScene(r, keep)
+        for (const t of old.texUsed.keys()) if (!this.texUsed.has(t)) t.dispose()
+      }),
+    )
     old.dispose(true)
+    this.takeRigs()
   }
 
   /** 잃었던 그래픽 맥락을 되찾은 뒤: 구운 그림 · 데워 둔 셰이더가 모두 사라졌다 — 지역에 다시 들어선 것처럼 덮개 뒤에서 새로 준비한다 (전에는 어두운 채로 3.6초 굳었다) */
@@ -1207,7 +1231,6 @@ export class Renderer3D {
       this.texUsed.delete(t)
       t.dispose()
     }
-    for (const t of this.retired?.texUsed.keys() ?? []) if (!this.texUsed.has(t)) t.dispose()
   }
 
   /**
@@ -1316,7 +1339,7 @@ export class Renderer3D {
         warm.push({ obj: o, key: `${m.uuid}|${shape}`, lit })
       }
     })
-    const n = lightCount()
+    const n = lightCount(this.bright)
     for (const w of warm) {
       const k = `${w.key}|${n}`
       if (this.warmKeys.has(k)) continue
@@ -1609,7 +1632,7 @@ export class Renderer3D {
     const p0 = this.post.enabled
     this.gl.shadowMap.enabled = j.shadows
     this.post.enabled = j.post
-    const n = lightCount(j.shadows, j.lite)
+    const n = lightCount(this.bright, j.shadows, j.lite)
     const ok = this.atLights(n, this.realLights(), () => this.sliceStep(job, true))
     this.gl.shadowMap.enabled = s0
     this.post.enabled = p0
@@ -1625,7 +1648,7 @@ export class Renderer3D {
   /** 켜진 점광원 수를 늘 lightCount 로 맞춘다 (화질이 바뀔 때만 다른 수로 — 그 수의 셰이더를 나눠 만든 뒤에) */
   private padLights(pick = !this.covering): void {
     let lights = this.realLights()
-    const want = lightCount()
+    const want = lightCount(this.bright)
     if (pick && want !== this.lightSlots && (this.lightSlots === 0 || this.stageReady(want, lights))) this.lightSlots = want
     // 넘치면 카메라가 보는 곳에서 먼 것부터 이번 프레임만 끈다 (다음 프레임 draw 처음에 되살린다)
     // 켜진 수는 늘 단계와 같아야 한다 — 어중간한 수(5 · 6 …)는 그 수의 셰이더를 새로 만든다
@@ -1702,6 +1725,87 @@ export class Renderer3D {
       good = now - last < Math.max(40, min * 1.3) ? good + 1 : 0
       last = now
     }
+  }
+
+  /**
+   * 뒤에서 준비하는 한 걸음 (2026-12-23 모드 바꾸기 — session.stepSkin): 앞 렌더러가 계속 그리는 동안 프레임마다 앞 렌더러의 draw **앞에** 부른다 —
+   * 여기서 그린 것은 같은 프레임에 앞 렌더러가 덮어 그려 보이지 않는다. draw = 지금 판으로 이 렌더러의 draw. 다 됐으면 true (→ front)
+   */
+  bgStep(draw: () => void): boolean {
+    this.useTone()
+    this.bg ??= this.bgSteps(draw)
+    try {
+      return !!this.bg.next().done
+    } finally {
+      this.gl.setRenderTarget(null)
+      this.retired?.useTone()
+    }
+  }
+  private bg?: Generator<void, void>
+  private *bgSteps(draw: () => void): Generator<void, void> {
+    this.bloodLayer()
+    // 3인칭 준비(placeCamera — 장면을 한꺼번에)는 아래에서 나눠 한다
+    this.fpsPrep = 'done'
+    // 물체(캐릭터 · 괴물 · NPC)를 만든다 — 준비가 안 끝난 렌더러의 draw 는 그리지 않는다
+    draw()
+    yield
+    let got = false
+    void Promise.race([this.world.ready, new Promise((r) => setTimeout(r, 8000))]).then(() => (got = true))
+    while (!got) yield
+    this.splitDepth(this.scene)
+    draw()
+    yield
+    for (const t of this.sceneTextures(detail.lite)) {
+      const t0 = performance.now()
+      this.gl.initTexture(t)
+      if (performance.now() - t0 > 1) yield
+    }
+    this.padLights(true)
+    const job = this.sliceJob()
+    while (!this.atLights(this.lightSlots, this.realLights(), () => this.sliceStep(job, false))) yield
+    let warm = false
+    void this.post.warm(this.camera).then(() => (warm = true))
+    while (!warm) yield
+    // 준비 줄(이펙트 견본 · 괴물 모형 · 다른 갈래)을 마저 — 망이 느려도 20초면 넘어간다. 그동안 나온 것은 가끔 만들어 둔다
+    const end = performance.now() + 20_000
+    for (let k = 0; performance.now() < end; k++) {
+      if (k % 8 === 0) draw()
+      const more = this.prepStep(4)
+      if (!more) this.dryDraw(4)
+      if (!more && !this.holdNeeds() && this.warmBusy === 0) break
+      yield
+    }
+    // 진짜 장면을 몇 장 (화면에는 앞 렌더러의 그림이 덮인다)
+    this.ready = true
+    for (let k = 0; k < 4; k++) {
+      draw()
+      yield
+    }
+  }
+
+  /** 뒤에서 준비한 렌더러가 화면을 넘겨받는다. HUD(알림 · 연속 처치) · 말풍선 · 경고는 이어서 쓴다 */
+  front(): void {
+    const old = this.retired
+    if (!old) return
+    ;[this.hud, old.hud] = [old.hud, this.hud]
+    this.says = old.says
+    this.emotes = old.emotes
+    this.ultWarn = old.ultWarn
+    this.donWarn = old.donWarn
+    this.mapOpen = old.mapOpen
+    this.sayScale = old.sayScale
+    this.useTone()
+    this.gradeSnap = true
+    // 툭 바뀌지 않게 짧게 밝아진다
+    this.fade = { t: 0.3, max: 0.3, rgb: this.bright ? '255,255,255' : '0,0,0' }
+    this.endHold()
+  }
+
+  /** 준비하다 그만둔다 — 앞 렌더러가 그대로 쓴다 */
+  abort(): void {
+    const live = this.retired
+    this.retired = undefined
+    live?.release(this)
   }
 
   /** 화면 후처리(빛 번짐 · 색감) 켜고 끄기 — 화질 낮음 · 자동 화질 2 단계부터 끈다. GPU 가 못 하면 늘 꺼져 있다 */
@@ -1958,7 +2062,7 @@ export class Renderer3D {
   onEvents(events: SimEvent[], state: GameState, localPlayer: number, names?: string[]): void {
     this.ensureRigs(state)
     // 밝은 분위기: 피 · 뼈 대신 색종이 · 별 (game/skin.ts)
-    const bright = isBright()
+    const bright = this.bright
     // 이름이 없는 자리(영상용 손님 등)는 캐릭터 이름으로 — "undefined 레벨 7" 이 떴다
     const nm = state.players.map((p, i) => names?.[i] ?? CHARACTERS[p.char].name)
     for (const e of events) {
@@ -2788,7 +2892,7 @@ export class Renderer3D {
     for (let i = 0; i < 6; i++) {
       const a = Math.random() * Math.PI * 2
       const d = k * Math.random() * 0.5
-      this.puff.spawn(x + Math.cos(a) * d, 0.5, z + Math.sin(a) * d, Math.cos(a) * 0.012, 0.014 + Math.random() * 0.01, Math.sin(a) * 0.012, 1.1 + Math.random() * 0.7, isBright() ? 0xfff0e4 : 0x2c2622, k * 0.55, { alpha: 0.6, grow: 2.1 })
+      this.puff.spawn(x + Math.cos(a) * d, 0.5, z + Math.sin(a) * d, Math.cos(a) * 0.012, 0.014 + Math.random() * 0.01, Math.sin(a) * 0.012, 1.1 + Math.random() * 0.7, this.bright ? 0xfff0e4 : 0x2c2622, k * 0.55, { alpha: 0.6, grow: 2.1 })
     }
     this.blood?.add(x, z, r * 0.85, SCORCH)
   }
@@ -2854,12 +2958,12 @@ export class Renderer3D {
   private spawnRing(x: number, z: number, r0: number, r1: number, life: number, color: number, thin = false, peak = 0.9): void {
     if (this.rings.length >= RING_MAX) this.endRing(0)
     // 셰이더는 하나를 같이 쓰고 값(색 · 투명도)이 고리마다 다르다
-    const mesh = this.ringPool.pop() ?? decal(DC_WAVE, 0xffffff, 0xffffff, isBright())
+    const mesh = this.ringPool.pop() ?? decal(DC_WAVE, 0xffffff, 0xffffff, this.bright)
     const u = mesh.material.uniforms
     u.uShape.value = thin ? DC_CIRCLE : DC_WAVE
     u.uBody.value = 0
     ;(u.uC.value as THREE.Color).setHex(color)
-    ;(u.uHot.value as THREE.Color).setHex(color).lerp(WHITE, isBright() ? 0.25 : 0.6)
+    ;(u.uHot.value as THREE.Color).setHex(color).lerp(WHITE, this.bright ? 0.25 : 0.6)
     u.uA.value = peak
     mesh.scale.setScalar(r0)
     u.uS.value.setScalar(r0)
@@ -2876,7 +2980,7 @@ export class Renderer3D {
     const range = ((w.meleeRange ?? 60) + 12) * U
     const half = ((w.meleeArc ?? 150) / 1024) * Math.PI * 2
     const thrust = w.family === 'rapier'
-    const bright = isBright()
+    const bright = this.bright
     let mesh = this.trailPool.pop()
     if (!mesh) {
       const g = new THREE.BufferGeometry()
@@ -2945,7 +3049,7 @@ export class Renderer3D {
         mesh.geometry = g
         const mat = mesh.material as THREE.MeshBasicMaterial
         // ☀ 밝은 바닥 · 벽 위에서는 더하기 빛 부채꼴이 흰 판으로 날아갔다 → 궤적 띠처럼 보통 섞기 + 진한 장난감 색 (2026-11-12)
-        const bright = isBright()
+        const bright = this.bright
         mat.blending = bright ? THREE.NormalBlending : THREE.AdditiveBlending
         mat.color.setHex(bright ? (j === 1 ? 0xff9fc4 : 0xff5f9e) : j === 1 ? 0xffb07a : 0xff7a5a)
         mat.opacity = 0
@@ -2974,7 +3078,7 @@ export class Renderer3D {
     const mesh = this.slashPool.pop() ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.slashTex, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, blending: THREE.AdditiveBlending }))
     mesh.geometry = geo
     const mat = mesh.material as THREE.MeshBasicMaterial
-    const bright = isBright()
+    const bright = this.bright
     mat.blending = bright ? THREE.NormalBlending : THREE.AdditiveBlending
     mat.color.setHex(bright ? (w.family === 'rapier' ? 0x3fc8ff : 0xffb21f) : color)
     mat.opacity = bright ? 0.8 : 0.9
@@ -3095,7 +3199,7 @@ export class Renderer3D {
     // 3인칭(정조준 아님)만 카메라 코앞의 벽 · 나무 · 풀을 점무늬로 비운다
     setNearFade(this.fpsCam && !this.fpsFirst ? 1.3 : 0)
     // ☀ 쿼터뷰: 거대한 보스가 나를 덮으면 내 둘레를 비워 나와 바닥 예고가 보이게 (2026-12-22 검토 D4 · 🌙 쿼터뷰는 그대로)
-    const holeAt = opts.localPlayer >= 0 && isBright() && !this.fpsCam && !this.bossCut && curr.monsters.some((m) => m.hp > 0 && isGiant(m)) ? pos[opts.localPlayer] : undefined
+    const holeAt = opts.localPlayer >= 0 && this.bright && !this.fpsCam && !this.bossCut && curr.monsters.some((m) => m.hp > 0 && isGiant(m)) ? pos[opts.localPlayer] : undefined
     if (holeAt) {
       const v = this.w2s.set(holeAt.x, 0.8, holeAt.z).project(this.camera)
       const sz = this.gl.getDrawingBufferSize(this.tmpV2)
@@ -3119,7 +3223,7 @@ export class Renderer3D {
     if (amb && curr.curArea !== this.ambientArea) {
       this.ambientArea = curr.curArea
       const a = areaDef(curr.curArea)
-      this.ambient.set(ambientFor(a.act, a.kind === 'town', isBright()))
+      this.ambient.set(ambientFor(a.act, a.kind === 'town', this.bright))
     }
     this.ambient.update(this.t, this.camTarget.x, this.camTarget.z, this.dpr, amb ? 1 : 0)
     this.padLights()
@@ -3140,7 +3244,7 @@ export class Renderer3D {
     if (this.post.enabled && curr.mode === 'dungeon' && curr.curArea >= 0) {
       const a = areaDef(curr.curArea)
       const boss = curr.monsters.some((m) => m.hp > 0 && m.st !== 0 && MONSTER_LIST[m.kind].boss)
-      this.post.blend(gradeFor(a.act, a.kind === 'town', isBright(), boss), this.gradeSnap ? 1 : 1 - Math.exp(-dt * 2.5))
+      this.post.blend(gradeFor(a.act, a.kind === 'town', this.bright, boss), this.gradeSnap ? 1 : 1 - Math.exp(-dt * 2.5))
       this.gradeSnap = false
     }
     let prepBusy = false
@@ -3328,7 +3432,7 @@ export class Renderer3D {
     // 후원 "시야 축소" 가 걸린 동안만 안개를 쓴다(돈을 낸 효과 — 그때는 구조물도 재질에서 부드럽게 흐려진다, vision.ts fogStructures)
     const darkNow = lp >= 0 && (curr.players[lp]?.don?.[DON_DARK] ?? 0) > 0
     // 보스 등장 장면 동안은 안개를 걷는다 (2026-10-22 — 카메라가 보스 쪽으로 가는데 보스가 어둠 속이었다)
-    const fog = (opts.fog ?? true) && lp >= 0 && (!isBright() || darkNow) && !this.bossCut
+    const fog = (opts.fog ?? true) && lp >= 0 && (!this.bright || darkNow) && !this.bossCut
     this.vision.setVisible(fog)
     const n = curr.players.length
     if (this.hidden.length !== n) this.hidden = curr.players.map(() => false)
@@ -3568,7 +3672,7 @@ export class Renderer3D {
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(this.miniCanvas, 0, 0, map.w, map.h)
     // 바닥이 너무 밝아 어두운 던전 화면에서 종이처럼 떴다 → 갈색 어둠을 한 겹 덮는다 (2026-09-20)
-    ctx.globalAlpha = isBright() ? 0.08 : 0.25
+    ctx.globalAlpha = this.bright ? 0.08 : 0.25
     ctx.fillStyle = '#140e08'
     ctx.fillRect(0, 0, map.w, map.h)
     ctx.globalAlpha = 1
@@ -4756,7 +4860,7 @@ export class Renderer3D {
     const l = areaLayout(curr.curArea, this.map)
     for (const e of l.exits) {
       // 마을 쪽 = 금빛 · 사냥터 = 주황 (들판 문은 조금 크게)
-      const ex = isTown(e.to) ? gate(isBright(), 0xffb84a, 0xfff0c0, 0.8) : gate(isBright(), 0xff6a1e, 0xffd8a0, e.gate ? 0.95 : 0.8)
+      const ex = isTown(e.to) ? gate(this.bright, 0xffb84a, 0xfff0c0, 0.8) : gate(this.bright, 0xff6a1e, 0xffd8a0, e.gate ? 0.95 : 0.8)
       ex.position.set(e.x * U, 0, e.y * U)
       g.add(ex)
     }
@@ -4764,7 +4868,7 @@ export class Renderer3D {
     const def = areaDef(curr.curArea)
     this.gate = null
     if (def.gate !== undefined && l.special) {
-      const door = gate(isBright(), 0xa03cff, 0xf0d0ff, 1.15)
+      const door = gate(this.bright, 0xa03cff, 0xf0d0ff, 1.15)
       door.position.set(l.special.x * U, 0, l.special.y * U)
       door.visible = false
       g.add(door)
@@ -4773,7 +4877,7 @@ export class Renderer3D {
     // 마을 사람들: 계란 몸에 역할마다 차림 (2026-10-08 — 전에는 원뿔 + 두건 · render3d/npc3d.ts) · 보관함은 궤짝
     let ph = 0
     for (const n of townNpcs(curr.curArea)) {
-      const f = buildNpc(n.id, isBright())
+      const f = buildNpc(n.id, this.bright)
       f.position.set(n.x * U, 0, n.y * U)
       f.rotation.y = Math.PI / 4
       // 숨 쉬듯 통통 (궤짝은 가만히) — 아래 updateMarkers 가 움직인다
@@ -4781,7 +4885,7 @@ export class Renderer3D {
       g.add(f)
     }
     if (l.wp) {
-      const wp = waypoint(isBright())
+      const wp = waypoint(this.bright)
       wp.position.set(l.wp.x * U, 0, l.wp.y * U)
       g.add(wp)
     }
@@ -4809,7 +4913,7 @@ export class Renderer3D {
       let g = this.portalMeshes.get(owner)
       if (!g) {
         // 시련이 끝나고 열리는 "마을로 가는 문"(주인 없음)은 보랏빛 + 하늘로 솟는 빛기둥 — 멀리서도 보이게 (2026-10-08)
-        g = rift(isBright(), owner < 0)
+        g = rift(this.bright, owner < 0)
         this.scene.add(g)
         this.portalMeshes.set(owner, g)
       }
@@ -4836,7 +4940,7 @@ export class Renderer3D {
       if (!g) {
         g = new THREE.Group()
         g.userData.kind = o.kind
-        const bright = isBright()
+        const bright = this.bright
         const sk = bright ? 'b_' : 'd_'
         const glow = (color: number, k: number, r: number, y: number, orb = false): void => {
           const l = new THREE.PointLight(color, k, r, 1.6)
@@ -5077,7 +5181,7 @@ export class Renderer3D {
         const R = this.dropRes
         const col = new THREE.Color(itemColor(d.item))
         // 등급마다 하나씩 만들어 같이 쓴다. ☀ 모래 바닥에서는 더하기 빛이 하얗게 묻혀(2026-11-12) 보통 섞기 + 진한 등급색
-        const bright = isBright()
+        const bright = this.bright
         const c = bright ? (r === 0 ? new THREE.Color(0x7f8794) : col.clone().multiplyScalar(0.82)) : col
         R.beams[r] ??= beam(c.getHex(), bright, 0.13 + r * 0.05, 1.1 + r * 0.8)
         R.rings[r] ??= runeRing(c.getHex(), 0xffffff, bright, 0.42 + r * 0.06)
@@ -5265,7 +5369,7 @@ export class Renderer3D {
         const stage = hostileStage ? 0xff4a3a : allyGood()
         const cDisc = burn ? 0xff6a1a : acid ? 0xff3a1a : fuse ? 0xff3a1a : vortex ? 0x60c8ff : trap ? 0xa07040 : hostileStage ? 0xff3a1a : 0x7affa0
         const cRim = burn ? 0xffa040 : acid ? 0xff5a3a : fuse ? 0xff5a2a : vortex ? 0xa0e8ff : trap ? 0xd0a060 : stage
-        g.add(decal(burn || acid ? DC_POOL : vortex ? DC_AURA : DC_CIRCLE, cDisc, cRim, isBright(), burn || acid ? 0.42 : fuse ? 0.3 : 0.16))
+        g.add(decal(burn || acid ? DC_POOL : vortex ? DC_AURA : DC_CIRCLE, cDisc, cRim, this.bright, burn || acid ? 0.42 : fuse ? 0.3 : 0.16))
         // 무대(스포트라이트) 빛 10 → 6: 빛 번짐(후처리)이 들어온 뒤로 무대 바닥이 하얗게 날아갔다 (2026-10-08 영상 확인).
         // 산성 웅덩이 · 덫은 빛 없이 원만 (2026-10-25 검토 — 재의 들판에서 웅덩이 마흔 남짓이 저마다 점광원이라 빛 받는 재질이 늘 16빛 셰이더로 돌았다).
         // 폭발 예고는 붉은 빛이 피할 신호라 그대로
@@ -5335,7 +5439,7 @@ export class Renderer3D {
     const kill = !!zn.kill
     // ☀ 밝은 판 (2026-10-08 사용자: "철면수심전용에서 맵 자체가 밝다 보니 보스의 스킬이 잘 보이지 않는다"): 빛 더하기(Additive)로 깐 빨강이
     // 밝은 바닥 위에서 하얗게 묻혔다 → 진한 붉은색을 보통 섞기로 덮고 · 테두리를 진하게 · 바깥에 어두운 외곽선
-    const bright = isBright()
+    const bright = this.bright
     if (!g) {
       g = new THREE.Group()
       const shp = shape === ZS_LINE ? DC_LINE : shape === ZS_RING ? DC_RING : shape === ZS_CONE ? DC_CONE : DC_CIRCLE
@@ -5473,14 +5577,14 @@ export class Renderer3D {
       if (col < 0) continue
       let m = this.auras[n]
       if (!m) {
-        m = decal(DC_AURA, 0xffffff, 0xffffff, isBright())
+        m = decal(DC_AURA, 0xffffff, 0xffffff, this.bright)
         this.auras[n] = m
         this.scene.add(m)
       }
       m.visible = true
       const u = m.material.uniforms
       ;(u.uC.value as THREE.Color).setHex(col)
-      ;(u.uHot.value as THREE.Color).setHex(col).lerp(WHITE, isBright() ? 0.2 : 0.55)
+      ;(u.uHot.value as THREE.Color).setHex(col).lerp(WHITE, this.bright ? 0.2 : 0.55)
       u.uT.value = this.t * (f[FX_WHIRL] > 0 ? 8 : 2)
       m.position.set(pos[i].x, 0.05, pos[i].z)
       m.scale.setScalar(f[FX_WHIRL] > 0 ? 1.7 : 0.75)
@@ -5550,7 +5654,7 @@ export class Renderer3D {
       const p = prevById.get(s0.id) ?? s0
       const sd = MONSTER_LIST[s0.kind]
       // 총잡이 탄은 작고 밝게 (☀ 물방울 하늘색)
-      const color = sd?.gun && isBright() ? 0x3fc8ff : (sd?.shotColor ?? 0xff5a2a)
+      const color = sd?.gun && this.bright ? 0x3fc8ff : (sd?.shotColor ?? 0xff5a2a)
       col.setHex(color)
       const x = (p.x + (s0.x - p.x) * alpha) * U
       const z = (p.y + (s0.y - p.y) * alpha) * U
@@ -6233,7 +6337,7 @@ export class Renderer3D {
     const list = this.tombSource?.()
     if (!list || list.length === 0) return
     const ctx = this.hud.ctx
-    const bright = isBright()
+    const bright = this.bright
     for (const t of list) {
       if (this.fogR > 0 && this.lastViewer && !canSee(this.map, [this.lastViewer], t.x, t.y, this.fogR)) continue
       const foot = this.worldToScreen(t.x * U, 0, t.y * U)
@@ -6586,7 +6690,7 @@ export class Renderer3D {
       const k = 1 - sl.life / sl.max
       // 조각 궤적(바이올린)은 크기를 키우지 않는다 — 실제 범위 그대로
       if (sl.peak === undefined) sl.mesh.scale.setScalar(0.85 + 0.25 * k)
-      ;(sl.mesh.material as THREE.MeshBasicMaterial).opacity = (sl.peak ?? (isBright() ? 0.8 : 0.9)) * (1 - k)
+      ;(sl.mesh.material as THREE.MeshBasicMaterial).opacity = (sl.peak ?? (this.bright ? 0.8 : 0.9)) * (1 - k)
     }
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i]
@@ -6732,11 +6836,11 @@ export class Renderer3D {
         this.camera.near = 0.08
         // 안개(34 ~ 70)가 다 덮는 너머는 그리지 않는다 — 지평선까지 보여 쿼터뷰보다 그릴 것이 많다.
         // 🌙 는 시야(15칸) 밖이 거의 까매 안개를 30 ~ 46 으로 당기고 48 너머는 그리지 않는다 (2026-10-25 검토 — 까만 너머의 구역 · 소품 · 횃불까지 그렸다)
-        this.camera.far = isBright() ? 72 : 48
+        this.camera.far = this.bright ? 72 : 48
         this.camera.updateProjectionMatrix()
       }
       // 지역을 옮기면 안개를 새로 만든다(34 ~ 70) — 3인칭 동안은 프레임마다 맞춘다
-      if (!isBright()) {
+      if (!this.bright) {
         const fg = this.scene.fog as THREE.Fog
         fg.near = 22
         fg.far = 46

@@ -100,7 +100,7 @@ try {
     for (let k = 0; k < 40; k++) {
       const ok = await p.page.evaluate((want) => {
         if (!!document.querySelector('.skin-bright') === want) return true
-        window.__session.switchSkin()
+        if (!window.__session.skinJob) window.__session.switchSkin() // 준비 중에 다시 부르면 그만둔다
         return false
       }, p.skin === 'bright')
       if (ok) break

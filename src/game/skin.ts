@@ -28,6 +28,16 @@ const fns = new Set<(s: Skin) => void>()
 
 export const skin = (): Skin => current
 export const isBright = (): boolean => current === 'bright'
+/** f 를 부르는 동안만 그 분위기로 (글 · 창 색은 그대로) — 다음 분위기의 그림을 뒤에서 만들 때 (session.skinSteps) */
+export function withSkin<T>(s: Skin, f: () => T): T {
+  const was = current
+  current = s
+  try {
+    return f()
+  } finally {
+    current = was
+  }
+}
 export const asSkin = (v: unknown): Skin => (v === 'bright' ? 'bright' : 'dark')
 
 /** 지금 분위기를 바꾼다 (게임 시작 · 로비 미리보기). 글을 그 분위기 것으로 갈아 끼우고 알린다 */

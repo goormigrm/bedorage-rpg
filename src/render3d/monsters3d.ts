@@ -476,7 +476,7 @@ export class MonsterView {
    */
   prefetch(kinds: number[]): void {
     for (const k of kinds) {
-      if (this.models[k] || !specOf(k) || this.queue.includes(k)) continue
+      if (this.models[k] || !specOf(k, this.bright) || this.queue.includes(k)) continue
       this.queue.push(k)
     }
     this.pump()
@@ -563,12 +563,12 @@ export class MonsterView {
 
   /** 이 종류를 처음 만나면 모델을 받아 굽는다 (그동안은 형체). done = 다음 것을 구우라는 신호 */
   private want(kind: number, done?: () => void): void {
-    if (this.models[kind] || !specOf(kind)) {
+    if (this.models[kind] || !specOf(kind, this.bright)) {
       done?.()
       return
     }
     this.models[kind] = 'loading'
-    loadMonsterModel(kind)
+    loadMonsterModel(kind, this.bright)
       .then((baked) => {
         if (!baked) {
           this.models[kind] = 'failed'
@@ -604,7 +604,7 @@ export class MonsterView {
           this.group.add(mesh)
           return mesh
         }
-        const extras: ModelKind['extras'] = ((isBright() ? CUTE_EXTRAS : MODEL_EXTRAS)[kind] ?? []).map((e) => {
+        const extras: ModelKind['extras'] = ((this.bright ? CUTE_EXTRAS : MODEL_EXTRAS)[kind] ?? []).map((e) => {
           const p = kitPart(e.kit)
           const r = baked.anchorRest[e.at] ?? [0, 0, 0]
           const m = new THREE.Matrix4().compose(
@@ -615,10 +615,10 @@ export class MonsterView {
           return { mesh: held(p.geo, p.mat), m, anchor: baked.anchors[e.at] }
         })
         // 밝은 분위기: 진행요원 머리 위 기호 (♡ · ◇)
-        const badge = isBright() ? BRIGHT_BADGE[kind] : undefined
-        if (badge) extras.push({ mesh: held(badgeGeometry(badge.shape), new THREE.MeshBasicMaterial({ color: badge.color })), m: new THREE.Matrix4().makeTranslation(0, (specOf(kind)?.size ?? 1) + 0.25, 0), flat: true })
+        const badge = this.bright ? BRIGHT_BADGE[kind] : undefined
+        if (badge) extras.push({ mesh: held(badgeGeometry(badge.shape), new THREE.MeshBasicMaterial({ color: badge.color })), m: new THREE.Matrix4().makeTranslation(0, (specOf(kind, this.bright)?.size ?? 1) + 0.25, 0), flat: true })
         const mk: ModelKind = { baked, meshes, frame, depth, extras, shown: false, asked: false }
-        const be = isBright() ? undefined : EYE_AT[kind]
+        const be = this.bright ? undefined : EYE_AT[kind]
         const hr = baked.anchorRest.head
         if (be && hr && baked.anchors.head) mk.eye = { c: new THREE.Color(be.c), x: hr[0], y: hr[1] + be.y, z: hr[2] + be.z, anchor: baked.anchors.head }
         this.models[kind] = mk

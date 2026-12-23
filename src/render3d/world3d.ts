@@ -48,6 +48,9 @@ const splatArgs = (map: GameMap): Parameters<typeof makeSplat> => {
 }
 
 /** 세계를 한 걸음씩 짓는다: 가장 무거운 바닥 섞기 지도를 몇 줄씩, 그다음 나머지 */
+/** 세계 짓기에서 가장 무거운 바닥 섞기 지도만 미리 나눠서 — 뒤이은 buildWorld(map) 가 그것을 쓴다 */
+export const prepWorld = (map: GameMap): Generator<void, void> => prepSplat(...splatArgs(map)) as Generator<void, void>
+
 export function* buildWorldSteps(map: GameMap): Generator<void, World3D> {
   yield* prepSplat(...splatArgs(map))
   yield

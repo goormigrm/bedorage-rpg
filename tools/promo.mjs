@@ -158,7 +158,8 @@ async function skin(page, s) {
   for (let i = 0; i < 5; i++) {
     await settle(page)
     if (await page.evaluate((s) => !!document.querySelector('.skin-bright') === (s === 'bright') || void window.__session.switchSkin(), s)) break
-    await sleep(1500)
+    // 뒤에서 준비가 끝나면 바뀐다 (그동안 다시 부르면 그만둔다)
+    await page.waitForFunction(() => !window.__session.skinJob, null, { timeout: 90000 })
   }
   await sleep(1200)
   await page.evaluate(() => window.__h.hush())

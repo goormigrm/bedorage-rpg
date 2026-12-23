@@ -25,7 +25,7 @@ import { LORD_KIND, MONSTER_LIST, TIER_LABEL, isGiant } from '../core/monsters'
 import { SkillPanel } from '../ui/skilltree'
 import { CharSheet } from '../ui/charsheet'
 import { ChatBox, ChatLine, cleanChat } from '../ui/chat'
-import { Skin, asSkin, bt, isBright, loadViewPref, saveSkinPref, saveViewPref, setSkin, skinMap } from './skin'
+import { Skin, asSkin, bt, isBright, loadViewPref, saveSkinPref, saveViewPref, setSkin, skinMap, withSkin } from './skin'
 import './skinThemes'
 import './skinText'
 import { angleToRad } from '../core/fixedmath'
@@ -43,7 +43,7 @@ import { CtlMessage, LobbyLink, RoomLink, levelBlock } from '../net/room'
 import { banPeer, isBanned } from '../net/bans'
 import { GL_PIXELS, UiRect, VIEW_H, VIEW_W, setStageScale, setViewSize } from '../render/hud'
 import { worldDirToScreen } from '../render3d/camera'
-import { U } from '../render3d/world3d'
+import { U, prepWorld } from '../render3d/world3d'
 import { Renderer3D, VIEWER_TAG } from '../render3d/renderer3d'
 import { Sfx } from '../audio/sfx'
 import { LocalInput } from './localInput'
@@ -768,6 +768,8 @@ export class Session {
   private onGlLost = (): void => {
     if (this.disposed) return
     this.glLost = true
+    this.dropSkinJob()
+    this.syncSkinBtn()
     this.glLostAt = performance.now()
     this.saveMine(false)
     this.input.queueCmd(CMD_SKIN, 0)
@@ -800,15 +802,18 @@ export class Session {
 
   private makeRenderer(prev?: Renderer3D): void {
     this.renderer = new Renderer3D(this.stage, this.map, prev)
-    this.renderer.setSummonLabel((by, seq) => {
+    this.hookRenderer(this.renderer)
+  }
+  private hookRenderer(r: Renderer3D): void {
+    r.setSummonLabel((by, seq) => {
       const i = this.donNames.get(`${by}:${seq}`)
       return i ? `${i.nick}님의` : undefined
     })
-    this.renderer.setViewerLabel((id) => {
+    r.setViewerLabel((id) => {
       const v = this.vnames.get(id)
       return v && (v.crown ? `👑 ${v.nick}` : v.nick)
     })
-    this.renderer.setTombSource(() => this.tombs.get(this.viewArea))
+    r.setTombSource(() => this.tombs.get(this.viewArea))
   }
 
   private skinBtn!: HTMLButtonElement
@@ -831,8 +836,12 @@ export class Session {
    * 양끝에 🌙 · ☀ · 손잡이는 지금 모드 쪽 · 위에 "모드 바꾸기 ↔"
    */
   private syncSkinBtn(): void {
-    const b = isBright()
-    this.syncSwitch(this.skinBtn, b, `모드 바꾸기 <kbd>${keyLabel('skin')}</kbd>`, ['🌙', '☀️'], b ? '철면수심 모드' : '무서운 모드', `${b ? '눌러서 🌙 무서운 모드로 바꾸기' : '눌러서 ☀ 철면수심 모드로 바꾸기'} (${keyLabel('skin')})`)
+    const job = this.skinJob
+    const b = job ? job.to === 'bright' : isBright()
+    const key = keyLabel('skin')
+    const title = job ? `준비가 끝나면 바뀝니다 — 다시 누르면 그만둡니다 (${key})` : `${b ? '눌러서 🌙 무서운 모드로 바꾸기' : '눌러서 ☀ 철면수심 모드로 바꾸기'} (${key})`
+    this.syncSwitch(this.skinBtn, b, `모드 바꾸기 <kbd>${key}</kbd>`, ['🌙', '☀️'], job ? '준비 중…' : b ? '철면수심 모드' : '무서운 모드', title)
+    this.skinBtn.classList.toggle('busy', !!job)
   }
 
   private viewBtn!: HTMLButtonElement
@@ -863,14 +872,88 @@ export class Session {
   }
 
   /**
-   * 🌙 ↔ ☀ (2026-10-23 사용자: "방을 새로 만들지 않아도 오른쪽 아래 단추로 — 잠깐의 로딩 동안 덮개 · 무적 · 이동 불가"): 내 화면만 바꾼다(판은 분위기를 모른다).
-   * 글 · 맵 테마를 갈아 끼우고 렌더러를 새로 만든다(GL 맥락은 넘겨받아 셰이더를 다시 쓴다) — 지역을 옮길 때의 덮개(covering → BTN_LOADING)가 덮고, CMD_SKIN 이 덮임 보호를 다시 받게 한다
+   * 🌙 ↔ ☀ (2026-10-23 사용자: "방을 새로 만들지 않아도"): 내 화면만 바꾼다(판은 분위기를 모른다). 글 · 맵 테마를 갈아 끼우고 렌더러를 새로 만든다
+   * (GL 맥락은 넘겨받는다).
+   * 2026-12-23 사용자: "멀티에선 한 명이 그냥 멈춰 있는 걸로 보일 텐데" — 덮개 뒤에서 만들면 바꾸는 사람이 2 ~ 4초 서 있고, 그 PC 가 멈추는 동안
+   * 락스텝의 모두가 같이 멈췄다(셋이서 0.9 ~ 2.7초). → 하던 모드로 계속 싸우는 동안 뒤에서 조금씩 만들고(skinSteps), 다 되면 그 자리에서 넘어간다.
+   * 준비 중에 다시 누르면 그만둔다 · 지역을 옮기면 그 덮개 뒤에서 바꾼다(syncView)
    */
   private switchSkin(): void {
     // 시작 덮개가 아직 떠 있을 때 바꾸면 그 덮개가 임자를 잃고 영영 안 걷혔다 (2026-12-23 사진 찍다 겪음)
-    if (this.arena || this.loadEl || this.renderer.covering || !this.renderer.ready) return
-    const b = isBright()
-    const s: Skin = b ? 'dark' : 'bright'
+    if (this.arena || this.loadEl || this.glLost || this.renderer.covering || !this.renderer.ready) return
+    if (this.skinJob) this.dropSkinJob()
+    else {
+      const to: Skin = isBright() ? 'dark' : 'bright'
+      this.skinJob = { to, area: this.viewArea, steps: this.skinSteps() }
+      this.renderer.notice(to === 'bright' ? '☀ 철면수심 모드 준비 중 — 하던 대로 하면 곧 바뀝니다' : '🌙 무서운 모드 준비 중 — 하던 대로 하면 곧 바뀝니다', '#ffe2a0')
+    }
+    this.syncSkinBtn()
+  }
+
+  /** 뒤에서 준비 중인 다음 분위기 */
+  private skinJob: { to: Skin; area: number; steps: Generator<void, void>; next?: Renderer3D } | null = null
+  /** 이번 프레임의 draw 인자 (뒤에서 준비하는 렌더러도 같은 판을 그린다) */
+  private drawArgs!: Parameters<Renderer3D['draw']>
+
+  private *skinSteps(): Generator<void, void> {
+    yield* prepWorld(this.map)
+    // 화질을 바꾸는 중이면 그것부터 — 그림자 · 후처리 설정은 두 렌더러가 같이 쓴다
+    while (this.renderer.qualityBusy) yield
+    const next = new Renderer3D(this.stage, this.map, this.renderer, true)
+    this.skinJob!.next = next
+    this.hookRenderer(next)
+    const q = GFX_STEPS[this.gfx.level]
+    next.setQuality(q.rich, q.rich, q.lite)
+    yield
+    const draw = (): void => {
+      const { fpsPlayer, fpsYaw, fpsPitch } = this.renderer
+      Object.assign(next, { fpsPlayer, fpsYaw, fpsPitch })
+      next.draw(...this.drawArgs)
+    }
+    while (!next.bgStep(draw)) yield
+  }
+
+  /** 뒤에서 준비하는 한 걸음 — 다 됐으면 이번 프레임부터 새 분위기로 그린다 */
+  private stepSkin(): void {
+    const j = this.skinJob
+    if (!j) return
+    if (j.area !== this.viewArea) return this.dropSkinJob()
+    // 잔걸음(바닥 섞기 지도)은 한 프레임에 몇 ms 만큼 몰아서
+    const t0 = performance.now()
+    let done = false
+    // 맵은 베끼지 않고 색 표만 잠깐 바꿔 준다 — 길 · 문 자리가 맵 객체에 매여 있어(core/world layouts), 베낀 맵으로 지으면 길이 사라졌다
+    const map = this.map
+    try {
+      withSkin(j.to, () => {
+        skinMap(map)
+        do done = !!j.steps.next().done
+        while (!done && !j.next && performance.now() - t0 < 4)
+      })
+    } catch (e) {
+      // 준비가 실패해도 하던 모드로 계속 간다
+      this.dropSkinJob()
+      this.syncSkinBtn()
+      reportError(e)
+      return
+    } finally {
+      skinMap(map)
+    }
+    if (!done) return
+    this.skinJob = null
+    this.applySkin(j.to)
+    this.renderer = j.next!
+    this.renderer.front()
+    this.applyGfxLevel()
+    this.areaBanner()
+  }
+
+  private dropSkinJob(): void {
+    const next = this.skinJob?.next
+    this.skinJob = null
+    next?.abort()
+  }
+
+  private applySkin(s: Skin): void {
     setSkin(s)
     saveSkinPref(s)
     // 방장이 바꾸면 나중에 난입하는 사람 · 방 목록도 그 분위기로
@@ -879,6 +962,14 @@ export class Session {
       if (this.cfg.roomInfo) this.cfg.roomInfo.skin = s
     }
     for (const m of this.maps.values()) skinMap(m)
+    this.sfx.setBgmStyle(s)
+    this.syncSkinBtn()
+  }
+
+  /** 준비 중에 지역을 옮겼다: 어차피 덮이는 동안이니 새 지역을 처음부터 새 분위기로 짓는다 */
+  private switchCovered(s: Skin): void {
+    this.dropSkinJob()
+    this.applySkin(s)
     const { mapOpen, sayScale } = this.renderer
     this.makeRenderer(this.renderer)
     this.renderer.mapOpen = mapOpen
@@ -889,11 +980,7 @@ export class Session {
     this.renderer.setMap(this.map)
     // 새 렌더러도 시작 준비(prepareStart)를 거쳐야 그린다 — 그동안 로딩 화면 (다음 프레임이 준비를 부르고 끝나면 걷는다)
     this.prepStarted = false
-    this.showLoading(b ? '🌙 무서운 모드로 바꾸는 중…' : '☀ 철면수심 모드로 바꾸는 중…')
-    this.sfx.setBgmStyle(s)
-    this.input.queueCmd(CMD_SKIN, 0)
-    this.syncSkinBtn()
-    this.areaBanner()
+    this.showLoading(s === 'bright' ? '☀ 철면수심 모드로 바꾸는 중…' : '🌙 무서운 모드로 바꾸는 중…')
   }
 
   /** 지역의 맵 (없으면 만든다) */
@@ -933,7 +1020,7 @@ export class Session {
    * - 마을에 들어선 뒤 PREP_START 는 아무것도 하지 않는다(첫 그림 · 모델 받기와 겹치지 않게).
    */
   private idlePrep(now: number, dt: number): void {
-    if (this.arena) {
+    if (this.arena || this.skinJob) {
       this.prepAt = now + PREP_START
       return
     }
@@ -988,7 +1075,8 @@ export class Session {
     const want = this.wantedArea()
     if (want === this.viewArea) return
     this.viewArea = want
-    this.renderer.setMap(this.map)
+    if (this.skinJob) this.switchCovered(this.skinJob.to)
+    else this.renderer.setMap(this.map)
     if (!this.arena) {
       const ad = areaDef(want)
       this.sfx.setArea(ad.act, ad.kind === 'town')
@@ -1193,7 +1281,7 @@ export class Session {
 
   private autoQuality(ms: number): void {
     // 덮개 뒤 · 새 셰이더를 만드는 동안의 긴 프레임은 화질 탓이 아니다
-    if (document.hidden || !this.renderer.ready || this.renderer.covering || this.renderer.qualityBusy) return
+    if (document.hidden || !this.renderer.ready || this.renderer.covering || this.renderer.qualityBusy || this.skinJob) return
     if (!tuneGfx(this.gfx, ms, performance.now())) return
     this.applyGfxLevel()
     saveGfx(this.gfx.level)
@@ -1214,6 +1302,7 @@ export class Session {
     // 캔버스는 화면에 보이는 크기(배율 s)대로 또렷하게 그린다
     setStageScale(s)
     this.renderer.resize()
+    this.skinJob?.next?.resize()
   }
 
   private onKey = (e: KeyboardEvent): void => {
@@ -2119,6 +2208,7 @@ export class Session {
     this.cfg.resumeState = undefined
     // 맵도 시드로 새로 생성한다 (매 판 구조물이 달라진다)
     this.cfg.seed = seed
+    this.dropSkinJob()
     this.maps.clear()
     this.viewArea = 0
     this.renderer.setMap(this.map)
@@ -2508,7 +2598,7 @@ export class Session {
     this.renderer.fpsPlayer = this.input.fps && spec < 0 ? lp : -1
     this.renderer.fpsYaw = this.input.yaw
     this.renderer.fpsPitch = this.input.pitch
-    this.renderer.draw(this.prev, view, alpha, dt, {
+    this.drawArgs = [this.prev, view, alpha, dt, {
       showHud: true,
       localPlayer: lp,
       viewer: spec >= 0 ? spec : undefined,
@@ -2531,7 +2621,9 @@ export class Session {
       ...this.colRects(now),
       uiRects: this.uiRects(),
       itemsHeld: this.input.itemsHeld && !this.arena,
-    })
+    }]
+    this.stepSkin()
+    this.renderer.draw(...this.drawArgs)
     // 시점 · 모드 스위치를 퀘스트 칸 바로 아래로 (칸 높이는 퀘스트 줄 수에 따라 바뀐다)
     const tb = this.renderer.hud.d4.trackerBottom
     if (this.swcol && tb > 0 && tb !== this.swTop) {
@@ -3763,6 +3855,7 @@ export class Session {
     // 함께 쓰는 그림이 옛 화면(canvas)을 붙들고 있어, 떼지 않으면 판이 통째로 남는다 — 로비를 오갈 때마다 35MB 씩 (2026-12-23)
     this.renderer.canvas.removeEventListener('webglcontextlost', this.onGlLost)
     this.renderer.canvas.removeEventListener('webglcontextrestored', this.onGlBack)
+    this.dropSkinJob()
     this.renderer.dispose()
     // 대기실의 캐릭터는 같은 모형을 자세한 판으로
     detail.rich = true

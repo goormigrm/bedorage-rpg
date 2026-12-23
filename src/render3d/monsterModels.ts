@@ -182,7 +182,7 @@ CUTE_SPECS[18] = { file: 'cute_ninja', size: 1.05, clips: big('Weapon'), windup:
 CUTE_SPECS[19] = { file: 'cute_ninja', size: 1.05, clips: big('Weapon'), windup: 0.5, suit: 0xb08cff } // 심연 저격수 → 저격 물총 진행요원 (보라)
 
 /** 지금 분위기의 괴물 모델 (없으면 형체) */
-export const specOf = (kind: number): ModelSpec | undefined => (isBright() ? CUTE_SPECS[kind] : MODEL_SPECS[kind])
+export const specOf = (kind: number, bright = isBright()): ModelSpec | undefined => (bright ? CUTE_SPECS[kind] : MODEL_SPECS[kind])
 
 /**
  * 뼈 자리 (2026-09-19): 겹쳐 그리는 도형 부품(투구 · 방패 · 곤봉 …)을 붙일 뼈. 파일마다 뼈 이름이 다르다.
@@ -218,8 +218,8 @@ export interface BakedModel {
 }
 
 /** 종류 하나를 받아 굽는다. 모델이 없는 종류면 null (굽는 코드 · 로더 · 모델 파일을 이때 받는다) */
-export async function loadMonsterModel(kind: number): Promise<BakedModel | null> {
-  const spec = specOf(kind)
+export async function loadMonsterModel(kind: number, bright = isBright()): Promise<BakedModel | null> {
+  const spec = specOf(kind, bright)
   if (!spec) return null
   const { bakeModel } = await import('./monsterBake')
   return bakeModel(spec)

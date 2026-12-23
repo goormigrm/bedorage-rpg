@@ -1025,6 +1025,8 @@ body { background: var(--bg); }
 .skin-sw:not(.on) .sw-track b:first-child, .skin-sw.on .sw-track b:last-child { opacity: 1; }
 .skin-sw .sw-track i { position: absolute; top: 2px; left: 2px; width: 30px; height: 20px; border-radius: 10px; background: #3a4878; box-shadow: 0 0 6px rgba(140,170,255,.6); transition: left .25s, background .25s; }
 .skin-sw.on .sw-track i { left: 44px; background: #fff; box-shadow: 0 0 6px rgba(255,140,190,.7); }
+.skin-sw.busy .sw-track { animation: swbusy .7s ease-in-out infinite alternate; }
+@keyframes swbusy { to { box-shadow: 0 0 10px rgba(255,216,106,.9); } }
 .skin-sw .sw-name { font-size: 12.5px; font-weight: 700; color: #f3e8d0; }
 .skin-sw:hover:not(:disabled) .sw-track { box-shadow: 0 0 9px rgba(255,216,106,.55); }
 .skin-sw.view-sw.on .sw-track { background: #1e3a2c; border-color: #6ad89a; }

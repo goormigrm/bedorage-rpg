@@ -371,14 +371,28 @@ async function openGame(skin) {
   const f2 = await me()
   check(f2.area !== town, `다시 들판 (지역 ${f2.area})`)
 
-  // 3. 분위기 바꾸기(G) 왕복 — 렌더러를 새로 만든다
+  // 3. 분위기 바꾸기(G) 왕복 — 하던 모드로 계속 도는 동안 뒤에서 준비하고, 다 되면 덮개 없이 넘어간다 (2026-12-24)
   for (const want of [false, true]) {
     await page.keyboard.press('KeyG')
-    await page.waitForTimeout(400)
-    await uncovered(page)
-    await page.waitForTimeout(800)
-    check((await page.evaluate(() => !!document.querySelector('.skin-bright'))) === want, `G — ${want ? '☀ 로 돌아온다' : '🌙 로 바뀐다'}`)
+    const r = await page.evaluate(async () => {
+      const S = window.__session
+      const t0 = S.state.tick
+      const was = S.renderer
+      let cover = false
+      let mid = 0
+      for (const end = performance.now() + 90_000; S.skinJob && performance.now() < end; ) {
+        await new Promise((r) => setTimeout(r, 50))
+        cover ||= !!S.loadEl || S.renderer.covering
+        if (S.renderer === was) mid = S.state.tick - t0
+      }
+      return { bright: !!document.querySelector('.skin-bright'), cover, mid, map: S.renderer !== was && S.renderer.map === S.map }
+    })
+    check(r.bright === want && !r.cover && r.mid > 0 && r.map, `G — ${want ? '☀ 로 돌아온다' : '🌙 로 바뀐다'} (준비하는 동안 판이 ${r.mid}틱 돌았다 · 덮개 ${r.cover ? '있음' : '없음'})`)
   }
+  await page.keyboard.press('KeyG')
+  await page.waitForTimeout(300)
+  await page.keyboard.press('KeyG')
+  check(await page.evaluate(() => !window.__session.skinJob && !!document.querySelector('.skin-bright')), 'G 두 번 — 준비하다 그만두면 하던 모드 그대로')
   const t0 = (await me()).tick
   await page.waitForTimeout(1000)
   check((await me()).tick > t0, '분위기를 바꾼 뒤에도 판이 돈다')
