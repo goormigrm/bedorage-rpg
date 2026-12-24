@@ -18,7 +18,7 @@
 **맵**: `core/map.ts` `carvePaths` + `core/maps.ts` `path(…)`. 문 자리는 `GameMap.ends`. 시련(rift)은 전처럼 흩뿌린 벌판.
 **길 안내**: `renderer3d.updateNav`(0.1초마다 `flowPath`) 하나를 나침반 · 금빛 길 · ▼ 가 같이 쓴다.
 **마을**: `core/world.ts` `TownSpots { plaza, npcs }` — 문 · 웨이포인트 · 시련의 문 · 포털 · 처음 자리는 모두 광장에서 셈한다(`fromGate`). 마을의 출구는 하나(`gate`).
-**운영 기록**: 게임은 `net/stats.ts`(배포 주소에서만 · `?shot=1` 은 빼고), 받는 쪽은 `stats/worker.js`(Cloudflare 워커 + Durable Object SQLite, 치지직 프록시와 따로). 비밀번호는 워커의 비밀 값 `ADMIN_KEY` 에만 — 저장소 · 대화에 적지 않는다. **워커는 사용자가 Cloudflare 에 로그인해 한 번 올려야 돈다**(worker.js 머리말 세 줄). 올리기 전에는 신호가 그냥 버려진다. 점검 `stats/check.mjs`.
+**운영 기록**: 게임은 `net/stats.ts`(배포 주소에서만 · `?shot=1` 은 빼고), 받는 쪽은 `stats/worker.js`(Cloudflare 워커 + Durable Object SQLite, 치지직 프록시와 따로). 비밀번호는 워커의 비밀 값 `ADMIN_KEY` 에만 — 저장소 · 대화에 적지 않는다. **12/24 사용자가 올려 돌고 있다**(페이지 열림 · 접속자 세는 것 확인). 워커를 고치면 `stats/` 에서 `npx wrangler deploy` 로 따로 올린다(푸시로는 안 올라간다). 점검 `stats/check.mjs`.
 
 ## 🔖 모드 바꾸기를 뒤에서 (2026-12-24 새벽 · 원격 개발 PC — v2.1.4)
 
