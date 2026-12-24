@@ -15,17 +15,47 @@ const h2 = (x: number, y: number, s: number): number => {
   return v - Math.floor(v)
 }
 const sm = (t: number): number => t * t * (3 - 2 * t)
-/** 값 잡음 */
-function vnoise(x: number, y: number, s: number): number {
-  const ix = Math.floor(x)
-  const iy = Math.floor(y)
-  const fx = sm(x - ix)
-  const fy = sm(y - iy)
-  const a = h2(ix, iy, s) * (1 - fx) + h2(ix + 1, iy, s) * fx
-  const b = h2(ix, iy + 1, s) * (1 - fx) + h2(ix + 1, iy + 1, s) * fx
-  return a * (1 - fy) + b * fy
+/**
+ * 값 잡음 세 겹을 한 줄씩: field(W, k, s, ox)(y)[x] = 점 (x, y) 를 k 배 한 자리의 값.
+ * 격자점의 h2 는 한 번만 셈해 줄째 둔다 — 점마다 다시 셈하면(sin 48번) 느린 PC 에서 지도 하나에 0.5초라, 지역을 옮길 때 넷이 같이 멈췄다 (2026-12-24 계측)
+ */
+export function field(W: number, k: number, s: number, ox = 0): (y: number) => Float64Array {
+  const out = new Float64Array(W)
+  const octs = [[1, 0.5], [2.1, 0.3], [4.3, 0.2]].map(([m, amp], o) => {
+    const ix = new Int32Array(W)
+    const fx = new Float64Array(W)
+    for (let x = 0; x < W; x++) {
+      const v = ((x / PX) * k + ox) * m
+      ix[x] = Math.floor(v)
+      fx[x] = sm(v - ix[x])
+    }
+    const x0 = ix[0]
+    ix.forEach((v, x) => (ix[x] = v - x0))
+    const n = ix[W - 1] + 2
+    const line = (iy: number): Float64Array => Float64Array.from({ length: n }, (_, i) => h2(x0 + i, iy, s + o))
+    return { m, amp, ix, fx, line, iy: NaN, top: line(0), low: line(0) }
+  })
+  return (y) => {
+    out.fill(0)
+    for (const q of octs) {
+      const v = (y / PX) * k * q.m
+      const iy = Math.floor(v)
+      if (iy !== q.iy) {
+        q.top = iy === q.iy + 1 ? q.low : q.line(iy)
+        q.low = q.line(iy + 1)
+        q.iy = iy
+      }
+      const fy = sm(v - iy)
+      const { ix, fx, top, low, amp } = q
+      for (let x = 0; x < W; x++) {
+        const i = ix[x]
+        const f = fx[x]
+        out[x] += ((top[i] * (1 - f) + top[i + 1] * f) * (1 - fy) + (low[i] * (1 - f) + low[i + 1] * f) * fy) * amp
+      }
+    }
+    return out
+  }
 }
-export const fbm = (x: number, y: number, s: number): number => vnoise(x, y, s) * 0.5 + vnoise(x * 2.1, y * 2.1, s + 1) * 0.3 + vnoise(x * 4.3, y * 4.3, s + 2) * 0.2
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v)
 const step = (a: number, b: number, v: number): number => sm(clamp01((v - a) / (b - a)))
 
@@ -144,21 +174,35 @@ function* splatGen(map: GameMap, opt: SplatOpt, indoor: boolean): Generator<void
         if (x >= 0 && y >= 0 && x < W && y < H) dr[y * W + x] = 0
       }
     }
-  for (const d of [dw, dr, df]) {
-    for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) d[y * W + x] = Math.min(d[y * W + x], d[y * W + x - 1] + 1, d[(y - 1) * W + x] + 1, d[(y - 1) * W + x - 1] + 1.414, d[(y - 1) * W + x + 1] + 1.414)
-    for (let y = H - 2; y >= 0; y--) for (let x = W - 2; x > 0; x--) d[y * W + x] = Math.min(d[y * W + x], d[y * W + x + 1] + 1, d[(y + 1) * W + x] + 1, d[(y + 1) * W + x + 1] + 1.414, d[(y + 1) * W + x - 1] + 1.414)
-  }
   yield
+  for (const d of [dw, dr, df]) {
+    // 이웃 넷(왼 · 위 셋, 되돌아올 때는 오른 · 아래 셋)에서 가장 가까운 것 (o = 훑는 방향)
+    const near = (i: number, o: number): void => {
+      let v = d[i]
+      let q = d[i - o] + 1
+      if (q < v) v = q
+      q = d[i - W * o] + 1
+      if (q < v) v = q
+      q = d[i - W * o - 1] + 1.414
+      if (q < v) v = q
+      q = d[i - W * o + 1] + 1.414
+      if (q < v) v = q
+      d[i] = v
+    }
+    for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) near(y * W + x, 1)
+    for (let y = H - 2; y >= 0; y--) for (let x = W - 2; x > 0; x--) near(y * W + x, -1)
+    yield
+  }
   const mix = new Uint8Array(W * H * 4)
   const mask = new Uint8Array(W * H * 4)
+  const [grassN, edgeN, wetN, blotN] = [field(W, 0.16, 11), field(W, 0.6, 17), field(W, 0.33, 23, 40), field(W, 0.07, 31)]
   for (let y = 0; y < H; y++) {
     if (y % 4 === 3) yield
+    const [g1, g2, g3, g4] = [grassN(y), edgeN(y), wetN(y), blotN(y)]
     for (let x = 0; x < W; x++) {
       const i = y * W + x
-      const u = x / PX
-      const v = y / PX
-      const n1 = fbm(u * 0.16, v * 0.16, 11)
-      const n2 = fbm(u * 0.6, v * 0.6, 17)
+      const n1 = g1[x]
+      const n2 = g2[x]
       const wall = dw[i] / PX
       // 울타리 · 숲 너머는 다시 들판으로 — 전에는 맵 밖이 온통 '벽 곁' 재질 한 장이라 3인칭에서 맨바닥이 지평선까지 깔렸다
       const beyond = indoor ? 0 : step(1.2, 3.2, df[i] / PX + (n2 - 0.5) * 1.6)
@@ -172,8 +216,8 @@ function* splatGen(map: GameMap, opt: SplatOpt, indoor: boolean): Generator<void
       mix[i * 4 + 2] = (road / s) * 255
       mix[i * 4 + 3] = (side / s) * 255
       mask[i * 4] = (0.42 + 0.58 * Math.max(beyond, step(-0.1, 1.15, wall))) * 255
-      mask[i * 4 + 1] = clamp01(step(0.6, 0.72, fbm(u * 0.33 + 40, v * 0.33, 23)) * opt.wet * step(0.5, 1.4, wall)) * 255
-      mask[i * 4 + 2] = fbm(u * 0.07, v * 0.07, 31) * 255
+      mask[i * 4 + 1] = clamp01(step(0.6, 0.72, g3[x]) * opt.wet * step(0.5, 1.4, wall)) * 255
+      mask[i * 4 + 2] = g4[x] * 255
       mask[i * 4 + 3] = indoor ? (1 - step(0.7, 2.4, df[i] / PX)) * 255 : 255
     }
   }

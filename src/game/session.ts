@@ -1059,10 +1059,12 @@ export class Session {
    *
    * 속도 제한 (v0.43.1 — 사용자: "야영지에서도 몇 초 후 약간 버벅임 · 컴파일에 제한을 둬서 천천히 나눠서"):
    * - 한 걸음 뒤에는 PREP_GAP 이상, 그 걸음에 든 시간의 PREP_RATIO 배만큼 쉰다 — 무거운 걸음일수록 오래 쉰다.
-   * - 화면이 이미 끊기고 있으면(지난 프레임이 PREP_SLOW_DT 초를 넘음) 한 걸음을 건너뛰고 더 쉰다.
+   * - 화면이 이미 끊기고 있으면(지난 프레임이 PREP_SLOW_DT 초를 넘고, 그 PC 의 평소보다도 1.5배 길었음) 한 걸음을 건너뛰고 더 쉰다.
+   *   평소를 안 보면 늘 30장이 안 나오는 PC 는 준비를 한 번도 못 해, 지역을 옮길 때 덮개 뒤에서 몰아 하며 몇 초씩 멈췄다 (2026-12-24 계측)
    * - 마을에 들어선 뒤 PREP_START 는 아무것도 하지 않는다(첫 그림 · 모델 받기와 겹치지 않게).
    */
   private idlePrep(now: number, dt: number): void {
+    this.dtAvg += (dt - this.dtAvg) * 0.05
     if (this.arena || this.skinJob) {
       this.prepAt = now + PREP_START
       return
@@ -1079,7 +1081,7 @@ export class Session {
       this.prepAt = now + PREP_BACKOFF
       return
     }
-    if (dt > PREP_SLOW_DT) {
+    if (dt > Math.max(PREP_SLOW_DT, this.dtAvg * 1.5)) {
       this.prepAt = now + PREP_BACKOFF
       return
     }
@@ -1088,6 +1090,9 @@ export class Session {
     const spent = performance.now() - t0
     this.prepAt = now + (more ? Math.max(PREP_GAP, spent * PREP_RATIO) : 1000)
   }
+
+  /** 평소 프레임 간격 (초) */
+  private dtAvg = 0
 
   /** 미리 지을 지역: 이웃 + 이 막에서 연 가장 깊은 웨이포인트 */
   private prepTargets(): number[] {
@@ -1651,7 +1656,7 @@ export class Session {
     // 설정은 대기실과 같은 칸을 쓴다 (ui/settings.ts) — 바꾸면 이 판에 바로 반영한다
     this.showOverlay(
       solo ? '일시정지' : '메뉴',
-      solo ? '봇은 기다려 줍니다.' : '대전 중에는 게임이 멈추지 않습니다.',
+      solo ? '봇은 기다려 줍니다.' : '메뉴를 열어도 게임은 계속됩니다.',
       [
         { label: '계속', primary: true, onClick: () => this.hideOverlay() },
         { label: '로비로', primary: false, onClick: () => this.confirmExit() },
@@ -2238,9 +2243,9 @@ export class Session {
       }
       case 'mark': {
         // 같은 편이 찍은 것만 본다 (던전은 모두 같은 편)
-        const from = this.state.players[m.p]
+        const who = this.peerIndex.get(from) === m.p ? this.state.players[m.p] : undefined
         const me = this.state.players[this.cfg.localPlayer]
-        if (from && me && from.team === me.team && m.p !== this.cfg.localPlayer) {
+        if (who && me && who.team === me.team && m.p !== this.cfg.localPlayer && Number.isFinite(m.x) && Number.isFinite(m.y)) {
           this.renderer.addMark(m.x, m.y)
           this.sfx.mark()
         }
@@ -2675,7 +2680,7 @@ export class Session {
       names: this.names,
       leader: partyLeader(this.state)?.id ?? -1,
       subLabels: sub,
-      ping: this.cfg.link ? this.cfg.link.rtt : undefined,
+      ping: this.cfg.link && this.cfg.link.peers.size > 0 ? this.cfg.link.rtt : undefined,
       message,
       cursor: this.aimCursor(),
       hideCursor: uiShown && this.input.fps,

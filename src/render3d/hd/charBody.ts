@@ -31,9 +31,8 @@ export function charFace(id: string, face: Face): THREE.Texture | null {
     if (!t.image) return
     t.colorSpace = THREE.SRGBColorSpace
     t.wrapS = t.wrapT = THREE.RepeatWrapping
-    t.flipY = false
     t.anisotropy = 4
     faces.set(key, t)
-  })
+  }, false)
   return null
 }

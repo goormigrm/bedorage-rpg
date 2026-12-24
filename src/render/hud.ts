@@ -274,7 +274,7 @@ export class Hud {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     const w = ctx.measureText(label).width + 34
-    const y = VIEW_H - 112
+    const y = VIEW_H - 190 // 스킬 바 위
     ctx.fillStyle = 'rgba(13,17,23,.78)'
     roundRect(ctx, VIEW_W / 2 - w / 2, y - 17, w, 34, 8)
     ctx.fill()
@@ -561,17 +561,21 @@ export class Hud {
     ctx.save()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
+    // 캐릭터 · 이름 · 말풍선 위로 띄우고 어두운 판을 깐다 — 맨글씨가 이름과 포개졌다 (2026-12-24)
+    const y = VIEW_H / 2 - 190
+    ctx.font = '500 16px "IBM Plex Sans KR", sans-serif'
+    const w = ctx.measureText(sub).width + 48
+    ctx.fillStyle = 'rgba(13,17,23,.72)'
+    roundRect(ctx, VIEW_W / 2 - w / 2, y - 34, w, 92, 10)
+    ctx.fill()
+    ctx.fillStyle = '#e6edf3'
+    ctx.fillText(sub, VIEW_W / 2, y + 36)
     ctx.font = '400 44px "Black Han Sans", "IBM Plex Sans KR", sans-serif'
     ctx.lineWidth = 6
     ctx.strokeStyle = 'rgba(0,0,0,0.6)'
-    ctx.strokeText(title, VIEW_W / 2, VIEW_H / 2 - 110)
+    ctx.strokeText(title, VIEW_W / 2, y)
     ctx.fillStyle = title === '탈락' ? '#ff5a4a' : '#ff8a7a'
-    ctx.fillText(title, VIEW_W / 2, VIEW_H / 2 - 110)
-    ctx.font = '500 15px "IBM Plex Sans KR", sans-serif'
-    ctx.lineWidth = 3
-    ctx.strokeText(sub, VIEW_W / 2, VIEW_H / 2 - 74)
-    ctx.fillStyle = '#e6edf3'
-    ctx.fillText(sub, VIEW_W / 2, VIEW_H / 2 - 74)
+    ctx.fillText(title, VIEW_W / 2, y)
     ctx.restore()
   }
 
@@ -588,10 +592,15 @@ export class Hud {
       ctx.globalAlpha = Math.min(1, k * 4) * inK
       // 배율(b.k)만큼 띠가 커지면 다음 줄도 그만큼 아래로
       y += 22 * (b.k - 1)
-      ctx.font = `400 ${Math.round(24 * b.k)}px "Black Han Sans", "IBM Plex Sans KR", sans-serif`
+      const font = (px: number) => (ctx.font = `400 ${Math.round(px)}px "Black Han Sans", "IBM Plex Sans KR", sans-serif`)
+      font(24 * b.k)
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      const tw = ctx.measureText(b.text).width + 48 * b.k
+      // 긴 알림은 오른쪽 위 나침반 · 미니맵에 닿지 않게 줄인다 (1366 화면 — 2026-12-24)
+      const wide = ctx.measureText(b.text).width + 48 * b.k
+      const fit = Math.max(0.7, Math.min(1, (VIEW_W - 740) / wide))
+      if (fit < 1) font(24 * b.k * fit)
+      const tw = wide * fit
       const bh = 38 * b.k
       ctx.fillStyle = 'rgba(13,17,23,0.82)'
       roundRect(ctx, VIEW_W / 2 - tw / 2, y - bh / 2, tw, bh, 6)

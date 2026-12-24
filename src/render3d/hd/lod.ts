@@ -1,6 +1,7 @@
 // 멀리서 쓰는 가벼운 판 (2026-12-23): 모형 하나가 3,500 ~ 9,000면이라 맵 하나에 삼각형 300만이 넘었다 — 화질을 낮춰도 줄지 않는 몫이라 약한 PC 가 못 버틴다.
 // 정점은 그대로 두고 색인만 하나 더 만들어 같은 색인 버퍼 뒤에 붙인다. 고르기는 drawRange 로.
 import * as THREE from 'three'
+import { offload } from './offload'
 
 /**
  * 화질이 내려가면(그림자 · 후처리를 끄는 단계) 가벼운 판을 훨씬 가까이부터 쓰고 풀을 솎는다 — session 의 자동 화질이 renderer.setQuality 로.
@@ -39,15 +40,11 @@ export async function addLod(geo: THREE.BufferGeometry, tris: number, error = 0.
   geo.setDrawRange(0, hi.length)
   if (hi.length < tris * 3 * 1.4) return
   try {
-    const { MeshoptSimplifier: S } = await import('meshoptimizer/simplifier')
-    await S.ready
     const pos = geo.attributes.position.array as Float32Array
-    const [lo] = S.simplify(hi, pos, 3, tris * 3, error, ['Prune'])
     const uv = geo.attributes.uv
     const flat = new Float32Array(pos.length / 1.5)
     if (uv) for (let i = 0; i < uv.count; i++) flat.set([uv.getX(i), uv.getY(i)], i * 2)
-    // 그림 조각의 경계를 넘어 합친다(Permissive) — 안 그러면 조각이 많은 모형은 3,500면에서 더 줄지 않는다. 그림이 덜 밀리게 uv 를 같이 본다
-    const [min] = S.simplifyWithAttributes(lo, pos, 3, flat, 2, [1, 1], null, tris, 0.25, ['Prune', 'Permissive'])
+    const [lo, min] = await offload('lod', hi, pos, flat, tris, error)
     const all = new (src.array.constructor as Uint16ArrayConstructor)(hi.length + lo.length + min.length)
     all.set(hi)
     all.set(lo, hi.length)

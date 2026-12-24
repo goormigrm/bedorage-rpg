@@ -15,7 +15,7 @@ import { createEvent, subscribe } from 'trystero/nostr'
  * 같은 신호를 두 번 돌려주지 않는다(ditto) · 한국에서 가깝거나, 운영자 · 있는 곳이 서로 다르다(한 곳이 죽어도 나머지로).
  * 사람마다 모두에 붙어 5초마다 알리므로 더 늘리지 않는다. 죽은 곳이 늘면 목록만 바꾸면 된다(예비: nostrelay.circum.space) — 판 번호가 다르면 어차피 같이 못 하니 옛 판과 달라도 된다
  */
-export const RELAY_URLS = [
+const PUBLIC = [
   // 도쿄 · 아시아 (왕복 0.1초)
   'wss://yabu.me',
   'wss://bucket.coracle.social',
@@ -29,6 +29,8 @@ export const RELAY_URLS = [
   'wss://relay.mostro.network',
   'wss://no.str.cr',
 ]
+/** 이 PC 에서 연 판(localhost — 시험 · 계측)은 이 PC 의 중계기로만(tools/crowd/relay.mjs): 시험하느라 만든 방이 진짜 방 목록에 떴다 (2026-12-24) */
+export const RELAY_URLS = globalThis.location?.hostname === 'localhost' ? PUBLIC.map((_, i) => `ws://localhost:7777/r${i}`) : PUBLIC
 
 /** 다시 붙기까지 (ms): 처음 · 끝. 실패할 때마다 두 배 */
 const RETRY_MIN = 2000

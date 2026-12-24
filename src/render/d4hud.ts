@@ -15,7 +15,7 @@ import { FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_PARTYDR, FX_SNIPE, FX_SWIFT, FX_WHIR
 import { keyLabel, skillKeyLabel } from '../game/keymap'
 import { CURSE_WAVES, DEATH_RULE_LABEL, GameState, OBJ_CURSED, PlayerState, isTeamMatch, teamKills } from '../core/state'
 import { EA_UNIQUE, MONSTER_LIST, TIER_LABEL, isBossLike } from '../core/monsters'
-import { AREAS, QUESTS, RIFT_TICKS, areaDef, areaLevel, isTown } from '../core/world'
+import { AREAS, QUESTS, RIFT_TICKS, areaDef, areaLevel, isTown, questGuide } from '../core/world'
 import { WEAPONS } from '../core/weapons'
 import { LEVEL_CAP, MASTERY_XP, masteryFree, myGoldText, xpNeed, ST_CDR } from '../core/items'
 import { DON_SEAL } from '../core/donate'
@@ -286,22 +286,25 @@ function slot(h: HudCtx, x: number, y: number, s: number, key: string, cdK: numb
     c.closePath()
     c.fill()
     c.restore()
-    c.save()
-    c.font = `800 ${Math.round(s * 0.36)}px ${SANS}`
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    const txt = secs >= 10 ? `${Math.ceil(secs)}` : secs.toFixed(1)
-    // 숫자가 그림에 묻히지 않게: 어두운 알약 위에 흰 글씨
-    const tw = c.measureText(txt).width + 12
-    c.fillStyle = 'rgba(6,5,4,0.72)'
-    rr(c, x + s / 2 - tw / 2, y + s / 2 - 11, tw, 22, 11)
-    c.fill()
-    c.lineWidth = 3
-    c.strokeStyle = 'rgba(0,0,0,0.85)'
-    c.strokeText(txt, x + s / 2, y + s / 2)
-    c.fillStyle = '#f4ece0'
-    c.fillText(txt, x + s / 2, y + s / 2)
-    c.restore()
+    // 집중이 모자랄 뿐이면(남은 초 0) 어둡게만 — "0.0" 은 곧 끝나는 재사용으로 읽혔다 (2026-12-24)
+    if (secs > 0) {
+      c.save()
+      c.font = `800 ${Math.round(s * 0.36)}px ${SANS}`
+      c.textAlign = 'center'
+      c.textBaseline = 'middle'
+      const txt = secs >= 10 ? `${Math.ceil(secs)}` : secs.toFixed(1)
+      // 숫자가 그림에 묻히지 않게: 어두운 알약 위에 흰 글씨
+      const tw = c.measureText(txt).width + 12
+      c.fillStyle = 'rgba(6,5,4,0.72)'
+      rr(c, x + s / 2 - tw / 2, y + s / 2 - 11, tw, 22, 11)
+      c.fill()
+      c.lineWidth = 3
+      c.strokeStyle = 'rgba(0,0,0,0.85)'
+      c.strokeText(txt, x + s / 2, y + s / 2)
+      c.fillStyle = '#f4ece0'
+      c.fillText(txt, x + s / 2, y + s / 2)
+      c.restore()
+    }
   }
   drawArt(c, `hud/slot_${P.art}`, x + s / 2, y + s / 2, s + 8)
   // 버프 지속 중: 아래쪽 금색 막대
@@ -392,7 +395,7 @@ export class D4Hud {
     // 칸들: Q · E · R · 구르기 · 무기(좌클릭)
     const x0 = bx + 20
     const slotX = (i: number) => x0 + i * (S + GAP)
-    const rects: { x: number; y: number; id?: SkillId; i: number; cd: number }[] = []
+    const rects: { x: number; y: number; id?: SkillId; i: number; cd: number; cost?: number }[] = []
     // 칸 순서: Q · E · 1 · 2 · R (스킬 칸 번호 0 · 1 · 3 · 4 · 2) — 궁극기는 오른쪽 끝
     const order = [0, 1, 3, 4, 2]
     // 후원 "스킬 봉인" 남은 틱 (궁극기 · 구르기는 된다 — 스킬 칸만 막는다)
@@ -432,7 +435,7 @@ export class D4Hud {
       const active = this.activeFor(id, me)
       slot(h, slotX(pos), by, S, skillKeyLabel(k), poor && cdK <= 0 ? 1 : cdK, (me.cd[k] ?? 0) / 60, (dim) => drawArt(c, `skill/${id}`, slotX(pos) + S / 2, by + S / 2, S - 4, dim || poor ? 0.45 : 1), def.ult === true, active)
       if (seal > 0 && !def.ult) sealMark(c, slotX(pos), by, S, h.t)
-      rects.push({ x: slotX(pos), y: by, id, i: k, cd: (cdTotal * (1 - (me.st[ST_CDR] ?? 0) / 100)) / 60 })
+      rects.push({ x: slotX(pos), y: by, id, i: k, cd: (cdTotal * (1 - (me.st[ST_CDR] ?? 0) / 100)) / 60, cost })
     })
     // 봉인 중: 바 위에 붉은 띠 "스킬 봉인 12초 · 궁극기 · 구르기는 됩니다" (2026-09-26 사용자: "눌렀는데 안 나가니까 버그 같아 보인다")
     if (seal > 0) {
@@ -545,7 +548,7 @@ export class D4Hud {
     // over 는 스킬 칸 번호(Q 0 · E 1 · R 2 · 1 3 · 2 4) — rects 는 채워진 칸만 Q · E · 1 · 2 · R 차례라 번호로 찾는다
     // (2026-10-08: rects[over] 로 찾아 "1" 을 배운 뒤 1 · R 설명이 뒤바뀌고, "2" 만 있으면 없는 칸을 읽어 그리기가 멈출 수 있었다)
     const hov = over >= 0 && this.hoverT > 0.35 ? rects.find((r) => r.i === over) : undefined
-    if (hov) this.tooltip(h, SKILLS[hov.id!], hov.x + S / 2, hov.y - 22, skillKeyLabel(over), hov.cd)
+    if (hov) this.tooltip(h, SKILLS[hov.id!], hov.x + S / 2, hov.y - 22, skillKeyLabel(over), hov.cd, hov.cost ?? 0)
   }
 
   /** 스킬에 딸린 버프가 남은 비율 (칸 아래 금색 막대) */
@@ -566,13 +569,13 @@ export class D4Hud {
     }
   }
 
-  private tooltip(h: HudCtx, def: (typeof SKILLS)[SkillId], cx: number, bottom: number, key: string, cdSec: number): void {
+  private tooltip(h: HudCtx, def: (typeof SKILLS)[SkillId], cx: number, bottom: number, key: string, cdSec: number, cost: number): void {
     const c = h.ctx
     const W = 300
     c.save()
     c.font = `500 13px ${SANS}`
-    const lines = wrap(c, def.desc, W - 28)
-    const H = 58 + lines.length * 18
+    const lines = wrapWords(c, def.desc, W - 28, 9)
+    const H = 66 + lines.length * 18
     const x = Math.max(8, Math.min(h.W - W - 8, cx - W / 2))
     const y = bottom - H
     ironPanel(c, x, y, W, H)
@@ -583,7 +586,7 @@ export class D4Hud {
     c.fillText(def.name, x + 14, y + 26)
     c.font = `600 11px ${SANS}`
     c.fillStyle = '#9d8f78'
-    c.fillText(`${def.ult ? '궁극기' : '스킬'} · ${key} · 재사용 ${Math.round(cdSec * 10) / 10}초`, x + 14, y + 44)
+    c.fillText(`${def.ult ? '궁극기' : '스킬'} · ${key} · 재사용 ${Math.round(cdSec * 10) / 10}초${def.ult ? '' : ` · 집중 ${cost}`}`, x + 14, y + 44)
     c.font = `500 13px ${SANS}`
     c.fillStyle = '#d8cfbf'
     lines.forEach((l, i) => c.fillText(l, x + 14, y + 64 + i * 18))
@@ -667,8 +670,11 @@ export class D4Hud {
       const report = QUESTS.findIndex((_, i) => q[i] === 2)
       const here = QUESTS.findIndex((d, i) => (q[i] ?? 0) < 2 && d.area === s.curArea)
       const next = QUESTS.findIndex((_, i) => (q[i] ?? 0) < 2)
+      // 아직 안 맡았으면 나침반과 같은 말로 (questGuide) — 나침반은 촌장, 이 칸은 "굴을 비워라" 였다 (2026-12-24)
+      const guide = questGuide(q, s.curArea)
+      const toElder = guide?.npc ? guide.label : ''
       // 다음 할 일이 먼저 — 이룬 것(보고만 남은 것)은 할 일이 없을 때만 (2026-09-25 사용자: "완료 건을 안내하지 마")
-      const questLine = here >= 0 ? `◆ ${QUESTS[here].task}` : town && next >= 0 ? `◆ ${QUESTS[next].task}` : report >= 0 ? `◆ ${bt('촌장에게 보고')} — ${QUESTS[report].name}` : ''
+      const questLine = here >= 0 ? `◆ ${QUESTS[here].task}` : town && toElder ? `◆ ${bt(toElder)}` : town && next >= 0 ? `◆ ${QUESTS[next].task}` : report >= 0 ? `◆ ${bt('촌장에게 보고')} — ${QUESTS[report].name}` : ''
       const goal = questLine
         ? questLine
         : town
@@ -681,7 +687,8 @@ export class D4Hud {
       // 글이 칸을 넘지 않게 (2026-09-24 사용자): 목표는 낱말 단위로 세 줄까지 접고, 나머지는 줄여서 맞춘다
       c.font = `700 13.5px ${SANS}`
       const goalLines = wrapWords(c, goal, inner, 3)
-      const ex = (goalLines.length - 1) * 18
+      // 마을에는 남은 괴물 · 막대가 없으니 그 두 줄만큼 줄인다
+      const ex = (goalLines.length - 1) * 18 - (town && !s.deathRule ? 26 : 0)
       // 퀘스트 줄은 오른쪽 아래 단추 기둥(가방 · 스킬 …) 위까지만 — 낮은 창(1280×720 · 브라우저 안 768)에서 칸이 단추를 덮었다 (2026-10-08).
       // 넘치면 진행 중 · 보고할 것을 먼저 남기고, 나머지는 "외 N개"로 접는다
       const room = Math.floor(((opts.rightColTop ?? h.H) - 8 - (opts.belowTracker ?? 0) - (y + 84 + ex) - QL_PAD) / QL_ROW)
@@ -703,10 +710,12 @@ export class D4Hud {
       c.font = `700 13.5px ${SANS}`
       c.fillStyle = '#f6eedc'
       goalLines.forEach((l, i) => c.fillText(l, x + 12, y + 46 + i * 18))
-      c.fillStyle = 'rgba(255,255,255,0.08)'
-      c.fillRect(x + 12, y + 53 + ex, inner, 4)
-      c.fillStyle = GOLD
-      c.fillRect(x + 12, y + 53 + ex, inner * Math.max(0, 1 - left / total), 4)
+      if (!town) {
+        c.fillStyle = 'rgba(255,255,255,0.08)'
+        c.fillRect(x + 12, y + 53 + ex, inner, 4)
+        c.fillStyle = GOLD
+        c.fillRect(x + 12, y + 53 + ex, inner * Math.max(0, 1 - left / total), 4)
+      }
       // 남은 괴물은 늘 (2026-09-24 사용자: "적을 때만 보여 주는 게 아니라 항상") — 마을은 빼고
       let used = 0
       if (!town) {
@@ -793,8 +802,8 @@ export class D4Hud {
     const c = h.ctx
     const W = Math.min(560, h.W - 480)
     const x = h.W / 2 - W / 2
-    const y = 22
-    ironPanel(c, x - 10, y - 8, W + 20, 42)
+    const y = 27
+    ironPanel(c, x - 10, y - 13, W + 20, 48)
     c.fillStyle = 'rgba(255,255,255,0.06)'
     c.fillRect(x, y + 14, W, 10)
     const k = Math.max(0, boss.hp / boss.maxHp)
@@ -847,7 +856,7 @@ export class D4Hud {
     c.textBaseline = 'alphabetic'
     if (boss || r.boss === 2) {
       // 수호자와 싸우는 중 · 끝: 보스 막대 아래 한 줄
-      const y = boss ? 78 : 30
+      const y = boss ? 84 : 30
       c.font = `800 13px ${SERIF}`
       c.textAlign = 'center'
       c.fillStyle = 'rgba(8,6,12,0.7)'
@@ -925,6 +934,7 @@ export class D4Hud {
     const me = lp >= 0 ? s.players[lp] : null
     const mates = s.players.filter((p) => p.id !== lp && !p.vacant && !p.cameo && (s.mode === 'dungeon' || (me && p.team === me.team && isTeamMatch(s))))
     if (mates.length === 0) return
+    const meUp = !!me && me.alive && !me.downed // 나도 쓰러졌으면 일으킬 수 없다
     const c = h.ctx
     const x = 16
     // 왼쪽 위 단추 줄(치지직 · 소리 · 로비로 — 위 16 · 높이 약 32) 아래로 띄운다 (2026-09-23 겹침)
@@ -984,9 +994,9 @@ export class D4Hud {
       c.fillRect(x + 52, y + 27, (W - 64) * hpK, 7)
       drawFlashBar(c, x + 52, y + 27, W - 64, 7, hpK, gh.flash)
       // 아래 줄: 상태. 다른 지역에 있으면 그 지역 이름 — 전에는 이름 위(y + 8)에 그려 칸 테두리에 걸쳤다
-      c.font = `600 10px ${SANS}`
+      c.font = p.downed ? `700 12px ${SANS}` : `600 10.5px ${SANS}`
       c.fillStyle = p.downed ? '#ff8a7a' : p.away && p.alive ? '#9ac8ff' : '#8d8170'
-      const st = gone ? '나감' : p.downed ? `쓰러짐 ${Math.ceil(p.downTimer / 60)}초 — ${keyLabel('use')} 로 일으키기` : p.out ? '탈락' : !p.alive ? `사망 · ${Math.ceil(p.respawnTimer / 60)}초` : p.away ? `◇ ${areaDef(p.area).name}` : `${def.name} · ${WEAPONS[p.weapon].name}`
+      const st = gone ? '나감' : p.downed ? `쓰러짐 ${Math.ceil(p.downTimer / 60)}초${meUp ? ` — ${keyLabel('use')} 로 일으키기` : ''}` : p.out ? '탈락' : !p.alive ? `사망 · ${Math.ceil(p.respawnTimer / 60)}초` : p.away ? `◇ ${areaDef(p.area).name}` : `${def.name} · ${WEAPONS[p.weapon].name}`
       c.fillText(fitText(c, st, W - 62), x + 52, y + 45)
       y += 58
     }

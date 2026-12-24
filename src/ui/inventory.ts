@@ -161,10 +161,12 @@ function compareHtml(it: Item, me: PlayerState): string {
   if (!canWield(me, it)) return ''
   const equip = [...me.equip]
   equip[it.slot] = it
-  const after = computeStats(me.level, equip, me.attr)
+  // 장비만 바꿔 견준다 — me.st 에는 역할 · 전설 · 패시브 몫이 들어 있어, 똑같은 반지도 "체력 -87" 로 나왔다 (2026-12-24)
+  const before = computeStats(me.level, me.equip, me.attr, me.mst)
+  const after = computeStats(me.level, equip, me.attr, me.mst)
   const out: string[] = []
   for (let i = 0; i < ST_COUNT; i++) {
-    const d = Math.round((after[i] - me.st[i]) * 10) / 10
+    const d = Math.round((after[i] - before[i]) * 10) / 10
     if (d === 0) continue
     const a = AFFIXES[i]
     out.push(`<div class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${a.name} ${d > 0 ? '+' : ''}${d}${a.pct ? '%' : ''}</div>`)

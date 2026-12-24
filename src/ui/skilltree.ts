@@ -150,7 +150,7 @@ export class SkillPanel {
     const actives = (TREE_ACTIVE[p.char] ?? CHAR_SKILLS[p.char]).map((id, n) => {
       const def = SKILLS[id]
       const own = n < 2
-      const slots = SLOT_LABEL.map((l, k) => `<button data-cmd="${CMD_SKILL_SLOT}" data-arg="${k * 16 + n}" class="${b.s[k] === n ? 'on' : ''}" ${b.r[n] > 0 ? '' : 'disabled'}>${l}</button>`).join('')
+      const slots = SLOT_LABEL.map((l, k) => `<button data-cmd="${CMD_SKILL_SLOT}" data-arg="${k * 16 + n}" class="${b.s[k] === n && b.r[n] > 0 ? 'on' : ''}" ${b.r[n] > 0 ? '' : 'disabled'}>${l}</button>`).join('')
       return `<div class="sk-row">${pic(id)}<div class="sk-h"><b>${def.name}</b>${own ? '' : '<small>배우는 스킬</small>'}${pips(n)}${plus(n)}</div>
         <div class="sk-d" title="${def.desc}">${short(id)}<small>${rankText(id)}</small></div><div class="sk-f"><span class="sk-slots">칸 ${slots}</span>${mods(n, id)}</div></div>`
     })

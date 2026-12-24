@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import type { GameMap } from '../../core/map'
 import { retry } from './load'
 import { IF_LITE } from './lod'
+import { offload } from './offload'
 import { MARGIN, type Splat } from './splat'
 
 const SIZE = 1024
@@ -12,16 +13,8 @@ const LAYERS = 4
 const cache = new Map<string, Promise<[THREE.DataArrayTexture, THREE.DataArrayTexture]>>()
 
 async function strip(url: string, srgb: boolean): Promise<THREE.DataArrayTexture> {
-  const bmp = await retry(async () => {
-    const r = await fetch(url)
-    if (!r.ok) throw new Error(`${r.status} ${url}`)
-    return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' })
-  })
-  const c = new OffscreenCanvas(SIZE, SIZE * LAYERS)
-  const g = c.getContext('2d', { willReadFrequently: true })!
-  g.drawImage(bmp, 0, 0)
-  bmp.close()
-  const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, SIZE, SIZE * LAYERS).data.buffer), SIZE, SIZE, LAYERS)
+  const px = await retry(() => offload('strip', url, SIZE, SIZE * LAYERS))
+  const t = new THREE.DataArrayTexture(px, SIZE, SIZE, LAYERS)
   t.format = THREE.RGBAFormat
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
   t.wrapS = t.wrapT = THREE.RepeatWrapping

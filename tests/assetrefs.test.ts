@@ -26,7 +26,8 @@ beforeAll(async () => {
   const { Sfx } = (await import('../src/audio/sfx')) as unknown as { Sfx: { SAMPLE_GROUPS: Record<string, number>; VOICES: string[]; TOYS: Record<string, number> } }
   const npcs = Object.keys(NPC_NAMES)
   const chars = CHARACTER_LIST.map((c) => c.id)
-  const places = [...new Set(AREAS.filter(Boolean).map((a) => a.map)), 'rift']
+  // 문서고(3막 시련)는 폐허 그림을 같이 쓴다 (renderer3d placeArt)
+  const places = [...new Set(AREAS.filter(Boolean).map((a) => (a.map === 'archive' ? 'ruins' : a.map))), 'rift']
   const ui = (list: string[]) => list.map((n) => `hd/ui/${n}.webp`)
   asks.얼굴 = ui([...chars, ...npcs.map((n) => `npc_${n}`), 'npc_momo', 'npc_trial_b'].map((n) => `face/${n}`))
   asks.무기그림 = ui(WEAPON_IDS.map((w) => `weapon/${w}`))
@@ -77,12 +78,9 @@ beforeAll(async () => {
   asks.대사 = MONSTER_LIST.flatMap((m, k) => (m.boss ? ['', '_in'].flatMap((a) => ['', '_b'].map((b) => `voice/boss_${k}${a}${b}.wav`)) : []))
 })
 
-/** 아직 안 그린 것: 3막 시련이 다섯 번에 한 번 쓰는 '봉인된 문서고' — 덮개에 그림 없이 이름만 뜬다. 그리면 여기서 지운다 */
-const KNOWN = ['hd/ui/place/d_archive.webp', 'hd/ui/place/b_archive.webp']
-
 describe('소스가 부르는 파일', () => {
   it('모두 public 에 있다', () => {
-    const missing = Object.entries(asks).flatMap(([k, list]) => list.filter((f) => !existsSync(`public/${f}`) && !KNOWN.includes(f)).map((f) => `${k}: ${f}`))
+    const missing = Object.entries(asks).flatMap(([k, list]) => list.filter((f) => !existsSync(`public/${f}`)).map((f) => `${k}: ${f}`))
     expect(missing).toEqual([])
     // 표를 못 읽어 빈 채로 통과하지 않게
     for (const [k, list] of Object.entries(asks)) expect(list.length, k).toBeGreaterThan(3)

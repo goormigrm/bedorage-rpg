@@ -95,6 +95,8 @@ export default defineConfig({
   base: '/bedorage-rpg/',
   plugins: [shotEndpoint(), versionFile()],
   define: { __APP_VERSION__: JSON.stringify(version) },
+  // 준비 일꾼(hd/prep.worker.ts)이 모형 줄이개를 필요할 때 받는다 — 나눠 받기는 es 만 된다
+  worker: { format: 'es' },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2000,

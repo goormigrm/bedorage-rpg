@@ -20,6 +20,8 @@ describe('D1 미니맵 목표 글', () => {
   it('들어가면 한 줄 · 넓으면 "→ 어디" 를 아랫줄로 · 그래도 넓으면 …', () => {
     expect(fitMiniLabel('남은 괴물', 200, w)).toEqual(['퀘스트 · 남은 괴물'])
     expect(fitMiniLabel('안내원에게 퀘스트 받기 → 1번 대기실', 180, w)).toEqual(['안내원에게 퀘스트 받기', '→ 1번 대기실'])
+    // 넓은 줄은 가운뎃점에서 한 번 더 — 갈 곳 이름이 "무궁화 운…" 으로 잘렸다 (2026-12-24)
+    expect(fitMiniLabel('굶주린 굴을 비워라 → 웨이포인트 · 무궁화 운동장', 120, w)).toEqual(['굶주린 굴을 비워라', '→ 웨이포인트', '무궁화 운동장'])
     for (const l of fitMiniLabel('아주아주아주아주긴이름의우두머리를쓰러뜨려라 → 아주긴이름의지역', 100, w)) expect(w(l)).toBeLessThanOrEqual(100)
   })
 })

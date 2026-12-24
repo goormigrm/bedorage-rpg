@@ -13,10 +13,18 @@ export async function retry<T>(get: () => Promise<T>, waits = [600, 2000, 6000])
   return get()
 }
 
-/** TextureLoader.load 와 같되 다시 받는다. done 은 받았든 끝내 못 받았든 한 번 */
-export function loadTexture(url: string, done?: () => void): THREE.Texture {
+/**
+ * TextureLoader.load 와 같되 다시 받고, 그림 풀기(디코딩)를 본 화면 밖에서 한다 — <img> 로 받으면 처음 올리는 프레임에서 풀어 한 장에 10ms 안팎씩 멈췄다
+ * (2026-12-24 계측). done 은 받았든 끝내 못 받았든 한 번. flip = 위아래를 뒤집어 둔다 — ImageBitmap 은 올릴 때 못 뒤집는다(Texture.flipY 무시)
+ */
+export function loadTexture(url: string, done?: () => void, flip = true): THREE.Texture {
   const t = new THREE.Texture()
-  retry(() => new THREE.ImageLoader().loadAsync(url))
+  t.flipY = false
+  retry(async () => {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(`${r.status} ${url}`)
+    return createImageBitmap(await r.blob(), { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  })
     .then((img) => {
       t.image = img
       t.needsUpdate = true

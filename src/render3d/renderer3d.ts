@@ -173,6 +173,9 @@ interface Particle {
   len?: number
 }
 
+/** 금화 글의 합치기 표 (m — 괴물 번호 0 이상 · 내가 맞은 피해 -1 - 자리) */
+const GOLD_TEXT = -1000
+
 interface WorldText {
   x: number
   z: number
@@ -1187,6 +1190,13 @@ export class Renderer3D {
     c.restore()
   }
 
+  /** 덮개만. 그림 한 장을 브라우저에 넘기는 데 느린 PC 는 90ms 가 든다 (2026-12-24 추적: 덮개 14초 중 6초) — 느리면 0.2초에 한 번만 그리고 그 시간에 준비한다 */
+  private coverOnly(): void {
+    if (this.holdAvg > 0.05 && performance.now() - this.cardAt < 200) return
+    this.cardAt = performance.now()
+    this.drawCard(1)
+  }
+
   /** 지역을 옮긴 뒤 화면을 덮고 있는 중 (셰이더 컴파일 · 준비) — 세션이 입력에 BTN_LOADING 으로 실어 판에 알린다 */
   get covering(): boolean {
     return this.waiting || this.areaCompiling || this.areaHold
@@ -1217,9 +1227,14 @@ export class Renderer3D {
     return this.prepJobs.length > 0 || this.undrawn.length > 0 || (!!this.lastCurr && this.lastCurr.mode === 'dungeon' && !isTown(this.lastCurr.curArea) && this.monsterView.busy(new Set(this.lastCurr.monsters.map((m) => m.kind))))
   }
 
-  /** 장면 재질의 텍스처를 모두 GPU 로 올린다 (이미 올린 것은 three 가 건너뛴다) */
-  private uploadSceneTextures(): void {
-    for (const t of this.sceneTextures(detail.lite)) this.gl.initTexture(t)
+  /** 덮개 뒤에서 올릴 그림 (장면의 것 모두 — 이미 올린 것은 three 가 건너뛴다) */
+  private holdQueue: THREE.Texture[] = []
+  /** 한 몫 올린다. 남았으면 true — 한꺼번에 올리면 느린 PC 는 0.4 ~ 0.9초를 통째로 멈춰 같이 하는 넷이 다 기다렸다 (2026-12-24 계측) */
+  private uploadStep(): boolean {
+    const t0 = performance.now()
+    const budget = Math.min(60, Math.max(16, this.lastDt * 600))
+    while (this.holdQueue.length > 0 && performance.now() - t0 < budget) this.gl.initTexture(this.holdQueue.pop()!)
+    return this.holdQueue.length > 0
   }
   private sceneTextures(lite: boolean, root: THREE.Object3D = this.scene): Set<THREE.Texture> {
     const seen = new Set<THREE.Texture>()
@@ -2409,7 +2424,13 @@ export class Renderer3D {
         }
         case 'gold':
           if (e.p === localPlayer) this.quarks.burst('coin', e.x * U, 0.4, e.y * U, 6)
-          if (e.p === localPlayer) this.texts.push({ x: e.x * U, z: e.y * U, y: 0.9, text: `+${Math.round(e.n)} 골드`, life: 0.9, max: 0.9, color: '#ffd86a', big: false, pop: 0.4 })
+          if (e.p === localPlayer) {
+            // 잇달아 들어온 금화는 글 하나로 더한다 — 무리를 잡으면 여럿이 포개져 못 읽었다 (2026-12-24)
+            const was = this.texts.find((q) => q.m === GOLD_TEXT && q.life > 0.3)
+            const sum = Math.round(e.n) + (was?.sum ?? 0)
+            if (was) Object.assign(was, { sum, text: `+${sum} 골드`, life: 0.9, x: e.x * U, z: e.y * U, y: 0.9 })
+            else this.texts.push({ x: e.x * U, z: e.y * U, y: 0.9, text: `+${sum} 골드`, life: 0.9, max: 0.9, color: '#ffd86a', big: false, pop: 0.4, m: GOLD_TEXT, sum })
+          }
           break
         case 'potGet':
           if (e.p === localPlayer) this.texts.push({ x: e.x * U, z: e.y * U, y: 0.9, text: '+물약', life: 0.9, max: 0.9, color: '#ff7a7a', big: false, pop: 0.4 })
@@ -2744,7 +2765,7 @@ export class Renderer3D {
             const revenge = localPlayer >= 0 && e.by === localPlayer && e.p === this.lastKiller
             if (revenge) this.lastKiller = -1
             this.hud.notice(`${nm[e.by]} → ${nm[e.p]}${revenge ? ' · 복수!' : ''}`, '#' + CHARACTERS[state.players[e.by].char].bodyColor.toString(16).padStart(6, '0'))
-          } else this.hud.notice(e.out ? `${nm[e.p]} 탈락` : `${nm[e.p]} 사망 · 입구에서 다시 일어납니다`, e.out ? '#ff5a4a' : '#ffb0a4')
+          } else this.hud.notice(e.out ? `${nm[e.p]} 탈락` : `${nm[e.p]} 사망 · 마을에서 다시 일어납니다`, e.out ? '#ff5a4a' : '#ffb0a4')
           if (e.p === localPlayer) this.shake = Math.max(this.shake, 0.25)
           break
         }
@@ -3161,11 +3182,8 @@ export class Renderer3D {
     // 덮개는 늦어도 HOLD_MAX — 그리기보다 먼저 본다 (그리기가 거듭 실패하면 덮개가 영영 안 걷혔다)
     if (this.areaHold && !this.areaCompiling && this.ready && performance.now() > this.holdEnd) this.endHold()
     if (this.waiting) {
-      // 덮개 그림 한 장을 브라우저에 넘기는 데 느린 PC 는 90ms 가 든다 (2026-12-24 추적: 덮개 14초 중 6초) — 느리면 0.2초에 한 번만 그리고 그 시간에 짓는다
       this.holdAvg += (dt - this.holdAvg) * 0.2
-      if (this.holdAvg > 0.05 && performance.now() - this.cardAt < 200) return
-      this.cardAt = performance.now()
-      return this.drawCard(1)
+      return this.coverOnly()
     }
     // 빛 상한으로 지난 프레임에 끈 빛을 먼저 되살린다 — 그 뒤 각자(등불 · 장판 …)가 제 켜짐을 정하고, padLights 가 다시 잰다
     for (const l of this.capped) l.visible = true
@@ -3307,29 +3325,39 @@ export class Renderer3D {
       this.post.blend(gradeFor(a.act, a.kind === 'town', this.bright, boss), this.gradeSnap ? 1 : 1 - Math.exp(-dt * 2.5))
       this.gradeSnap = false
     }
-    let prepBusy = false
-    if (!compiling) {
-      if (this.areaHold) {
-        if (!this.holdTex) {
-          this.holdTex = true
-          this.uploadSceneTextures()
-          // 새 지역의 바닥 · 벽 · 괴물 재질도 빛 수마다 데운다 — 준비 줄은 마을에서 한 번만 훑어, 새 지역 재질은 들어선 때의 빛 수로만
-          // 컴파일된 채 첫 싸움에서 빛 수가 바뀌자 셰이더 15개를 한꺼번에 만들며 0.6초 멈췄다 (2026-10-23 계측). 이미 데운 것은 warmKeys 가 건너뛴다.
-          // 먼저 치워진 물체의 줄을 버리고 열쇠를 돌려준다 (그 재질을 지금 장면 물체로 다시 줄 세우게)
-          this.prepJobs = this.prepJobs.filter((j) => {
-            if (j.t !== 'warm' || !this.gone.has(j.obj)) return true
-            this.warmKeys.delete(j.k)
-            return false
-          })
-          this.queueWarm(this.scene)
-        }
+    if (!compiling && this.areaHold && !this.holdTex) {
+      this.holdTex = true
+      this.holdQueue = [...this.sceneTextures(detail.lite)]
+      // 새 지역의 바닥 · 벽 · 괴물 재질도 빛 수마다 데운다 — 준비 줄은 마을에서 한 번만 훑어, 새 지역 재질은 들어선 때의 빛 수로만
+      // 컴파일된 채 첫 싸움에서 빛 수가 바뀌자 셰이더 15개를 한꺼번에 만들며 0.6초 멈췄다 (2026-10-23 계측). 이미 데운 것은 warmKeys 가 건너뛴다.
+      // 먼저 치워진 물체의 줄을 버리고 열쇠를 돌려준다 (그 재질을 지금 장면 물체로 다시 줄 세우게)
+      this.prepJobs = this.prepJobs.filter((j) => {
+        if (j.t !== 'warm' || !this.gone.has(j.obj)) return true
+        this.warmKeys.delete(j.k)
+        return false
+      })
+      this.queueWarm(this.scene)
+    }
+    let busy = compiling
+    if (!compiling && this.areaHold) {
+      busy = this.uploadStep()
+      if (!busy) {
         // 준비 줄(빛 수마다의 셰이더 · 텍스처)을 덮개 뒤에서 마저 한다 — 방을 만들고 마을에서 곧장 나오면 남아 있어,
         // 첫 싸움에서 빛 수가 바뀔 때마다 모든 재질을 다시 컴파일하며 0.3초씩 멈췄다 (2026-10-17 계측)
         const t1 = performance.now()
-        do prepBusy = this.prepStep(12)
-        while (prepBusy && performance.now() - t1 < 12 && performance.now() >= this.warmUntil)
-        if (!prepBusy) this.dryDraw(8)
+        do busy = this.prepStep(12)
+        while (busy && performance.now() - t1 < 12 && performance.now() >= this.warmUntil)
+        if (!busy) this.dryDraw(8)
+        busy ||= this.holdNeeds() || this.warmBusy > 0
       }
+    }
+    // 준비가 남은 동안은 덮개만 그린다 — 가려진 3D · HUD 를 그리던 시간에 준비를 한다. 준비가 끝나면 그 밑에서 그려 본다
+    // (첫 그리기의 멈칫 — 파이프라인 · 글꼴 — 이 걷힌 화면에 오지 않게)
+    if (busy) {
+      this.warmGood = 0
+      this.holdAvg += (this.lastDt - this.holdAvg) * 0.2
+      if (this.card) return this.coverOnly()
+    } else {
       const r0 = performance.now()
       this.post.render(this.scene, this.camera)
       if (this.areaHold) {
@@ -3340,7 +3368,7 @@ export class Renderer3D {
         this.holdAvg += (d - this.holdAvg) * 0.2
         // 그림 덮개는 번쩍이고 지나가지 않게 적어도 0.7초
         if (this.card && performance.now() - this.holdAt < 700) this.warmGood = 0
-        if (!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 10) this.endHold()
+        if (this.warmGood >= 10) this.endHold()
       }
     }
 
@@ -4312,7 +4340,7 @@ export class Renderer3D {
     const me = lp >= 0 ? curr.players[lp] : null
     const pad = 40
     const w = VIEW_W - pad * 2
-    const h = VIEW_H - pad * 2 - 40
+    const h = VIEW_H - pad - 28 - 150 // 아래 끝은 스킬 바 위
     const x = pad
     const y = pad + 28
     ctx.save()
@@ -4327,9 +4355,14 @@ export class Renderer3D {
     ctx.lineWidth = 5
     ctx.strokeStyle = 'rgba(8,6,4,0.9)'
     const title = def ? `${def.name}${def.level ? ` · 지역 레벨 ${areaLevel(def.id, curr.tier)}` : ''}` : '지도'
-    ctx.strokeText(title, VIEW_W / 2, y - 16)
+    ctx.strokeText(title, VIEW_W / 2, y - 27)
     ctx.fillStyle = '#f1d58a'
-    ctx.fillText(title, VIEW_W / 2, y - 16)
+    ctx.fillText(title, VIEW_W / 2, y - 27)
+    ctx.font = '600 13px "IBM Plex Sans KR", sans-serif'
+    ctx.lineWidth = 4
+    ctx.strokeText('M · Esc 로 닫기', VIEW_W / 2, y - 3)
+    ctx.fillStyle = '#e8dcc0'
+    ctx.fillText('M · Esc 로 닫기', VIEW_W / 2, y - 3)
     ctx.beginPath()
     roundRect(ctx, x, y, w, h, 8)
     ctx.clip()
@@ -4424,22 +4457,18 @@ export class Renderer3D {
     ctx.textBaseline = 'middle'
     ctx.font = '700 12px "Nanum Myeongjo", serif'
     // 이름표는 점 바로 위(화면 px) — 돌린 지도에서 맵 y 를 빼서 올리면 오른쪽 위로 비껴 나 점을 덮었다
+    // 붙어 있는 것들(마을 NPC)은 겹치지 않게 위로 비킨다
+    this.labelRects.length = 0
     for (const t of labels) {
       if (t.x < x || t.x > x + w || t.y < y || t.y > y + h) continue
       const tw = ctx.measureText(t.t).width + 10
-      const ly = t.y - 16
+      const ly = this.placeLabel(t.x, t.y - 16, tw, 18)
+      if (ly === null) continue
       ctx.fillStyle = 'rgba(8,7,6,0.78)'
       ctx.fillRect(t.x - tw / 2, ly - 9, tw, 18)
       ctx.fillStyle = t.c
       ctx.fillText(t.t, t.x, ly)
     }
-    ctx.font = '600 12px "IBM Plex Sans KR", sans-serif'
-    ctx.lineJoin = 'round'
-    ctx.lineWidth = 4
-    ctx.strokeStyle = 'rgba(8,6,4,0.85)'
-    ctx.strokeText('M · Esc 로 닫기', VIEW_W / 2, VIEW_H - 26)
-    ctx.fillStyle = '#e8dcc0'
-    ctx.fillText('M · Esc 로 닫기', VIEW_W / 2, VIEW_H - 26)
     ctx.restore()
   }
 
@@ -4529,23 +4558,33 @@ export class Renderer3D {
     const cy = VIEW_H / 2
     const a = Math.atan2(s.y - cy, s.x - cx)
     const ex = cx + Math.cos(a) * (VIEW_W / 2 - 40)
-    const ey = cy + Math.sin(a) * (VIEW_H / 2 - 40)
+    const ey = Math.min(VIEW_H - 200, cy + Math.sin(a) * (VIEW_H / 2 - 40)) // 스킬 바 · 구슬에 가리지 않게
     ctx.save()
     ctx.translate(ex, ey)
     ctx.rotate(a)
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = 4
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)'
     ctx.fillStyle = color
     ctx.beginPath()
     ctx.moveTo(14, 0)
     ctx.lineTo(-8, -9)
     ctx.lineTo(-8, 9)
     ctx.closePath()
+    ctx.stroke()
     ctx.fill()
     ctx.restore()
     if (label) {
-      ctx.font = '600 11px "IBM Plex Sans KR", sans-serif'
+      ctx.font = '700 14px "IBM Plex Sans KR", sans-serif'
       ctx.textAlign = 'center'
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 4
+      ctx.strokeStyle = 'rgba(0,0,0,0.8)'
+      const tx = ex - Math.cos(a) * 30
+      const ty = ey - Math.sin(a) * 26 + 5
+      ctx.strokeText(label, tx, ty)
       ctx.fillStyle = color
-      ctx.fillText(label, ex - Math.cos(a) * 22, ey - Math.sin(a) * 22 + 4)
+      ctx.fillText(label, tx, ty)
     }
   }
 
@@ -4586,7 +4625,8 @@ export class Renderer3D {
       ctx.textAlign = 'center'
       ctx.textBaseline = 'alphabetic'
       const nw = ctx.measureText(name).width + 4
-      let ny = s.y
+      // 쓰러진 사람의 이름은 남은 시간 원(drawDowned) 위로 — 원에 가려졌다 (2026-12-24)
+      let ny = p.downed ? Math.min(s.y, this.worldToScreen(pos[i].x, 1.2, pos[i].z).y - 46) : s.y
       for (let tries = 0; tries < 4; tries++) {
         const hit = placed.find((r) => s.x - nw / 2 < r.x1 && s.x + nw / 2 > r.x0 && ny - 13 < r.y1 && ny + 3 > r.y0)
         if (!hit) break
@@ -5087,7 +5127,7 @@ export class Renderer3D {
       if (!hit) break
       y = hit.y0 - hh - 2
     }
-    if (hits(this.uiRects, y)) return null
+    if (hits(this.uiRects, y) || hits(this.labelRects, y)) return null
     this.labelRects.push({ x0: cx - hw, y0: y - hh, x1: cx + hw, y1: y + hh })
     return y
   }
@@ -6857,9 +6897,11 @@ export class Renderer3D {
   private placeCamera(curr: GameState, pos: { x: number; z: number }[], dt: number, opts: RenderOptions): void {
     const lp = opts.viewer ?? opts.localPlayer
     const wantFps = this.fpsPlayer >= 0 && this.fpsPlayer === lp && curr.players[lp]?.alive && opts.cameraMode === 'follow'
+    // 덮개 뒤(지역 옮기기 · 시작)에서는 장면 전체를 어차피 올리고 컴파일한다 — 따로 하면 같은 일을 두 번 했다
+    if (wantFps && this.fpsPrep === 'none' && (this.covering || !this.ready)) this.fpsPrep = 'done'
     if (wantFps && this.fpsPrep === 'none') {
       this.fpsPrep = 'busy'
-      this.uploadSceneTextures()
+      for (const t of this.sceneTextures(detail.lite)) this.gl.initTexture(t)
       const job = this.areaJob
       this.afterPad.push(() => {
         void this.compileAsync(this.scene, this.scene).then(() => {
@@ -7200,7 +7242,7 @@ const SKILL_COLOR: Record<string, number> = {
 }
 
 /** 지역 그림 (public/hd/ui/place) */
-const placeArt = (map: string): string => `place/${isBright() ? 'b' : 'd'}_${map}`
+const placeArt = (map: string): string => `place/${isBright() ? 'b' : 'd'}_${map === 'archive' ? 'ruins' : map}` // 문서고(3막 시련)는 그림이 없어 폐허 그림으로
 
 /** 빛줄기 텍스처: 머리(u=1)는 밝고 꼬리(u=0)로 갈수록 사라진다. 위아래 가장자리도 부드럽게 */
 /**

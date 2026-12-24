@@ -172,6 +172,7 @@ export class Lobby {
     setSkin(this.skin)
     this.render()
     this.openLobbyList()
+    window.addEventListener('keydown', this.onEsc)
   }
 
   // ---------- 화면 ----------
@@ -1129,7 +1130,8 @@ export class Lobby {
         break
       }
       case 'room': {
-        if (this.role !== 'guest') return
+        // 방장은 한 번 정해지면 바뀌지 않는다 — 다른 손님이 'room' 을 보내 방장 자리를 가로챌 수 있었다 (2026-12-24)
+        if (this.role !== 'guest' || (this.hostId && from !== this.hostId)) return
         if (!sameVersion(m.ver)) {
           clearTimeout(this.waitTimer)
           this.status(versionMismatchText(m.ver, true), 'bad', `<div class="row"><button class="btn secondary" id="btn-cancel">닫기</button></div>`)
@@ -1139,7 +1141,7 @@ export class Lobby {
         }
         clearTimeout(this.waitTimer)
         this.hostId = from
-        this.members = m.members
+        this.members = m.members.map((q) => ({ ...q, sheet: q.sheet ? sanitizeSheet(q.sheet) : undefined })) // 레벨을 화면에 그대로 쓴다
         this.botsRemote = Math.max(0, Number(m.bots) || 0)
         this.lvLimit = Math.max(0, Number(m.lim) || 0)
         if (m.kind === 'arena') this.evenArena = m.even === true
@@ -1406,7 +1408,7 @@ export class Lobby {
     if (!link) return
     const idx = players.findIndex((p) => p.id === link.selfId)
     if (idx < 0) return
-    const chars = players.map((p) => (p.char in CHARACTERS ? (p.char as CharacterId) : 'cheolmyeon'))
+    const chars = players.map((p) => (Object.hasOwn(CHARACTERS, p.char) ? (p.char as CharacterId) : 'cheolmyeon'))
     const teams = this.kind === 'arena' && mode === 'teams' ? players.map((p) => p.team) : undefined
     this.launch({
       mode: 'p2p',
@@ -1497,8 +1499,8 @@ export class Lobby {
       slots.push(`<div class="slot ${m.ready ? 'ready' : ''} ${mine ? 'mine' : ''}">
         <span class="sf">${c ? `<img src="${artUrl(`face/${m.char}`)}" alt="">` : ''}</span>
         <div class="who">${who}${badge}${kick}</div>
-        <div class="cname">${nick ? esc(nick) : c ? c.name : m.char}${power}</div>
-        <div class="rd">${nick ? `<span class="rc">${c ? c.name : m.char}</span>` : ''}${roleChip}<span class="rs">${m.ready ? '준비 완료' : i === 0 ? '' : '준비 안 됨'}</span></div>
+        <div class="cname">${nick ? esc(nick) : c ? c.name : esc(String(m.char))}${power}</div>
+        <div class="rd">${nick ? `<span class="rc">${c ? c.name : esc(String(m.char))}</span>` : ''}${roleChip}<span class="rs">${m.ready ? '준비 완료' : i === 0 ? '' : '준비 안 됨'}</span></div>
       </div>`)
     }
     // "모두 봇" 은 체크 칸 (켜면 빈 자리 전부 · 끄면 모두 뺀다) — 영상 · 점검 도구가 이 칸을 눌러 봇을 채운다
@@ -1739,10 +1741,15 @@ export class Lobby {
   }
 
   private readonly tuneOff = titleTune()
+  /** Esc 로 창 닫기 (게임 안 창과 같게 — 2026-12-24). 고르기 전에는 못 닫는 창(분위기)에는 닫기 단추가 없다 */
+  private readonly onEsc = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') this.host.querySelector<HTMLElement>('.dlg:not([hidden]) [data-close]')?.click()
+  }
 
   dispose(): void {
     this.disposed = true
     this.tuneOff()
+    window.removeEventListener('keydown', this.onEsc)
     this.czClose?.()
     this.czBadge?.dispose()
     this.czBadge = null

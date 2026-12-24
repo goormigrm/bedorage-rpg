@@ -83,7 +83,8 @@
 .d2-side .nick { flex: 1; min-width: 0; width: auto; box-sizing: border-box; padding: 11px 14px; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0, 0, 0, .32); color: var(--txt); font: 700 18px "IBM Plex Sans KR", sans-serif; }
 .d2-side .nick:focus { outline: none; border-color: var(--hi); }
 .d2-side .nick.need { border-color: #ff7a6a; box-shadow: 0 0 0 3px rgba(255, 110, 90, .3); }
-.lobby.d2 .btn { border-radius: 10px; }
+.lobby.d2 .btn { border-radius: 10px; font-family: "IBM Plex Sans KR", sans-serif; }
+.lobby.d2 .settings .srow b { font-family: "IBM Plex Sans KR", sans-serif; }
 .lobby.d2 .btn.main { border: 0; background: var(--cta); color: var(--cta-t); text-shadow: none; box-shadow: var(--cta-s); font-weight: 700; }
 .lobby.d2 .btn.main::after { display: none; }
 .lobby.d2 .btn.secondary, .lobby.d2 .tool { border: 1px solid var(--edge); background: var(--in); color: var(--txt); }
@@ -208,7 +209,6 @@
   .d2-side .slot { min-height: 54px; padding-block: 4px; }
   .d2-side .slot .sf, .d2-side .slot .sf img { width: 44px; height: 42px; }
   .d2-side .setrow.botrow .botall { padding: 7px 10px; font-size: 14px; }
-  .d2-side .setrow.botrow .botdiff b { display: none; }
   .d2-side .setrow.botrow #seg-botdiff button { padding: 7px 11px; font-size: 14px; }
   .d2-side .room-actions { margin-top: 10px; }
   .d2-side .room-actions .btn.main { padding: 13px; font-size: 21px; }

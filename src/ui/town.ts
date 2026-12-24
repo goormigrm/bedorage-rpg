@@ -29,13 +29,13 @@ export function questList(q: number[], buttons: boolean): string {
   return QUESTS.map((d, i) => {
     const st = q[i] ?? 0
     if (st < 0) return ''
-    const tag = ['아직 모름', '진행 중', bt('이룸 — 촌장에게 보고'), '끝'][st]
+    const tag = ['안 받음', '진행 중', bt('이룸 — 촌장에게 보고'), '끝'][st]
     // 전설 보상은 부위를 골라 받는다 (2026-10-17 "퀘스트 보상 고르기")
     const claim =
       st === 2 && d.legend
         ? `<div class="q-pick"><span>보상 받기 — ${d.reward} · 부위를 고른다</span>${SLOT_NAMES.map((n, s) => `<button class="btn tp-claim" data-cmd="${CMD_QUEST}" data-arg="${QUEST_PICK + i * SLOT_COUNT + s}">${n}</button>`).join('')}</div>`
         : `<button class="btn tp-claim" data-cmd="${CMD_QUEST}" data-arg="${i}">보상 받기 — ${d.reward}</button>`
-    const btn = !buttons ? '' : st === 0 ? `<button class="btn" data-cmd="${CMD_QUEST}" data-arg="${i}">맡는다</button>` : st === 2 ? claim : ''
+    const btn = !buttons ? '' : st === 2 ? claim : ''
     const say = st === 3 ? d.thanks : d.ask
     return `<div class="q-row q${st}"><div class="q-h"><b>${d.name}</b><span>${tag}</span></div>
       ${buttons || st === 0 ? '' : `<p class="q-say">"${say}"</p>`}
@@ -387,7 +387,7 @@ export class TownPanel {
         }</span>
           <span>아이템 레벨 <b>${have >= need ? ilvl : '—'}</b> <small>(재료 평균 + 1)</small>${carry > 0 ? ` · 강화 <b class="tp-carry">+${carry} 이어받기</b>` : ''}</span>
           <span>값 <b class="${me.gold >= price ? 'ok' : 'bad'}">${have >= need ? price : '—'} 골드</b></span></div>
-        <div class="tp-slots">${Array.from({ length: SLOT_COUNT }, (_, k) => `<button class="btn" data-cmd="${CMD_FORGE}" data-arg="${rar * 16 + k}" ${ok ? '' : 'disabled'}>${SLOT_NAMES[k]}</button>`).join('')}</div>
+        ${ok ? '<div class="tp-sub">만들 부위를 누르면 바로 벼린다</div>' : ''}<div class="tp-slots">${Array.from({ length: SLOT_COUNT }, (_, k) => `<button class="btn" data-cmd="${CMD_FORGE}" data-arg="${rar * 16 + k}" ${ok ? '' : 'disabled'}>${SLOT_NAMES[k]}</button>`).join('')}</div>
         ${
           have < need
             ? `<p class="tp-empty">${RARITY_NAMES[rar]} 아이템을 더 모아 오라 — 가방과 보관함을 함께 센다.</p>`
