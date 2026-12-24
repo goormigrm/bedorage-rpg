@@ -48,9 +48,6 @@ const splatArgs = (map: GameMap): Parameters<typeof makeSplat> => {
 }
 
 /** 세계를 한 걸음씩 짓는다: 가장 무거운 바닥 섞기 지도를 몇 줄씩, 그다음 나머지 */
-/** 세계 짓기에서 가장 무거운 바닥 섞기 지도만 미리 나눠서 — 뒤이은 buildWorld(map) 가 그것을 쓴다 */
-export const prepWorld = (map: GameMap): Generator<void, void> => prepSplat(...splatArgs(map)) as Generator<void, void>
-
 export function* buildWorldSteps(map: GameMap): Generator<void, World3D> {
   yield* prepSplat(...splatArgs(map))
   yield
@@ -99,7 +96,8 @@ export function buildWorld(map: GameMap): World3D {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (isFloor(tx + dx, ty + dy) || map.tiles[(ty + dy) * map.w + tx + dx] === TILE_CRATE) return true
     return false
   }
-  const vis = tilesOf(TILE_WALL).filter(([tx, ty]) => touching(tx, ty))
+  const walls = tilesOf(TILE_WALL)
+  const vis = walls.filter(([tx, ty]) => touching(tx, ty))
   const fire = MAPS[map.id]?.fire
   const isFire = (tx: number, ty: number) => !!fire && tx >= fire[0] && tx < fire[0] + 2 && ty >= fire[1] && ty < fire[1] + 2
   // 한 덩어리를 큰 모형 하나로: 마을은 안쪽 덩어리마다 집 · 천막 (block), 들판은 꽉 찬 3 × 2 덩어리마다 볼거리 (big)
@@ -111,12 +109,13 @@ export function buildWorld(map: GameMap): World3D {
     for (const i of b.tiles) inBlock.add(i)
   }
   const kit = placeKit(
-    { w: map.w, h: map.h, vis: vis.filter(([tx, ty]) => !inBlock.has(ty * map.w + tx)), crates: tilesOf(TILE_CRATE).filter(([tx, ty]) => !isFire(tx, ty)), floors: tilesOf(TILE_FLOOR), blocks, isFloor, isWall },
+    { w: map.w, h: map.h, vis: vis.filter(([tx, ty]) => !inBlock.has(ty * map.w + tx)), deep: walls.filter(([tx, ty]) => !touching(tx, ty)), crates: tilesOf(TILE_CRATE).filter(([tx, ty]) => !isFire(tx, ty)), floors: tilesOf(TILE_FLOOR), blocks, isFloor, isWall },
     hd.kit,
   )
   for (const m of [...kit.rest, ...kit.cover]) group.add(m)
   wait.push(kit.ready)
-  const mason = hd.mason && buildMason({ w: map.w, h: map.h, vis, isWall }, hd.mason)
+  // ☀ 는 길 사이 덩어리 속까지 윗면을 덮는다 (어둠에 묻히지 않아 벽 너머로 빈 바닥이 보였다)
+  const mason = hd.mason && buildMason({ w: map.w, h: map.h, vis: bright ? walls : vis, isWall }, hd.mason)
   if (mason) {
     for (const m of mason.meshes) group.add(m)
     disposables.push(mason)

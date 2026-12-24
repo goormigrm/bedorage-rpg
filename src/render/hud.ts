@@ -524,9 +524,9 @@ export class Hud {
       ctx.font = '500 12px "IBM Plex Mono", monospace'
       ctx.textAlign = 'right'
       ctx.fillStyle = opts.ping < 80 ? '#8fd18a' : opts.ping < 150 ? '#f2c94c' : '#f25c4c'
-      // 미니맵(오른쪽 위 190) 왼쪽 바깥 — 전에는 미니맵 테두리 위에 겹쳐 그렸다 (2026-10-08)
+      // 미니맵(오른쪽 위 190) · 나침반(그 왼쪽 145) 바깥 (2026-12-24)
       ctx.textBaseline = 'alphabetic'
-      ctx.fillText(`${opts.ping} ms`, VIEW_W - 16 - MINIMAP_SIZE - 12, 28)
+      ctx.fillText(`${opts.ping} ms`, VIEW_W - 16 - MINIMAP_SIZE - 165, 28)
     }
     if (opts.message) {
       ctx.font = '500 16px "IBM Plex Sans KR", sans-serif'

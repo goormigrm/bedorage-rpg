@@ -366,7 +366,7 @@ export class Lobby {
             <div class="moods">${(['bright', 'dark'] as Skin[])
               .map((k) => `<button type="button" class="mood" data-mood="${k}"><span class="mpic" data-pic="mood/${k}.jpg"></span><b>${SKIN_ICON[k]} ${SKIN_LABEL[k]}</b><small>${k === 'bright' ? '파스텔 놀이터 · 귀여운 괴물' : '어두운 던전 · 실사 괴물'}</small></button>`)
               .join('')}</div>
-            <p class="cardp">게임 중에 <b>${keyLabel('skin')}</b> 키로 언제든 바꿉니다.</p>
+            <p class="cardp">마을의 분위기입니다(<b>${keyLabel('skin')}</b> 키로 바꿉니다). 던전은 맵마다 저절로 바뀝니다.</p>
           </div>
         </div>
 

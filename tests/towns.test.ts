@@ -26,9 +26,12 @@ describe('막마다 다른 마을', () => {
       // NPC 끼리 너무 붙지 않는다 (이름표 · F 가 겹치지 않게)
       const n = townNpcs(act.town)
       for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) expect(Math.hypot(n[i].x - n[j].x, n[i].y - n[j].y), `${n[i].id} · ${n[j].id}`).toBeGreaterThan(3 * TILE)
-      // 들판 문은 웨이포인트 곁
-      const gate = l.exits.find((e) => e.gate)!
-      expect(Math.hypot(gate.x - l.wp!.x, gate.y - l.wp!.y)).toBeLessThan(4 * TILE)
+      // 떠나는 문은 모두 한 광장에 (출발 문에서 8칸 안) · F 가 겹치지 않게 서로 2.5칸 넘게
+      const doors = [l.exits[0], l.wp!, ...l.portals, n.find((q) => q.id === 'trial')!]
+      expect(l.exits.length).toBe(1)
+      for (const q of [...doors, l.spawn]) expect(Math.hypot(q.x - doors[0].x, q.y - doors[0].y)).toBeLessThan(9 * TILE)
+      const all = [...doors, ...n.filter((q) => q.id !== 'trial')]
+      for (let i = 0; i < doors.length; i++) for (let j = i + 1; j < all.length; j++) expect(Math.hypot(doors[i].x - all[j].x, doors[i].y - all[j].y), `문 ${i} · ${j}`).toBeGreaterThan(2.5 * TILE)
     })
   }
 

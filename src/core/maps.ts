@@ -15,14 +15,37 @@ export interface MapTheme {
 }
 
 /**
+ * 길이 있는 던전 (2026-12-24 사용자: "초기에 네모난 맵으로 단순하게 만들었지만 이제 맵마다 테마가 확실하니까 길이 있는 던전처럼"):
+ * 맵을 cols × rows 구역으로 나눠 구역마다 방 하나, 입구에서 출구까지 구불구불한 한 줄로 잇는다. 나머지는 모두 벽(숲 · 바위 · 건물 속)이다
+ */
+export interface PathGen {
+  cols: number
+  rows: number
+  /** 길 폭 (칸 — 7 이상: 거대한 보스 몸이 드나든다) */
+  road: number
+  /** 방 크기 [작게, 크게] — 구역의 몇 할 */
+  room: [number, number]
+  /** 방 모양: blob 숲 · 굴처럼 울퉁불퉁 · rect 건물 · round 둥근 방 */
+  shape: 'blob' | 'rect' | 'round'
+  /** 이웃 길끼리 하나 더 잇는 비율 (둘러 가는 길) */
+  loop?: number
+  /** 큰 네모 방 네 귀퉁이에 기둥 */
+  pillars?: boolean
+  /** 볼거리(3 × 2 벽 덩어리 — 집 · 묘 · 회전목마) 수 */
+  marks?: number
+}
+
+/**
  * 안쪽 구조물 생성 규칙.
+ * - path: 길이 있는 던전 (PathGen)
  * - rooms: 영역을 재귀로 갈라 방과 문을 만든다 (실내, 통로 싸움)
  * - scatter: 벽 덩어리와 상자를 흩뿌린다 (야외, 트인 시야)
  * - pillars: 기둥을 격자로 세운다 (주차장, 일정한 엄폐)
  */
 export interface MapGen {
   /** fixed = rows 를 그대로 쓴다 (마을처럼 손으로 짠 곳: '#' 벽 · 'c' 상자 · '.' 바닥) */
-  style: 'rooms' | 'scatter' | 'pillars' | 'fixed'
+  style: 'path' | 'rooms' | 'scatter' | 'pillars' | 'fixed'
+  path?: PathGen
   /** rooms = 분할 깊이 · scatter = 벽 덩어리 수 · pillars = 기둥 간격(타일) */
   density: number
   /** 상자 군집 수 (40x30 기준, 맵이 넓어지면 비례) */
@@ -53,7 +76,7 @@ export interface MapDef {
 
 /**
  * 1막 마을 "순례자 야영지" (46×34, 손으로 짠 배치). 목책 안에 천막(벽)·수레(상자)·가운데 모닥불.
- * 동쪽 목책 가운데가 성문 — 거기로 걸어 나가면 핏빛 들판(world.ts 의 TOWNS 에 자리 좌표가 있다)
+ * 나가는 문은 출발 광장에(world.ts 의 TOWNS 에 자리 좌표가 있다)
  */
 function town1Rows(): string[] {
   const W = 46
@@ -166,8 +189,11 @@ const town4Rows = () =>
     box(22, 11, 2, 2, 'c')
   })
 
+/** 길이 있는 던전 (상자 군집 수 · 길 모양) */
+const path = (crates: number, p: PathGen): MapGen => ({ style: 'path', density: 0, crates, sandbags: 0, maxLen: 0, forts: false, path: p })
+
 /** 테두리만 있는 빈 격자 (크기 정의용) */
-function frame(w: number, h: number): string[] {
+export function frame(w: number, h: number): string[] {
   const rows: string[] = []
   for (let y = 0; y < h; y++) {
     rows.push(y === 0 || y === h - 1 ? '#'.repeat(w) : `#${'.'.repeat(w - 2)}#`)
@@ -206,9 +232,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'crypt',
     name: '지하 묘지',
     desc: '무너진 성당 아래. 방과 복도마다 굶주린 것들이 잠들어 있다.',
-    rows: frame(72, 54),
+    rows: frame(92, 68),
     fixedScale: true,
-    gen: { style: 'rooms', density: 7, crates: 10, sandbags: 0, maxLen: 5, forts: false },
+    gen: path(6, { cols: 5, rows: 4, road: 7, room: [0.6, 0.85], shape: 'rect', loop: 0.4 }),
     theme: {
       // 젖은 돌바닥 · 이끼 낀 벽 · 달빛 같은 푸른 기운. 따뜻한 빛은 플레이어의 등불뿐
       floor: 0x3a3631,
@@ -239,10 +265,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'fields',
     name: '핏빛 들판',
     desc: '야영지 밖 들판. 마른 풀과 무너진 돌담 사이로 시체들이 떼 지어 떠돈다.',
-    rows: frame(72, 54),
+    rows: frame(92, 69),
     fixedScale: true,
-    // 흩어진 돌담·바위 (트인 시야 — 무리가 멀리서 몰려온다)
-    gen: { style: 'scatter', density: 9, crates: 9, sandbags: 0, maxLen: 5, forts: false },
+    gen: path(6, { cols: 4, rows: 3, road: 10, room: [0.72, 0.9], shape: 'blob', loop: 0.5, marks: 4 }),
     theme: {
       floor: 0x3a3428,
       wall: 0x49443c, crate: 0x5a534a,
@@ -254,9 +279,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'cave',
     name: '굶주린 굴',
     desc: '들판 옆 바위굴. 좁고 굽은 굴마다 굶주린 것들이 웅크리고 있다.',
-    rows: frame(52, 40),
+    rows: frame(68, 52),
     fixedScale: true,
-    gen: { style: 'rooms', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(4, { cols: 3, rows: 3, road: 7, room: [0.6, 0.85], shape: 'blob', loop: 0.3 }),
     theme: {
       floor: 0x3a3026,
       wall: 0x4a3b2c, crate: 0x6a5a48,
@@ -268,9 +293,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'cathedral',
     name: '무너진 성당',
     desc: '종이 멈춘 성당. 줄지은 기둥 사이로 해골 궁수들이 겨눈다.',
-    rows: frame(64, 46),
+    rows: frame(80, 58),
     fixedScale: true,
-    gen: { style: 'pillars', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(5, { cols: 3, rows: 3, road: 8, room: [0.68, 0.88], shape: 'rect', loop: 0.4, pillars: true }),
     theme: {
       floor: 0x3c3a40,
       wall: 0x4e4a55, crate: 0x6b6470,
@@ -312,9 +337,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'forest',
     name: '안개 숲',
     desc: '빽빽한 전나무 사이로 길이 갈라지고, 안개 너머에서 무언가 따라온다.',
-    rows: frame(72, 54),
+    rows: frame(94, 70),
     fixedScale: true,
-    gen: { style: 'scatter', density: 14, crates: 8, sandbags: 0, maxLen: 5, forts: false },
+    gen: path(5, { cols: 4, rows: 4, road: 8, room: [0.6, 0.9], shape: 'blob', loop: 0.4, marks: 4 }),
     theme: {
       floor: 0x3a4430,
       wall: 0x2a3a26, crate: 0x5e6458,
@@ -326,9 +351,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'swamp',
     name: '포자 늪',
     desc: '사람 키만 한 버섯이 늪을 덮었다. 포자가 안개처럼 떠다닌다.',
-    rows: frame(64, 48),
+    rows: frame(84, 62),
     fixedScale: true,
-    gen: { style: 'scatter', density: 9, crates: 12, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(5, { cols: 4, rows: 3, road: 8, room: [0.65, 0.9], shape: 'blob', loop: 0.6, marks: 3 }),
     theme: {
       floor: 0x33402e,
       wall: 0x2e3e2a, crate: 0x7a6a8a,
@@ -340,9 +365,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'hollow',
     name: '버섯 동굴',
     desc: '뿌리가 천장을 뚫고 내려온 굴. 빛나는 버섯이 길을 밝힌다.',
-    rows: frame(60, 44),
+    rows: frame(80, 58),
     fixedScale: true,
-    gen: { style: 'rooms', density: 6, crates: 8, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(4, { cols: 4, rows: 3, road: 7, room: [0.6, 0.85], shape: 'blob', loop: 0.3 }),
     theme: {
       floor: 0x2e2a26,
       wall: 0x3a3428, crate: 0x5a4a6a,
@@ -384,9 +409,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'sewer',
     name: '잠긴 수로',
     desc: '도시의 물길이 흐르던 굽은 굴. 방패를 든 것들이 줄지어 거슬러 올라온다.',
-    rows: frame(70, 50),
+    rows: frame(90, 64),
     fixedScale: true,
-    gen: { style: 'rooms', density: 6, crates: 10, sandbags: 0, maxLen: 5, forts: false },
+    gen: path(6, { cols: 5, rows: 3, road: 8, room: [0.6, 0.8], shape: 'rect', loop: 0.6 }),
     theme: {
       floor: 0x3a3a32,
       wall: 0x4e4a3e, crate: 0x6a6250,
@@ -398,9 +423,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'cistern',
     name: '저수조',
     desc: '고인 물이 부글거리는 저수조. 벽마다 산이 흘러내린다.',
-    rows: frame(54, 40),
+    rows: frame(70, 51),
     fixedScale: true,
-    gen: { style: 'rooms', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(4, { cols: 3, rows: 3, road: 7, room: [0.75, 0.9], shape: 'round', loop: 0.4 }),
     theme: {
       floor: 0x34382c,
       wall: 0x444a38, crate: 0x5a6a48,
@@ -412,9 +437,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'ruins',
     name: '무너진 시장',
     desc: '도시 밑에 묻힌 옛 시장. 무너진 기둥 사이로 방패가 줄지어 섰다.',
-    rows: frame(70, 52),
+    rows: frame(88, 64),
     fixedScale: true,
-    gen: { style: 'pillars', density: 6, crates: 12, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(7, { cols: 4, rows: 3, road: 9, room: [0.7, 0.9], shape: 'rect', loop: 0.6, pillars: true }),
     theme: {
       floor: 0x403a30,
       wall: 0x564c3e, crate: 0x74644a,
@@ -426,9 +451,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'rite',
     name: '의식의 회랑',
     desc: '검은 사제들이 의식을 올리던 회랑. 촛불 사이로 쓰러진 것들이 다시 일어난다.',
-    rows: frame(64, 46),
+    rows: frame(82, 58),
     fixedScale: true,
-    gen: { style: 'pillars', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(5, { cols: 4, rows: 3, road: 8, room: [0.65, 0.85], shape: 'rect', loop: 0.4, pillars: true }),
     theme: {
       floor: 0x3a3438,
       wall: 0x4e4448, crate: 0x6a5a60,
@@ -440,9 +465,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'archive',
     name: '봉인된 문서고',
     desc: '의식의 기록을 봉인해 둔 방들. 누군가 봉인을 뜯었다.',
-    rows: frame(62, 46),
+    rows: frame(80, 58),
     fixedScale: true,
-    gen: { style: 'rooms', density: 6, crates: 12, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(6, { cols: 4, rows: 3, road: 7, room: [0.65, 0.85], shape: 'rect', loop: 0.5 }),
     theme: {
       floor: 0x3c3630,
       wall: 0x50463a, crate: 0x6e5a40,
@@ -484,9 +509,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'rift',
     name: '불타는 균열',
     desc: '땅이 갈라져 불을 토하는 벌판. 균열 사이로 그림자가 미끄러진다.',
-    rows: frame(72, 54),
+    rows: frame(94, 70),
     fixedScale: true,
-    gen: { style: 'scatter', density: 10, crates: 10, sandbags: 0, maxLen: 5, forts: false },
+    gen: path(6, { cols: 4, rows: 3, road: 9, room: [0.7, 0.9], shape: 'blob', loop: 0.5, marks: 3 }),
     theme: {
       floor: 0x3a2c28,
       wall: 0x4e3430, crate: 0x6a3a2a,
@@ -498,9 +523,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'ashen',
     name: '재의 들판',
     desc: '하늘에서 재가 내리는 들판. 포격 악마들이 불덩이를 쏘아 올린다.',
-    rows: frame(74, 54),
+    rows: frame(96, 70),
     fixedScale: true,
-    gen: { style: 'scatter', density: 8, crates: 12, sandbags: 0, maxLen: 5, forts: false },
+    gen: path(6, { cols: 4, rows: 3, road: 10, room: [0.72, 0.9], shape: 'blob', loop: 0.5, marks: 4 }),
     theme: {
       floor: 0x3a3434,
       wall: 0x4a4040, crate: 0x5a4a48,
@@ -512,9 +537,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'pit',
     name: '끓는 구덩이',
     desc: '바닥이 끓는 굴. 벽마다 붉은 불빛이 번진다.',
-    rows: frame(54, 40),
+    rows: frame(70, 51),
     fixedScale: true,
-    gen: { style: 'rooms', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(4, { cols: 3, rows: 3, road: 7, room: [0.7, 0.9], shape: 'round', loop: 0.4 }),
     theme: {
       floor: 0x3a2a24,
       wall: 0x4e3028, crate: 0x6a3a28,
@@ -526,9 +551,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'maze',
     name: '그림자 미궁',
     desc: '벽이 숨을 쉬는 미궁. 모퉁이마다 그림자가 기다린다.',
-    rows: frame(66, 48),
+    rows: frame(82, 60),
     fixedScale: true,
-    gen: { style: 'rooms', density: 7, crates: 10, sandbags: 0, maxLen: 5, forts: false },
+    gen: path(5, { cols: 5, rows: 4, road: 7, room: [0.6, 0.8], shape: 'rect', loop: 0.7 }),
     theme: {
       floor: 0x322c34,
       wall: 0x443a48, crate: 0x5a4a60,
@@ -540,9 +565,9 @@ export const MAPS: Record<MapId, MapDef> = {
     id: 'stair',
     name: '군주의 계단',
     desc: '끝없이 아래로 이어지는 계단 회랑. 기둥마다 불꽃이 매달렸다.',
-    rows: frame(64, 46),
+    rows: frame(82, 58),
     fixedScale: true,
-    gen: { style: 'pillars', density: 5, crates: 8, sandbags: 0, maxLen: 4, forts: false },
+    gen: path(5, { cols: 3, rows: 3, road: 9, room: [0.65, 0.85], shape: 'rect', loop: 0, pillars: true }),
     theme: {
       floor: 0x3a2c2c,
       wall: 0x4e3434, crate: 0x6a4040,

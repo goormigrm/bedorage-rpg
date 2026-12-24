@@ -54,6 +54,8 @@ export interface Ground {
   w: number
   h: number
   vis: [number, number][]
+  /** 바닥과 닿지 않은 벽 칸 (길 사이 덩어리 속) */
+  deep: [number, number][]
   crates: [number, number][]
   floors: [number, number][]
   blocks: Block[]
@@ -140,6 +142,8 @@ export function placeKit(g: Ground, look: KitLook): { cover: THREE.InstancedMesh
       break
     }
   }
+  // 길 사이 덩어리 속: 숲 · 바위가 이어지게 큰 것을 드문드문 (가장자리 한 줄만 두르면 그 너머가 빈 땅이다)
+  if (look.out) for (const [tx, ty] of g.deep) if (hash(tx, ty, 910) < 0.22) add(0, choose(look.out.list, hash(tx, ty, 911)), tx + 0.5, ty + 0.5, 903)
   if (look.out)
     for (let i = 0, n = 0; i < look.out.n * 4 && n < look.out.n; i++) {
       const x = -14 + hash(i, g.w, 900) * (g.w + 28)

@@ -217,6 +217,9 @@ export interface BakedModel {
   height: number
 }
 
+/** 이때까지는 쉬지 않고 굽는다 (덮개 뒤에서 기다리는 중 — monsters3d busy) */
+export const bakePace = { until: 0 }
+
 /** 종류 하나를 받아 굽는다. 모델이 없는 종류면 null (굽는 코드 · 로더 · 모델 파일을 이때 받는다) */
 export async function loadMonsterModel(kind: number, bright = isBright()): Promise<BakedModel | null> {
   const spec = specOf(kind, bright)

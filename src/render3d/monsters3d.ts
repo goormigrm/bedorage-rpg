@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GIANT_VIEW, GOBLIN_KIND, GOBLIN_VIEW, MONSTER_LIST, isGiant } from '../core/monsters'
 import { GameState, MS_RECOVER, MS_WINDUP, Monster } from '../core/state'
 import { U } from './world3d'
-import { AnchorName, BakedModel, CUTE_SPECS, loadMonsterModel, specOf } from './monsterModels'
+import { AnchorName, BakedModel, CUTE_SPECS, bakePace, loadMonsterModel, specOf } from './monsterModels'
 import { isBright } from '../game/skin'
 import { kitPart } from './hd/kit'
 import { detail, setLod } from './hd/lod'
@@ -332,7 +332,7 @@ export class MonsterView {
   private root = new THREE.Matrix4()
   private tmp = new THREE.Matrix4()
   private col = new THREE.Color()
-  private readonly bright = isBright()
+  readonly bright = isBright()
   private prevPos = new Map<number, { x: number; y: number; f: number }>()
   /** 프레임 번호 — 자리 맵의 객체를 다시 쓰고, 이번 프레임에 안 나온 것(f 가 다름)만 가끔 지운다 */
   private posStamp = 0
@@ -482,10 +482,22 @@ export class MonsterView {
     this.pump()
   }
 
-  /** 아직 못 보여 주는 모델이 있나 — 지역 덮개가 기다린다 (덮개 뒤에서는 쉬지 않고 굽는다) */
-  busy(): boolean {
-    this.hurry = true
-    return this.baking || this.queue.length > 0 || this.models.some((m) => m && typeof m !== 'string' && !m.shown)
+  /**
+   * 이 지역의 괴물 가운데 아직 모습을 못 갖춘 것이 있나 (덮개를 쥐고 기다린다 — renderer3d holdNeeds). 그것부터, 쉬지 않고 굽는다.
+   * 막의 나머지(보스 …)는 기다리지 않는다 — 싸우는 동안 조금씩 굽는다
+   */
+  busy(kinds: Iterable<number>): boolean {
+    let wait = false
+    for (const k of kinds) {
+      const m = this.models[k]
+      if (m === 'failed' || !specOf(k, this.bright) || (m && m !== 'loading' && m.shown)) continue
+      wait = true
+      if (!m && this.queue[0] !== k) this.queue = [k, ...this.queue.filter((q) => q !== k)]
+    }
+    this.hurry = wait
+    if (wait) bakePace.until = performance.now() + 200
+    this.pump()
+    return wait
   }
 
   /** 줄 세운 것을 하나씩 굽는다 */
@@ -514,6 +526,12 @@ export class MonsterView {
   setWarm(fn: (objs: THREE.Object3D[], show: () => void) => void, now?: (objs: THREE.Object3D[]) => Promise<void>): void {
     this.warm = fn
     this.compileNow = now ?? null
+    // 물려받은 것 (renderer3d spare): 앞 렌더러의 준비 줄에서 기다리던 모델은 새 줄에 다시 세운다
+    for (const mk of this.models) {
+      if (!mk || typeof mk === 'string' || mk.shown) continue
+      mk.asked = false
+      fn([...mk.meshes], () => this.showModel(mk))
+    }
   }
 
   /**

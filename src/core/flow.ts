@@ -4,7 +4,7 @@
 // 흐름장: 플레이어가 선 타일에서 모든 바닥까지의 걸음 거리(8방향). 몬스터는 자기 타일 이웃 중 거리가 가장 작은 쪽으로 간다.
 // 몬스터마다 BFS 를 하면 수백 번이지만, 흐름장은 **플레이어 수만큼**이고 그 사람이 타일을 옮길 때만 새로 잰다.
 
-import { GameMap, TILE, walkField } from './map'
+import { GameMap, TILE, rayBlocked, walkField } from './map'
 
 interface FlowCache {
   version: number
@@ -60,6 +60,20 @@ export function flowStep(map: GameMap, field: Float64Array, x: number, y: number
   }
   if (best < 0) return null
   return { x: (tx + DX[best] + 0.5) * TILE, y: (ty + DY[best] + 0.5) * TILE }
+}
+
+/** 흐름장을 따라가는 길 (목표까지 · 최대 max 칸) */
+export function flowPath(map: GameMap, field: Float64Array, x: number, y: number, max: number): { x: number; y: number }[] {
+  const pts: { x: number; y: number }[] = []
+  for (let q = flowStep(map, field, x, y); q && pts.length < max; q = flowStep(map, field, q.x, q.y)) pts.push(q)
+  return pts
+}
+
+/** 길에서 (x,y) 가 곧장 볼 수 있는 가장 먼 곳 (12칸 안) — 바로 앞 한 칸만 보면 방향이 칸마다 튄다 */
+export function flowAhead(map: GameMap, pts: { x: number; y: number }[], x: number, y: number): { x: number; y: number } | undefined {
+  let i = 1
+  while (i < Math.min(12, pts.length) && !rayBlocked(map, x, y, pts[i].x, pts[i].y)) i++
+  return pts[i - 1]
 }
 
 /**

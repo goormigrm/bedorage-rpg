@@ -11,7 +11,7 @@ import { ACHIEVEMENTS, emptyStats, sanitizeStats } from '../src/core/stats'
 
 const idle = (): Input => ({ mx: 0, my: 0, aim: 0, buttons: 0, char: 0, aimDist: 0 })
 
-function field(chars: CharacterId[] = ['chim'], seed = 61) {
+function field(chars: CharacterId[] = ['chim'], seed = 99) {
   const map = buildMap('crypt', 1, seed)
   const s = createState({ area: 4, seed, chars, noMonsters: true }, map)
   s.objects = []

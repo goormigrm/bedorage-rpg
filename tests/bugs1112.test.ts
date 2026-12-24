@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { BTN_FIRE, BTN_LOADING, BTN_SKILL1, BTN_SKILL3, BTN_USE, CMD_EQUIP, CMD_HIRE, CMD_LOCK, CMD_PICK, CMD_RESPEC, CMD_SELL, CMD_SKILL_SLOT, CMD_SKILL_UP, CMD_SKIN, CMD_TRIAL, CMD_UNEQUIP, Input } from '../src/core/input'
 import { Item, SLOT_ARMOR, ST_HP, ST_SPEED, rollItem, sanitizeSheet } from '../src/core/items'
-import { GameMap, TILE, TILE_FLOOR } from '../src/core/map'
+import { GameMap, TILE, TILE_FLOOR, rayBlocked } from '../src/core/map'
 import { makeRng } from '../src/core/rng'
 import { createState, dropPlayer, hashState, joinPlayer, mercPrice, snapshot, step, warpPlayer } from '../src/core/sim'
 import { GameState, PlayerState } from '../src/core/state'
@@ -97,7 +97,9 @@ describe('명령 · 경제', () => {
       const s = createState({ seed: 7, chars: ['chim', 'magic'], sheets: [richSheet('chim', 20), richSheet('magic', 20, 4, 8)], area: 4, noMonsters: true }, mapOf)
       const p = s.players[0]
       s.nextDropId = 301
-      s.drops.push({ id: 300, owner: 0, x: p.x + 150, y: p.y, item: mk(88), gold: 0, pot: 0, ttl: 9999, lock: 0 })
+      // 트인 쪽 다섯 칸 앞
+      const dx = rayBlocked(mapOf(4), p.x, p.y, p.x + 150, p.y) ? -150 : 150
+      s.drops.push({ id: 300, owner: 0, x: p.x + dx, y: p.y, item: mk(88), gold: 0, pot: 0, ttl: 9999, lock: 0 })
       p.autoPick = 0
       return s
     }
@@ -210,7 +212,6 @@ describe('지역 자리 (areaLayout)', () => {
   it('구조물이 부서진 뒤 맵을 새로 만든 사람(난입 · 리싱크)도 출구 자리가 같다', () => {
     const seed = 61
     const AREA = 8
-    const CRATE = 222
     const fresh = () => {
       const maps = new Map<number, GameMap>()
       return (id: number) => maps.get(id) ?? maps.set(id, buildAreaMap(seed, id)).get(id)!
@@ -220,11 +221,11 @@ describe('지역 자리 (areaLayout)', () => {
     const p = A.players[0]
     const m = mapA(AREA)
     const L0 = JSON.stringify(areaLayout(AREA, m))
-    const cx = CRATE % m.w
-    const cy = Math.floor(CRATE / m.w)
     // 상자에서 곧게 3 ~ 6칸 떨어진 바닥에 서서 부서질 때까지 쏜다
     let broke = false
-    outer: for (const [dx, dy, aim] of [[-1, 0, 0], [1, 0, 512], [0, -1, 256], [0, 1, 768]] as const) {
+    outer: for (const CRATE of m.crateIdx!) for (const [dx, dy, aim] of [[-1, 0, 0], [1, 0, 512], [0, -1, 256], [0, 1, 768]] as const) {
+      const cx = CRATE % m.w
+      const cy = Math.floor(CRATE / m.w)
       for (const dist of [3, 4, 5, 6]) {
         let ok = true
         for (let k = 1; k <= dist; k++) if (m.tiles[(cy + dy * k) * m.w + cx + dx * k] !== TILE_FLOOR) ok = false

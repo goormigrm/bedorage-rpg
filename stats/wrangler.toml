@@ -1,0 +1,12 @@
+# 배도라지RPG 운영 기록 (접속자 · 플레이 횟수 · 시간) — 배포는 worker.js 머리말
+name = "bedorage-stats"
+main = "worker.js"
+compatibility_date = "2026-09-01"
+
+[[durable_objects.bindings]]
+name = "STATS"
+class_name = "Stats"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Stats"]

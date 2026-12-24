@@ -18,7 +18,7 @@ const bits = (e: number) => {
 }
 
 /** 혼자 · 카운트다운 끝 · 몬스터 없음 */
-function setup(seed = 41): { s: GameState; map: GameMap } {
+function setup(seed = 99): { s: GameState; map: GameMap } {
   const map = buildMap('crypt', 1, seed)
   const s = createState({ area: 4, seed, chars: ['chim'] }, map)
   for (let i = 0; i < COUNTDOWN_TICKS + 1; i++) step(s, map, [idle()])

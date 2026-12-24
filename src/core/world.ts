@@ -5,7 +5,8 @@
 // (`areaLayout` — 같은 맵이면 모든 브라우저에서 같은 자리). 상태에는 지역 번호만 들어간다.
 
 import { GameMap, TILE, TILE_CRATE, TILE_FLOOR, buildMap, walkField } from './map'
-import { MAPS, MapId } from './maps'
+import { flowAhead, flowField, flowPath } from './flow'
+import { MAPS, MapId, frame } from './maps'
 import { tierOf } from './monsters'
 import type { Sheet } from './items'
 
@@ -399,7 +400,9 @@ export function buildAreaMap(seed: number, area: number): GameMap {
   // 굴 · 미로 · 지하 묘지 같은 방 · 통로 맵이 걸리면 거대한 수호자가 통로에 끼었다
   if (isRift(area)) {
     const base = MAPS[def.map]
-    return buildMap({ ...base, gen: { style: 'scatter', density: 3, crates: 0, sandbags: 0, maxLen: 4, forts: false } }, 1, areaSeed(seed, area))
+    // 크기는 길을 파는 맵의 78% (다 트인 바닥이라 — 길이 있는 던전으로 키우기 전 크기)
+    const [w, h] = [base.rows[0].length, base.rows.length].map((v) => Math.round(v * 0.78))
+    return buildMap({ ...base, rows: frame(w, h), gen: { style: 'scatter', density: 1.5, crates: 0, sandbags: 0, maxLen: 4, forts: false } }, 1, areaSeed(seed, area))
   }
   const m = buildMap(def.map, 1, areaSeed(seed, area))
   // 던전 구조물은 모래주머니처럼 (map.ts crateIdx) — 마을 상자는 그대로
@@ -675,17 +678,17 @@ export function elderMarks(q: number[]): { report: boolean; offer: boolean } {
 // ---------------------------------------------------------------- 마을 배치 (손으로 짠 자리, 타일 단위)
 
 interface TownSpots {
-  spawn: [number, number]
-  wp: [number, number]
-  /** links 순서대로의 출구 */
-  exits: [number, number][]
-  /** 타운 포털이 서는 자리 — 자리 번호(주인)마다 하나 */
-  portals: [number, number][]
-  /** 웨이포인트 곁의 들판 문 — 성문과 같은 곳(첫 링크)으로 간다 (2026-10-08 사용자: "다음 필드로 쉽게 이동하도록") */
-  fieldGate?: [number, number]
-  /** NPC 자리 (천막 앞) */
-  npcs: Record<NpcId, [number, number]>
+  /**
+   * 출발 광장: 떠나는 문이 모두 여기 모여 있다 (2026-12-24 사용자: "대기실에 포탈이 너무 나뉘어져 있고 어디로 가야 하는지 한눈에 안 띈다" —
+   * 전에는 성문이 맵 끝, 타운 포털이 모닥불 둘레, 시련의 문이 또 다른 구석이었다). 이 자리 = 출발 문. 화면에서 보면
+   *   뒷줄: 웨이포인트 · **출발 문** · 시련의 문   /   앞줄: 네 사람의 타운 포털   /   그 앞: 처음 자리
+   */
+  plaza: [number, number]
+  /** NPC 자리 (천막 앞 · 촌장은 처음 자리 곁) */
+  npcs: Record<Exclude<NpcId, 'trial'>, [number, number]>
 }
+/** 출발 문에서 화면 오른쪽으로 r · 화면 아래로 d 걸음 (쿼터뷰라 화면 오른쪽 = 월드 (+1, −1) · 아래 = (+1, +1)) */
+const fromGate = ([x, y]: [number, number], r: number, d: number): Spot => ({ x: (x + r + d) * TILE + TILE / 2, y: (y - r + d) * TILE + TILE / 2 })
 
 /** 마을 사람들 (GUIDE 4장): 상인 · 대장장이(강화) · 벼리기 장인 · 도박꾼 · 보관함 · 촌장(퀘스트, D5) · 용병 대장(D4) */
 export type NpcId = 'merchant' | 'smith' | 'forger' | 'gambler' | 'stash' | 'elder' | 'captain' | 'trial'
@@ -702,37 +705,37 @@ export const NPC_NAMES: Record<NpcId, string> = {
 /** NPC 와 이야기할 수 있는 거리 (px) */
 export const NPC_RANGE = 70
 
-// 타운 포털은 마을 가운데 모닥불(22 ~ 23, 16 ~ 17)을 둘러싼다 — 화면에서 모닥불의 아래 · 오른쪽 · 왼쪽 · 위
-// (2026-10-08 사용자: "타운 포털이 불필요하게 멀리 떨어져 있다 — 마을 가운데로". 전에는 서쪽 아래 17, 21 에서 주인마다 동쪽으로 2칸씩).
-// 화면 아래 = 월드 (+1, +1) · 화면 오른쪽 = (+1, −1). 왼쪽 자리는 보관함 곁을 피해 한 칸 아래로
+// NPC 간격 3칸 넘게. 막마다 다른 마을 (2026-10-08 퀄리티 2차 7단계 D4) — 맵은 maps.ts town1Rows ~ town4Rows
 const CAMP: TownSpots = {
-  spawn: [9, 17], wp: [15, 13], exits: [[44, 17]], portals: [[25, 19], [25, 14], [20, 20], [20, 14]],
-  // 들판 문: 웨이포인트의 화면 오른쪽(성문 쪽) 두 칸 — 처음 자리에서도 몇 걸음
-  fieldGate: [17, 11],
-  // 촌장은 처음 자리와 웨이포인트 사이 — (10, 23)은 첫 화면 왼쪽 아래 구석이라 체력 구슬 뒤에 가려 ! 만 보였다 (2026-12-22 검토 D2)
-  // 벼리기 장인은 대장장이 천막 앞 옆자리 (2026-10-23 사용자 요청 — 강화 · 벼리기 NPC 를 따로. NPC 간격 3칸 넘게 · 포털과 110px 넘게)
-  npcs: { merchant: [10, 9], smith: [22, 8], forger: [26, 8], gambler: [34, 9], stash: [18, 17], elder: [11, 13], captain: [34, 23], trial: [30, 20] },
+  plaza: [12, 13],
+  npcs: { merchant: [10, 9], smith: [22, 8], forger: [26, 8], gambler: [34, 9], stash: [21, 20], elder: [15, 21], captain: [34, 23] },
 }
-/**
- * 막마다 다른 마을 (2026-10-08 퀄리티 2차 7단계 D4 — 전에는 넷이 CAMP 배치를 같이 썼다). 맵은 maps.ts town2Rows ~ town4Rows.
- * 타운 포털은 모닥불 둘레(아래 · 오른쪽 · 왼쪽 · 위) · 들판 문은 웨이포인트의 화면 오른쪽(+2, −2) · NPC 는 천막 앞
- */
 const FOREST: TownSpots = {
-  spawn: [4, 18], wp: [21, 12], exits: [[24, 1]], portals: [[19, 18], [19, 14], [14, 19], [14, 14]],
-  fieldGate: [23, 10],
-  npcs: { merchant: [9, 17], smith: [15, 8], forger: [19, 8], gambler: [29, 8], stash: [17, 22], elder: [11, 23], captain: [32, 22], trial: [25, 21] },
+  plaza: [22, 11],
+  npcs: { merchant: [9, 17], smith: [15, 8], forger: [19, 8], gambler: [31, 8], stash: [21, 21], elder: [25, 19], captain: [32, 22] },
 }
 const SLUICE: TownSpots = {
-  spawn: [6, 19], wp: [22, 10], exits: [[44, 29]], portals: [[25, 22], [25, 17], [20, 23], [20, 17]],
-  fieldGate: [24, 8],
-  npcs: { merchant: [8, 9], smith: [20, 8], forger: [16, 8], gambler: [35, 9], stash: [17, 20], elder: [8, 22], captain: [35, 22], trial: [30, 19] },
+  plaza: [25, 6],
+  npcs: { merchant: [8, 9], smith: [19, 8], forger: [15, 8], gambler: [35, 9], stash: [20, 12], elder: [36, 12], captain: [35, 22] },
 }
 const LASTGATE: TownSpots = {
-  spawn: [23, 7], wp: [17, 15], exits: [[22, 32]], portals: [[25, 14], [25, 10], [20, 14], [20, 10]],
-  fieldGate: [19, 13],
-  npcs: { merchant: [17, 7], smith: [29, 7], forger: [25, 6], gambler: [7, 16], stash: [28, 12], elder: [39, 16], captain: [8, 19], trial: [29, 17] },
+  plaza: [20, 17],
+  npcs: { merchant: [17, 7], smith: [29, 7], forger: [25, 6], gambler: [7, 16], stash: [30, 21], elder: [23, 25], captain: [8, 19] },
 }
 const TOWNS: Record<number, TownSpots> = { 0: CAMP, 10: FOREST, 19: SLUICE, 28: LASTGATE }
+
+/**
+ * 3인칭으로 들어섰을 때 처음 볼 쪽 (라디안): 마을 = 출발 문 · 사냥터 = 들어온 데서 가장 먼 출구(보스 방은 보스)로 가는 길 앞쪽.
+ * 쿼터뷰에서 넘어오면 조준하던 쪽을 그대로 봐서, 들어서자마자 벽을 보고 서 있곤 했다 (2026-12-24)
+ */
+export function aheadAngle(area: number, map: GameMap, x: number, y: number): number {
+  const l = areaLayout(area, map)
+  const from = flowField(map, tileOf(map, { x, y }))
+  const to = isTown(area) ? l.exits[0] : [...l.exits, l.special].reduce((a, b) => (from[tileOf(map, b)] > from[tileOf(map, a)] ? b : a))
+  const field = flowField(map, tileOf(map, to))
+  const at = flowAhead(map, flowPath(map, field, x, y, 12), x, y) ?? to
+  return Math.atan2(at.y - y, at.x - x)
+}
 
 /**
  * 들판 문이 데려갈 곳 (2026-10-23 사용자: "그 막의 첫 맵 대신 웨이포인트를 연 가장 먼 지역으로"): 이 막에서 웨이포인트를 연
@@ -752,7 +755,7 @@ export function gateTarget(town: number, wps: number): number {
 export function townNpcs(area: number): { id: NpcId; x: number; y: number }[] {
   const t = TOWNS[area]
   if (!t) return []
-  return (Object.keys(t.npcs) as NpcId[]).map((id) => ({ id, x: t.npcs[id][0] * TILE + TILE / 2, y: t.npcs[id][1] * TILE + TILE / 2 }))
+  return [...Object.entries(t.npcs).map(([id, at]) => ({ id: id as NpcId, ...fromGate(at, 0, 0) })), { id: 'trial', ...fromGate(t.plaza, 3, 0) }]
 }
 
 /** p 곁의 NPC (없으면 null) */
@@ -772,8 +775,7 @@ export interface AreaLayout {
   /** 처음 들어올 때(웨이포인트가 없을 때) · 마을에서 되살아날 때 */
   spawn: Spot
   /**
-   * links 순서대로의 출구 자리와, 그 출구로 **들어왔을 때** 서는 자리. 마을은 맨 앞에 **들판 문**(gate — 웨이포인트 곁)이
-   * 하나 더 있다 — 같은 곳(첫 링크)으로 가고, 들판에서 돌아오면 그 앞에 선다(find 가 앞의 것을 고른다)
+   * links 순서대로의 출구 자리와, 그 출구로 **들어왔을 때** 서는 자리. 마을은 출발 문(gate) 하나 — 웨이포인트를 연 가장 먼 곳으로 간다
    */
   exits: (Spot & { to: number; arrive: Spot; gate?: boolean })[]
   wp: Spot | null
@@ -828,24 +830,16 @@ export function areaLayout(area: number, map: GameMap): AreaLayout {
   let out: AreaLayout
   const town = TOWNS[def.id]
   if (def.kind === 'town' && town) {
-    const at = ([x, y]: [number, number]): Spot => ({ x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 })
-    const exits: AreaLayout['exits'] = def.links.map((to, i) => {
-      const e = at(town.exits[i] ?? town.exits[0])
-      const d = walkField(map, tileOf(map, e))
-      return { ...e, to, arrive: nearSteps(map, d, 3) }
-    })
-    if (town.fieldGate && def.links.length > 0) {
-      const g = at(town.fieldGate)
-      exits.unshift({ ...g, to: def.links[0], arrive: nearSteps(map, walkField(map, tileOf(map, g)), 2), gate: true })
-    }
-    const wp = at(town.wp)
+    const g = fromGate(town.plaza, 0, 0)
+    const wp = fromGate(town.plaza, -3, 0)
+    const spawn = fromGate(town.plaza, 0, 5)
     out = {
-      spawn: at(town.spawn),
-      exits,
+      spawn,
+      exits: def.links.map((to) => ({ ...g, to, arrive: nearSteps(map, walkField(map, tileOf(map, g)), 2), gate: true })),
       wp,
       wpArrive: nearSteps(map, walkField(map, tileOf(map, wp)), 2),
-      special: at(town.spawn),
-      portals: town.portals.map(at),
+      special: spawn,
+      portals: [-1, 1, -3, 3].map((r) => fromGate(town.plaza, r, 3)),
     }
   } else {
     // 입구 모서리를 지역마다 바꾼다 (늘 왼쪽 위에서 오른쪽 아래로 가면 지역이 다 같아 보인다).
@@ -853,11 +847,11 @@ export function areaLayout(area: number, map: GameMap): AreaLayout {
     const arena = map.arena
     const entry = arena
       ? map.spawns.reduce((a, b) => ((b.x - arena.x) ** 2 + (b.y - arena.y) ** 2 > (a.x - arena.x) ** 2 + (a.y - arena.y) ** 2 ? b : a))
-      : (map.spawns[def.id % Math.max(1, Math.min(4, map.spawns.length))] ?? { x: map.pw / 2, y: map.ph / 2 })
+      : (map.ends?.entry ?? map.spawns[def.id % Math.max(1, Math.min(4, map.spawns.length))] ?? { x: map.pw / 2, y: map.ph / 2 })
     const dE = walkField(map, tileOf(map, entry))
     let far = -1
     for (let t = 0; t < dE.length; t++) if (Number.isFinite(dE[t]) && open3(map, t) && (far < 0 || dE[t] > dE[far])) far = t
-    const farS = far < 0 ? entry : center(far, map.w)
+    const farS = map.ends?.exit ?? (far < 0 ? entry : center(far, map.w))
     const dF = walkField(map, tileOf(map, farS))
     let mid = -1
     let midV = -1

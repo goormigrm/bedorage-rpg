@@ -7,8 +7,8 @@ import { createState, step } from '../src/core/sim'
 const idle = (): Input => ({ mx: 0, my: 0, aim: 0, buttons: 0, char: 0, aimDist: 0 })
 
 function walk(mx: number, my: number, ticks = 30): { dx: number; dy: number } {
-  const map = buildMap('crypt', 1, 81)
-  const s = createState({ area: 4, seed: 81, chars: ['chim'], noMonsters: true }, map)
+  const map = buildMap('crypt', 1, 99)
+  const s = createState({ area: 4, seed: 99, chars: ['chim'], noMonsters: true }, map)
   s.objects = []
   for (let t = 0; t < 3; t++) step(s, map, [idle()])
   const p = s.players[0]

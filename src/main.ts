@@ -4,6 +4,7 @@ import type { Session, SessionConfig } from './game/session'
 import { restoreFromMirror } from './game/save'
 import { openLobby } from './net/room'
 import { Lobby, NO_3D } from './ui/lobby'
+import { hit } from './net/stats'
 import { connect, handleOAuthRedirect, hasToken, setOnLoginDone } from './net/chzzk'
 import { loadStreamCfg, saveStreamCfg } from './game/stream'
 import { installDevKey } from './game/devmode'
@@ -50,6 +51,10 @@ window.addEventListener('beforeunload', (e) => {
   e.stopImmediatePropagation()
 })
 
+// 운영 기록 (net/stats.ts): 접속 한 번 · 게임 화면이 보이는 동안 1분마다
+hit('visit')
+setInterval(() => session?.playing && !document.hidden && hit('min'), 60_000)
+
 function showLobby(): void {
   session?.dispose()
   session = null
@@ -64,6 +69,7 @@ function showLobby(): void {
     onStart: (cfg: Omit<SessionConfig, 'onExit'>) => {
       lobby?.dispose()
       lobby = null
+      hit('play')
       startSession(cfg)
     },
   })

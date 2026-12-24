@@ -1,7 +1,6 @@
 // 이어진 세계 (GUIDE 5·12장): 마을에서 시작 · 출구로 건너가기 · 지역마다 따로 도는 sim · 웨이포인트 · 타운 포털 ·
 // 쓰러뜨린 보스 기억 · 얼린 지역 버리기 · 용병 따라오기 · 난입은 마을에서.
 import { describe, expect, it } from 'vitest'
-import { MAPS } from '../src/core/maps'
 import { BTN_FIRE, BTN_PORTAL, BTN_USE, CMD_QUEST, CMD_WAYPOINT, Input } from '../src/core/input'
 import { QUEST_ALL } from '../src/core/items'
 import { GameMap } from '../src/core/map'
@@ -268,18 +267,16 @@ describe('이어진 세계', () => {
     expect(s.portals.length).toBe(0)
   })
 
-  it('마을 쪽 포털 자리는 마을 가운데(모닥불 앞) — 넷 모두 트인 바닥 · 서로 · NPC 와 떨어져 있다', () => {
+  it('마을 쪽 포털 자리는 출발 광장 — 넷 모두 트인 바닥 · 서로 · NPC 와 떨어져 있다', () => {
     const { mapOf } = game(['chim'])
     for (const town of [0, 10, 19, 28]) {
       const map = mapOf(town)
       const tl = areaLayout(town, map)
       const spots = [0, 1, 2, 3].map((o) => townPortalSpot(tl, o)!)
-      // 모닥불 가운데 (마을마다 자리가 다르다 — 2026-10-08 D4 막마다 다른 마을)
-      const f = MAPS[map.id].fire!
-      const fire = { x: (f[0] + 1) * TILE, y: (f[1] + 1) * TILE }
+      const gate = tl.exits[0]
       for (const [i, a] of spots.entries()) {
-        // 모닥불에서 4.5칸 안 (전에는 서쪽 아래로 7칸 남짓 — 처음 자리 · 성문 사이 길에서 벗어나 있었다)
-        expect(Math.hypot(a.x - fire.x, a.y - fire.y)).toBeLessThan(4.5 * TILE)
+        // 출발 문 곁 (2026-12-24 — 나가는 문은 모두 한 광장에)
+        expect(Math.hypot(a.x - gate.x, a.y - gate.y)).toBeLessThan(6.5 * TILE)
         // 포털 자리와 포털로 와서 서는 자리(한 칸 앞)가 트인 바닥
         for (const [dx, dy] of [[0, 0], [TILE, TILE]]) {
           expect(map.tiles[Math.floor((a.y + dy) / TILE) * map.w + Math.floor((a.x + dx) / TILE)]).toBe(TILE_FLOOR)
@@ -390,12 +387,12 @@ describe('이어진 세계', () => {
       if (a.retired) continue
       for (const to of a.links) expect(AREAS[to].links).toContain(a.id)
       const l = areaLayout(a.id, mapOf(a.id))
-      expect(l.exits.filter((e) => !e.gate).length).toBe(a.links.length)
-      // 마을: 웨이포인트 곁 들판 문이 첫 링크로 간다 (성문보다 앞 — 돌아오면 그 앞에 선다)
+      expect(l.exits.length).toBe(a.links.length)
+      // 마을: 출발 문 하나 — 웨이포인트 곁
       if (a.kind === 'town') {
         expect(l.exits[0].gate).toBe(true)
         expect(l.exits[0].to).toBe(a.links[0])
-        expect(Math.hypot(l.exits[0].x - l.wp!.x, l.exits[0].y - l.wp!.y)).toBeLessThan(4 * TILE)
+        expect(Math.hypot(l.exits[0].x - l.wp!.x, l.exits[0].y - l.wp!.y)).toBeLessThan(5 * TILE)
       }
       if (a.wp) expect(l.wp).not.toBeNull()
     }

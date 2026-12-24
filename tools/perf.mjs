@@ -109,6 +109,8 @@ const gpuName = await page.evaluate(async (low) => {
   return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?'
 }, LOW)
 console.log('GPU:', gpuName, '· 분위기:', skin, LOW ? '· 가장 낮은 화질' : '', TPP ? '· 3인칭' : '')
+// 맵마다 무작위 대신 잴 모드 · 시점으로 (2026-12-24)
+await page.evaluate(([skin, fps]) => { window.__session.moodOf = () => ({ skin, fps }) }, [skin, TPP])
 if (TPP) {
   await page.keyboard.press('KeyB')
   await page.waitForFunction(() => window.__session.input.fps, null, { timeout: 10000 })

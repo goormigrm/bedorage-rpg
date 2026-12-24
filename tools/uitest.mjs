@@ -145,8 +145,8 @@ async function openGame(skin) {
   await page.waitForTimeout(300)
   await page.evaluate(() => {
     const p = window.__bd.state().players[window.__bd.me()]
-    p.x = 18 * 32 + 16
-    p.y = 17 * 32 + 16 + 30
+    p.x = 21 * 32 + 16
+    p.y = 20 * 32 + 16 + 30
   })
   await page.waitForTimeout(500)
   await page.keyboard.press('KeyF')
@@ -187,8 +187,8 @@ async function openGame(skin) {
   await page.evaluate(() => {
     const p = window.__bd.state().players[window.__bd.me()]
     p.quests[15] = 3
-    p.x = 30 * 32 + 16 + 30
-    p.y = 20 * 32 + 16
+    p.x = 15 * 32 + 16 + 30
+    p.y = 10 * 32 + 16
   })
   // 앞 시험의 Esc 두 번이 메뉴를 열어 두었으면 닫는다 (메뉴가 열려 있으면 F 가 NPC 창을 열지 않는다)
   if (await page.evaluate(() => !document.getElementById('overlay').hidden)) {
@@ -215,7 +215,7 @@ async function openGame(skin) {
     check(area >= 100, `열고 들어가기 — 시련 지역으로 간다 (지역 ${area})`)
 
     // 3인칭 조준 (2026-10-24 v1.10.17): 곁 · 뒤(카메라와 나 사이)에 붙은 괴물이 조준을 끌어가 캐릭터가 혼자 돌던 결함 — 시선과 30° 안
-    await page.keyboard.press('KeyB')
+    await page.evaluate(() => window.__session.setView(true)) // 던전에서는 B 를 받지 않는다 (2026-12-24)
     await page.waitForTimeout(1500)
     const turn = await page.evaluate(async () => {
       const S = window.__session
@@ -249,7 +249,7 @@ async function openGame(skin) {
       return Math.round(worst)
     })
     check(typeof turn === 'number' && turn < 30, `3인칭: 곁 · 뒤의 괴물이 조준을 끌어가지 않는다 (시선과 최대 ${turn}°)`)
-    await page.keyboard.press('KeyB')
+    await page.evaluate(() => window.__session.setView(false))
   }
 
   // 녹음 효과음 (2026-10-08 S4 — Kenney CC0 · public/sfx): 판에 들어오면 받아서 푼다 (묶음 19)
@@ -371,8 +371,21 @@ async function openGame(skin) {
   const f2 = await me()
   check(f2.area !== town, `다시 들판 (지역 ${f2.area})`)
 
-  // 3. 분위기 바꾸기(G) 왕복 — 하던 모드로 계속 도는 동안 뒤에서 준비하고, 다 되면 덮개 없이 넘어간다 (2026-12-24)
-  for (const want of [false, true]) {
+  // 3. 던전에서는 모드 · 시점이 맵마다 정해져 있다 — B · G 는 안내만 (2026-12-24)
+  const mood = () => page.evaluate(() => ({ fps: window.__session.input.fps, bright: window.__session.renderer.bright, want: window.__session.moodOf(window.__session.viewArea), sw: !window.__session.swcol.hidden }))
+  const m0 = await mood()
+  check(m0.fps === m0.want.fps && m0.bright === (m0.want.skin === 'bright') && !m0.sw, `들판의 모드 · 시점은 그 맵의 것 (${m0.want.skin} · ${m0.want.fps ? '3인칭' : '쿼터뷰'}) · 스위치는 숨는다`)
+  await page.keyboard.press('KeyB')
+  await page.keyboard.press('KeyG')
+  await page.waitForTimeout(500)
+  const m1 = await mood()
+  check(m1.fps === m0.fps && m1.bright === m0.bright && !(await page.evaluate(() => !!window.__session.skinJob)), '들판에서 B · G 는 바꾸지 않는다')
+  await useExit(await page.evaluate((town) => Math.max(0, window.__bd.layout().exits.findIndex((e) => e.to === town)), town))
+  await settle()
+  const b0 = (await mood()).bright
+
+  // 마을에서 분위기 바꾸기(G) 왕복 — 하던 모드로 계속 도는 동안 뒤에서 준비하고, 다 되면 덮개 없이 넘어간다 (2026-12-24)
+  for (const want of [!b0, b0]) {
     await page.keyboard.press('KeyG')
     const r = await page.evaluate(async () => {
       const S = window.__session
@@ -392,10 +405,13 @@ async function openGame(skin) {
   await page.keyboard.press('KeyG')
   await page.waitForTimeout(300)
   await page.keyboard.press('KeyG')
-  check(await page.evaluate(() => !window.__session.skinJob && !!document.querySelector('.skin-bright')), 'G 두 번 — 준비하다 그만두면 하던 모드 그대로')
+  check(await page.evaluate(() => !window.__session.skinJob && !!document.querySelector('.skin-bright')) === b0, 'G 두 번 — 준비하다 그만두면 하던 모드 그대로')
   const t0 = (await me()).tick
   await page.waitForTimeout(1000)
   check((await me()).tick > t0, '분위기를 바꾼 뒤에도 판이 돈다')
+
+  await useExit(0)
+  await settle()
 
   // 4. 함정 상자가 터진 상태(v1.10.41 — 저주받은 상자의 마지막 물결 · state.ts OBJ_CURSED = 4 · CURSE_WAVES = 3)를 곁에 놓는다 — 정예 무리가 덮친다
   const pack0 = await page.evaluate(() => {
@@ -404,9 +420,10 @@ async function openGame(skin) {
     s.objects.push({ id: 99001, kind: 4, x: p.x + 24, y: p.y, used: false, v: 3, t: -1, trap: true })
     return window.__bd.view().monsters.filter((m) => m.pack === 7000 + 99001).length
   })
-  await page.waitForTimeout(1200)
+  // 몇 틱이면 덮치지만, 이웃 맵을 짓는 셰이더 준비로 이 PC 의 크롬이 1초 넘게 서 있을 때가 있다
+  await page.waitForFunction(() => window.__bd.view().monsters.some((m) => m.pack === 7000 + 99001), null, { timeout: 10_000 }).catch(() => {})
   const pack1 = await page.evaluate(() => window.__bd.view().monsters.filter((m) => m.pack === 7000 + 99001).length)
-  if (pack1 === 0) console.log('    ', JSON.stringify(await me()))
+  if (pack1 === 0) console.log('    ', JSON.stringify(await me()), await page.evaluate(() => { const s = window.__bd.state(); return JSON.stringify([s.curArea, s.objects.find((o) => o.id === 99001), s.monsters.length, s.tick]) }))
   check(pack0 === 0 && pack1 > 0, `함정 상자가 터지면 무리가 덮친다 (${pack0} → ${pack1}마리)`)
 
   // 5. 쓰러졌다 일어나기: 혼자면 쓰러진 뒤 마을에서 일어난다

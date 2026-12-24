@@ -1230,7 +1230,7 @@ function patch24Scenes() {
     gatherBots()
   }
   // 장면 넘김: 지금 장을 붙잡고(hold) 다른 지역으로 — 준비가 끝나면 녹이며 연다
-  // skin: 'bright' · 'dark' — MODES 면 장면을 옮기며 모드를 바꾼다(게임의 G · 오른쪽 위 스위치와 같은 길 — session.switchSkin)
+  // skin: 'bright' · 'dark' — MODES 면 장면을 옮기며 모드를 바꾼다. 맵마다 무작위(2026-12-24) 대신 장면이 고른 모드 · 하던 시점으로
   const goto = (area, skin) => {
     dissolve(260)
     holding = true
@@ -1239,8 +1239,11 @@ function patch24Scenes() {
     inp().mouseDown.clear()
     ov.showcase = false
     ov.split = null
-    if ((MODES || TPPV) && skin && !!document.querySelector('.skin-bright') !== (skin === 'bright')) S().switchSkin()
+    const now = document.querySelector('.skin-bright') ? 'bright' : 'dark'
+    const want = (MODES || TPPV) && skin ? skin : now
+    S().moodOf = () => ({ skin: want, fps: inp().fps })
     if (st().players[0].area !== area) warpParty(area)
+    else if (want !== now) S().startSkinJob(want, false)
     if (REL === 4 && music.length) cue('hot', { style: skin, act: Math.min(3, Math.floor(area / 9.5)) })
     // 장면이 바뀌면 HTML UI 겹을 새로 찍는다 (로딩 덮개 · 바뀐 모드 색)
     uiDirty = true
@@ -1284,7 +1287,7 @@ function patch24Scenes() {
     }
     // 시점 바꾸기 (게임의 B 와 같은 길 — 알림 · 오른쪽 스위치 글도 바뀐다)
     const flip = () => {
-      S().toggleView()
+      S().setView(!inp().fps)
       if (inp().fps) inp().yaw = tppYaw()
       uiDirty = true
       uiAge = 99

@@ -19,7 +19,7 @@ import { areaLayout } from '../src/core/world'
 
 const idle = (): Input => ({ mx: 0, my: 0, aim: 0, buttons: 0, char: 0, aimDist: 0 })
 
-function field(seed = 61) {
+function field(seed = 99) {
   const map = buildMap('crypt', 1, seed)
   const s = createState({ area: 4, seed, chars: ['chim'], noMonsters: true }, map)
   s.objects = []
@@ -236,11 +236,12 @@ describe('전리품 · 경제', () => {
 
   // 2026-09-24 사용자: "보물 고블린은 실제 만나기도 전에 도망갔다고 뜬다 — 목격된 뒤에 도망가게"
   it('보물 고블린: 깨어 있어도 들키기 전(멀리 · 안 보임)에는 제자리 · 시계가 돌지 않는다 → 보이는 곳에서 마주치면 그때부터 도망', () => {
-    const { s, run } = field(67)
+    const { s, run } = field()
     const p = s.players[0]
     const g = makeMonster(s, GOBLIN_KIND, p.x + GOBLIN.seen + 200, p.y, 9997, 1)
     g.st = MS_CHASE
     s.monsters.push(g)
+    const p0 = { x: p.x, y: p.y }
     const x0 = g.x
     let gone = false
     for (let t = 0; t < GOBLIN.escape + 120 && !gone; t++) {
@@ -252,9 +253,10 @@ describe('전리품 · 경제', () => {
     expect(g.hp).toBeGreaterThan(0)
     expect(g.seen ?? 0).toBe(0)
     expect(Math.abs(g.x - x0)).toBeLessThan(2)
-    // 가까이(보이는 곳) — 들킨다 · 도망친다
-    p.x = g.x - 150
-    p.y = g.y
+    // 가까이(보이는 곳) — 들킨다 · 도망친다 (둘 다 입구 방의 트인 바닥으로)
+    p.x = p0.x
+    p.y = g.y = p0.y
+    g.x = p.x + 150
     run(60)
     expect(g.seen).toBe(1)
     expect(Math.hypot(g.x - p.x, g.y - p.y)).toBeGreaterThan(150)
@@ -340,7 +342,7 @@ describe('성장 · 전투 (D4)', () => {
       expect(merc.left).toBe(false)
       expect(p.gold).toBe(2000 - mercPrice(4))
       // 성문 밖으로 나가면(성문 곁에서 F) 따라온다
-      const gate = areaLayout(0, mapOf(0)).exits.find((e) => !e.gate)!
+      const gate = areaLayout(0, mapOf(0)).exits[0]
       p.x = gate.x
       p.y = gate.y
       p.exitLock = 0

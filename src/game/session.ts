@@ -13,7 +13,7 @@ import { StreamBadge, openStreamPanel } from '../ui/streamPanel'
 import { buildMap } from '../core/map'
 import { DEFAULT_MAP, MAPS, MapId, MapScale, scaleForPlayers } from '../core/maps'
 import { SUMMON_CAP, areaView, createState, dropPlayer, hashState, interpSnapshot, joinPlayer, joinSeat, partyLeader, snapshot, step, syncSandbags } from '../core/sim'
-import { ACTS, NPC_RANGE, actReached, areaDef, areaLayout, areaLevel, buildAreaMap, isTown, npcNear, questPoints, tierSheet, townNpcs, WAYPOINTS, wpBit } from '../core/world'
+import { ACTS, NPC_RANGE, actReached, aheadAngle, areaDef, areaLayout, areaLevel, buildAreaMap, isTown, npcNear, questPoints, tierSheet, townNpcs, WAYPOINTS, wpBit } from '../core/world'
 import { GameMap } from '../core/map'
 import { WaypointPanel } from '../ui/waypoints'
 import { QuestLog, TownPanel } from '../ui/town'
@@ -25,7 +25,8 @@ import { LORD_KIND, MONSTER_LIST, TIER_LABEL, isGiant } from '../core/monsters'
 import { SkillPanel } from '../ui/skilltree'
 import { CharSheet } from '../ui/charsheet'
 import { ChatBox, ChatLine, cleanChat } from '../ui/chat'
-import { Skin, asSkin, bt, isBright, loadViewPref, saveSkinPref, saveViewPref, setSkin, skinMap, withSkin } from './skin'
+import { areaMood } from './mood'
+import { Skin, asSkin, bt, isBright, loadViewPref, saveSkinPref, saveViewPref, setSkin, skin, skinMap, withSkin } from './skin'
 import './skinThemes'
 import './skinText'
 import { angleToRad } from '../core/fixedmath'
@@ -43,7 +44,7 @@ import { CtlMessage, LobbyLink, RoomLink, levelBlock } from '../net/room'
 import { banPeer, isBanned } from '../net/bans'
 import { GL_PIXELS, UiRect, VIEW_H, VIEW_W, setStageScale, setViewSize } from '../render/hud'
 import { worldDirToScreen } from '../render3d/camera'
-import { U, prepWorld } from '../render3d/world3d'
+import { U } from '../render3d/world3d'
 import { Renderer3D, VIEWER_TAG } from '../render3d/renderer3d'
 import { Sfx } from '../audio/sfx'
 import { LocalInput } from './localInput'
@@ -63,6 +64,8 @@ const PREP_RATIO = 10
 const PREP_START = 2500
 const PREP_SLOW_DT = 0.034
 const PREP_BACKOFF = 600
+/** 다른 모드로 지역에 들어서는 덮개 뒤에서 한 프레임에 쓰는 시간 (ms) — 락스텝이라 길면 모두가 기다린다 */
+const COVER_MS = 24
 
 const IDLE: Input = { mx: 0, my: 0, aim: 0, buttons: 0, char: 0 }
 
@@ -406,7 +409,7 @@ export class Session {
             <div class="sysbtns"><button class="btn secondary" id="btn-fs"${isTouchDevice() ? ' hidden' : ''}>전체 화면</button><button class="btn secondary" id="btn-mute">소리</button><button class="btn secondary" id="btn-lobby">로비로<kbd>${keyLabel('lobby')}</kbd></button></div>
             </div>
             <!-- 시점 · 모드 스위치는 오른쪽 위 퀘스트 칸 바로 아래 (2026-10-24 사용자) — 칸의 아래 끝을 따라간다 (frame — trackerBottom) -->
-            <div class="swcol"${this.arena ? ' hidden' : ''}><button class="btn secondary" id="btn-view"${isTouchDevice() ? ' hidden' : ''}></button><button class="btn secondary" id="btn-skin"></button></div>
+            <div class="swcol"${this.arena || !isTown(this.wantedArea()) ? ' hidden' : ''}><button class="btn secondary" id="btn-view"${isTouchDevice() ? ' hidden' : ''}></button><button class="btn secondary" id="btn-skin"></button></div>
             <div class="overlay" id="overlay" hidden><div class="box" id="overlay-box"></div></div>
           </div>
         </div>
@@ -427,6 +430,9 @@ export class Session {
     }
     this.applyKeys()
     this.viewArea = this.wantedArea()
+    // 던전 한가운데로 들어가면(난입 · 재접속) 처음부터 그 맵의 내 모드로
+    setSkin(this.skinFor(this.viewArea))
+    for (const m of this.maps.values()) skinMap(m)
     this.makeRenderer()
     this.renderer.canvas.addEventListener('webglcontextlost', this.onGlLost)
     this.renderer.canvas.addEventListener('webglcontextrestored', this.onGlBack)
@@ -566,7 +572,8 @@ export class Session {
     // 시점 스위치 (쿼터뷰 ↔ 1인칭 — 2026-10-24). 고른 시점은 다음 판에도 (터치 · 투기장은 쿼터뷰만)
     this.viewBtn = host.querySelector('#btn-view') as HTMLButtonElement
     this.viewBtn.onclick = () => this.toggleView()
-    this.input.fps = !this.arena && !isTouchDevice() && loadViewPref() === 'fps'
+    this.input.fps = !this.arena && !isTouchDevice() && (isTown(this.viewArea) ? loadViewPref() === 'fps' : this.moodOf(this.viewArea).fps)
+    this.lookAhead()
     this.syncViewBtn()
     const muteBtn = host.querySelector('#btn-mute') as HTMLButtonElement
     const syncMute = () => (muteBtn.innerHTML = `${this.sfx.muted ? '소리 꺼짐' : '소리 켜짐'}<kbd>${keyLabel('mute')}</kbd>`)
@@ -792,6 +799,7 @@ export class Session {
   }
   private onGlBack = (): void => {
     if (this.disposed) return
+    this.uncover()
     this.guard(() => this.renderer.restore())
     this.glLost = false
     this.canClose = false
@@ -857,18 +865,43 @@ export class Session {
    * 조준각 · 조준 거리 · 이동(1인칭은 시선 기준 자유 방향 ×100)이 그대로 실린다. 1인칭은 마우스를 화면에 가둔다(이 누름이 사용자 동작이라 바로 된다)
    */
   private toggleView(): void {
-    const on = !this.input.fps
-    this.input.fps = on
-    saveViewPref(on ? 'fps' : 'quarter')
-    if (on) {
+    if (!isTown(this.viewArea)) return this.sayMood()
+    this.setView(!this.input.fps)
+    saveViewPref(this.input.fps ? 'fps' : 'quarter')
+  }
+  /** 3인칭으로 들어섰으면 나아갈 쪽을 본다 */
+  private lookAhead(): void {
+    const me = this.state.players[this.cfg.localPlayer]
+    if (this.input.fps && me?.area === this.viewArea) this.input.yaw = aheadAngle(this.viewArea, this.map, me.x, me.y)
+  }
+  private setView(fps: boolean): void {
+    if (fps === this.input.fps) return
+    this.input.fps = fps
+    if (fps) {
       const me = this.state.players[this.cfg.localPlayer]
       if (me) this.input.yaw = angleToRad(me.aim)
       // 조금 내려다본다 (3인칭 카메라가 머리 위에서 앞 땅을 넓게 본다)
       this.input.pitch = -0.2
-      this.input.lockPointer()
-      this.renderer.notice(`🎯 3인칭 — 마우스로 둘러보기 · 오른쪽 버튼을 누르는 동안 1인칭 조준 · W 앞 · A · D 옆걸음 · ${keyLabel('view')} 로 쿼터뷰 · Esc 로 마우스 풀기`, '#9ad8ff', 5)
+      // 창이 열려 있으면 닫힐 때 가둔다 (syncUi · hideOverlay)
+      if (!this.input.uiOpen && this.overlay.hidden) this.input.lockPointer(true)
+      this.renderer.notice('🎯 3인칭 — 마우스로 둘러보기 · 오른쪽 버튼을 누르는 동안 1인칭 조준 · W 앞 · A · D 옆걸음 · Esc 로 마우스 풀기', '#9ad8ff', 5)
     } else if (document.pointerLockElement) this.unlockPointer()
     this.syncViewBtn()
+  }
+
+  /**
+   * 던전에서는 맵마다 모드 · 시점이 저절로 바뀐다 — 고르는 것은 마을에서만
+   * (2026-12-24 사용자: "게임하면서 B, G 버튼을 안 누르게 되네 — 맵마다 랜덤하게 · 버튼은 대기실에서만 · 같은 방에서도 플레이어마다 다 다르게")
+   */
+  private sayMood(): void {
+    this.renderer.notice('모드와 시점은 맵마다 저절로 바뀝니다 — 직접 고르는 것은 마을에서만', '#ffe2a0', 3)
+  }
+  private moodOf(area: number): { skin: Skin; fps: boolean } {
+    return areaMood(this.cfg.seed, area, this.cfg.localPlayer)
+  }
+  /** 그 지역에 들어설 때의 모드 (마을 · 투기장은 하던 그대로) */
+  private skinFor(area: number): Skin {
+    return this.arena || isTown(area) ? skin() : this.moodOf(area).skin
   }
 
   /**
@@ -876,30 +909,39 @@ export class Session {
    * (GL 맥락은 넘겨받는다).
    * 2026-12-23 사용자: "멀티에선 한 명이 그냥 멈춰 있는 걸로 보일 텐데" — 덮개 뒤에서 만들면 바꾸는 사람이 2 ~ 4초 서 있고, 그 PC 가 멈추는 동안
    * 락스텝의 모두가 같이 멈췄다(셋이서 0.9 ~ 2.7초). → 하던 모드로 계속 싸우는 동안 뒤에서 조금씩 만들고(skinSteps), 다 되면 그 자리에서 넘어간다.
-   * 준비 중에 다시 누르면 그만둔다 · 지역을 옮기면 그 덮개 뒤에서 바꾼다(syncView)
+   * 준비 중에 다시 누르면 그만둔다
    */
   private switchSkin(): void {
     // 시작 덮개가 아직 떠 있을 때 바꾸면 그 덮개가 임자를 잃고 영영 안 걷혔다 (2026-12-23 사진 찍다 겪음)
     if (this.arena || this.loadEl || this.glLost || this.renderer.covering || !this.renderer.ready) return
+    if (!isTown(this.viewArea)) return this.sayMood()
     if (this.skinJob) this.dropSkinJob()
     else {
       const to: Skin = isBright() ? 'dark' : 'bright'
-      this.skinJob = { to, area: this.viewArea, steps: this.skinSteps() }
+      this.startSkinJob(to, false)
       this.renderer.notice(to === 'bright' ? '☀ 철면수심 모드 준비 중 — 하던 대로 하면 곧 바뀝니다' : '🌙 무서운 모드 준비 중 — 하던 대로 하면 곧 바뀝니다', '#ffe2a0')
     }
     this.syncSkinBtn()
   }
 
-  /** 뒤에서 준비 중인 다음 분위기 */
-  private skinJob: { to: Skin; area: number; steps: Generator<void, void>; next?: Renderer3D } | null = null
+  /**
+   * 뒤에서 준비 중인 다른 모드의 렌더러 — 다 되면 넘어간다. cover = 다른 모드의 지역에 막 들어섰다: 앞 렌더러는 덮개만 그리고
+   * 준비에 몰아서 쓴다 (syncView) · 아니면 마을에서 G (하던 대로 그리는 동안 조금씩)
+   */
+  private skinJob: { to: Skin; cover: boolean; steps: Generator<void, void>; next?: Renderer3D } | null = null
   /** 이번 프레임의 draw 인자 (뒤에서 준비하는 렌더러도 같은 판을 그린다) */
   private drawArgs!: Parameters<Renderer3D['draw']>
 
-  private *skinSteps(): Generator<void, void> {
-    yield* prepWorld(this.map)
+  private startSkinJob(to: Skin, cover: boolean): void {
+    this.dropSkinJob()
+    this.skinJob = { to, cover, steps: this.skinSteps(this.map, to) }
+  }
+
+  private *skinSteps(map: GameMap, to: Skin): Generator<void, void> {
+    while (this.renderer.prebuildStep(map, to)) yield
     // 화질을 바꾸는 중이면 그것부터 — 그림자 · 후처리 설정은 두 렌더러가 같이 쓴다
-    while (this.renderer.qualityBusy) yield
-    const next = new Renderer3D(this.stage, this.map, this.renderer, true)
+    while (this.renderer.qualityBusy && !this.renderer.waiting) yield
+    const next = new Renderer3D(this.stage, map, this.renderer, true)
     this.skinJob!.next = next
     this.hookRenderer(next)
     const q = GFX_STEPS[this.gfx.level]
@@ -917,8 +959,7 @@ export class Session {
   private stepSkin(): void {
     const j = this.skinJob
     if (!j) return
-    if (j.area !== this.viewArea) return this.dropSkinJob()
-    // 잔걸음(바닥 섞기 지도)은 한 프레임에 몇 ms 만큼 몰아서
+    // 잔걸음(바닥 섞기 지도)은 한 프레임에 몇 ms 만큼 몰아서 · 덮개 뒤에서는 넉넉히
     const t0 = performance.now()
     let done = false
     // 맵은 베끼지 않고 색 표만 잠깐 바꿔 준다 — 길 · 문 자리가 맵 객체에 매여 있어(core/world layouts), 베낀 맵으로 지으면 길이 사라졌다
@@ -927,11 +968,12 @@ export class Session {
       withSkin(j.to, () => {
         skinMap(map)
         do done = !!j.steps.next().done
-        while (!done && !j.next && performance.now() - t0 < 4)
+        while (!done && performance.now() - t0 < (j.cover ? COVER_MS : j.next ? 0 : 4))
       })
     } catch (e) {
       // 준비가 실패해도 하던 모드로 계속 간다
       this.dropSkinJob()
+      this.uncover()
       this.syncSkinBtn()
       reportError(e)
       return
@@ -940,11 +982,11 @@ export class Session {
     }
     if (!done) return
     this.skinJob = null
-    this.applySkin(j.to)
+    if (!j.cover) this.applySkin(j.to, true)
     this.renderer = j.next!
-    this.renderer.front()
+    this.renderer.front(j.cover)
     this.applyGfxLevel()
-    this.areaBanner()
+    if (!j.cover) this.areaBanner()
   }
 
   private dropSkinJob(): void {
@@ -953,34 +995,29 @@ export class Session {
     next?.abort()
   }
 
-  private applySkin(s: Skin): void {
+  /** 덮개 뒤에서 짓던 것을 못 쓰게 됐다 — 하던 모드 그대로 새 지역에 들어선다 */
+  private uncover(): void {
+    if (!this.renderer.waiting) return
+    this.renderer.waiting = false
+    this.applySkin(this.renderer.bright ? 'bright' : 'dark')
+    this.renderer.setMap(this.map)
+    this.areaBanner()
+  }
+
+  /** save = 내가 고른 것 (맵마다 저절로 바뀐 것은 적지 않는다) */
+  private applySkin(s: Skin, save = false): void {
     setSkin(s)
-    saveSkinPref(s)
-    // 방장이 바꾸면 나중에 난입하는 사람 · 방 목록도 그 분위기로
-    if (this.isHost) {
-      this.cfg.skin = s
-      if (this.cfg.roomInfo) this.cfg.roomInfo.skin = s
+    if (save) {
+      saveSkinPref(s)
+      // 방장이 바꾸면 나중에 난입하는 사람 · 방 목록도 그 분위기로
+      if (this.isHost) {
+        this.cfg.skin = s
+        if (this.cfg.roomInfo) this.cfg.roomInfo.skin = s
+      }
     }
     for (const m of this.maps.values()) skinMap(m)
     this.sfx.setBgmStyle(s)
     this.syncSkinBtn()
-  }
-
-  /** 준비 중에 지역을 옮겼다: 어차피 덮이는 동안이니 새 지역을 처음부터 새 분위기로 짓는다 */
-  private switchCovered(s: Skin): void {
-    this.dropSkinJob()
-    this.applySkin(s)
-    const { mapOpen, sayScale } = this.renderer
-    this.makeRenderer(this.renderer)
-    this.renderer.mapOpen = mapOpen
-    this.renderer.sayScale = sayScale
-    this.applyGfxLevel()
-    // 캔버스가 UI 아래에 오도록 UI 를 다시 맨 뒤로
-    this.stage.appendChild(this.stage.querySelector('.game-ui') as HTMLElement)
-    this.renderer.setMap(this.map)
-    // 새 렌더러도 시작 준비(prepareStart)를 거쳐야 그린다 — 그동안 로딩 화면 (다음 프레임이 준비를 부르고 끝나면 걷는다)
-    this.prepStarted = false
-    this.showLoading(s === 'bright' ? '☀ 철면수심 모드로 바꾸는 중…' : '🌙 무서운 모드로 바꾸는 중…')
   }
 
   /** 지역의 맵 (없으면 만든다) */
@@ -1066,7 +1103,7 @@ export class Session {
         return true
       }
     }
-    for (const t of targets) if (this.renderer.prebuildStep(this.mapOf(t))) return true
+    for (const t of targets) if (this.renderer.prebuildStep(this.mapOf(t), this.skinFor(t))) return true
     return this.renderer.prepStep()
   }
 
@@ -1075,8 +1112,20 @@ export class Session {
     const want = this.wantedArea()
     if (want === this.viewArea) return
     this.viewArea = want
-    if (this.skinJob) this.switchCovered(this.skinJob.to)
-    else this.renderer.setMap(this.map)
+    const to = this.skinFor(want)
+    this.dropSkinJob()
+    if (to !== skin()) this.applySkin(to)
+    this.renderer.waiting = (to === 'bright') !== this.renderer.bright
+    if (this.renderer.waiting) {
+      // 다른 모드의 렌더러로 넘어간다: 덮개 뒤에서 짓는다 (stepSkin)
+      this.renderer.wait()
+      this.startSkinJob(to, true)
+      // 화질을 바꾸던 중이면 기다리지 않고 바로
+      this.applyGfxLevel()
+    } else this.renderer.setMap(this.map)
+    if (!this.arena && !isTown(want) && !this.touch) this.setView(this.moodOf(want).fps)
+    this.lookAhead()
+    if (this.swcol) this.swcol.hidden = this.arena || !isTown(want)
     if (!this.arena) {
       const ad = areaDef(want)
       this.sfx.setArea(ad.act, ad.kind === 'town')
@@ -1094,9 +1143,9 @@ export class Session {
     const tag = t > 0 ? `${TIER_LABEL[t]} · ` : ''
     const sub = a.kind === 'town'
         ? `${tag}${a.act + 1}막 · ${a.lore ?? '안전지대'}`
-        : `${tag}지역 레벨 ${areaLevel(a.id, t)}${a.lore ? ` · ${a.lore}` : ''}`
+        : `${isBright() ? '☀ 철면수심 모드' : '🌙 무서운 모드'}${this.touch ? '' : this.moodOf(a.id).fps ? ' · 3인칭' : ' · 쿼터뷰'} · ${tag}지역 레벨 ${areaLevel(a.id, t)}${a.lore ? ` · ${a.lore}` : ''}`
     this.renderer.banner(a.name, sub)
-    this.renderer.areaCard(a.name, sub, a.links.map((id) => areaDef(id).map))
+    this.renderer.areaCard(a.map, a.name, sub, a.links.map((id) => areaDef(id).map))
   }
 
   /** 곁에서 싸우는 괴물이 있나 (웨이포인트 창을 열지 말지 — 2026-09-25) */
@@ -2595,9 +2644,6 @@ export class Session {
     // 창 · 메뉴가 열려 있으면 어디서나 진짜 커서 (3인칭은 조준점을 숨긴다 — 둘이 따로 보이지 않게)
     const uiShown = this.input.uiOpen || !this.overlay.hidden
     this.stage.parentElement?.classList.toggle('ui-open', uiShown)
-    this.renderer.fpsPlayer = this.input.fps && spec < 0 ? lp : -1
-    this.renderer.fpsYaw = this.input.yaw
-    this.renderer.fpsPitch = this.input.pitch
     this.drawArgs = [this.prev, view, alpha, dt, {
       showHud: true,
       localPlayer: lp,
@@ -2623,6 +2669,9 @@ export class Session {
       itemsHeld: this.input.itemsHeld && !this.arena,
     }]
     this.stepSkin()
+    this.renderer.fpsPlayer = this.input.fps && spec < 0 ? lp : -1
+    this.renderer.fpsYaw = this.input.yaw
+    this.renderer.fpsPitch = this.input.pitch
     this.renderer.draw(...this.drawArgs)
     // 시점 · 모드 스위치를 퀘스트 칸 바로 아래로 (칸 높이는 퀘스트 줄 수에 따라 바뀐다)
     const tb = this.renderer.hud.d4.trackerBottom

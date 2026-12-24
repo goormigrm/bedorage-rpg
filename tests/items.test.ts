@@ -15,8 +15,8 @@ const idle = (): Input => ({ mx: 0, my: 0, aim: 0, buttons: 0, char: 0, aimDist:
 const cmd = (c: number, arg: number): Input => ({ ...idle(), cmd: c, arg })
 
 function ready(chars: ('chim' | 'magic' | 'cheolmyeon')[], sheets?: ReturnType<typeof emptySheet>[], deathRule: 0 | 1 | 2 = 0) {
-  const map = buildMap('crypt', 1, 9)
-  const s = createState({ area: 4, seed: 9, chars, noMonsters: true, sheets, deathRule }, map)
+  const map = buildMap('crypt', 1, 99)
+  const s = createState({ area: 4, seed: 99, chars, noMonsters: true, sheets, deathRule }, map)
   for (let i = 0; i < COUNTDOWN_TICKS + 1; i++) step(s, map, chars.map(idle))
   return { s, map }
 }

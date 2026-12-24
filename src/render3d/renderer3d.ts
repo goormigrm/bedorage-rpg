@@ -7,7 +7,7 @@ import { CHARACTERS, headHitScale } from '../core/characters'
 import { inZone, zoneEscape } from '../core/bosszone'
 import { angleToRad } from '../core/fixedmath'
 import { GameMap, SANDBAG_HP, TILE, TILE_CRATE, TILE_FLOOR, TILE_SANDBAG, TILE_WALL, rayBlocked } from '../core/map'
-import { flowField, flowStep } from '../core/flow'
+import { flowAhead, flowField, flowPath } from '../core/flow'
 import { CURSE_WAVES, DASH_GRACE, DASH_TICKS, GameState, MS_WINDUP, OBJ_CHEST, OBJ_CURSED, OBJ_GOLDCHEST, OBJ_SECRET, OBJ_SHRINE, OBJ_URN, SHRINE_NAMES, PLAYER_RADIUS, Monster, PlayerState, REVIVE_TICKS, SimEvent, ZONE_ACID, ZONE_FUSE, ZONE_BURN, ZONE_ECHO, ZONE_TRAP, ZONE_VORTEX, ZONE_WARN, ZS_CIRCLE, ZS_CONE, ZS_LINE, ZS_RING, Zone, isEnemy, isTeamMatch } from '../core/state'
 import { FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_PARTYDR, FX_RATE, FX_SNIPE, FX_WHIRL, SkillId, skillShout } from '../core/skills'
 import { ACID, BOSS_PATS, EA_SHIELD, LORD, MONSTER_LIST, MonsterDef, PAT, QUEEN, affixNames, bodyR, fromBehind, isBossLike, isGiant, shieldUp } from '../core/monsters'
@@ -36,7 +36,7 @@ registerText(BOSS_INTRO, 'butcher', '무궁화 운동장의 술래 — 움직이
 registerText(BOSS_INTRO, 'queen', '벌집 궁전의 여왕벌 — 꿀단지를 지키러 깨어났다')
 registerText(BOSS_INTRO, 'warden', '규칙을 지키는 진행요원 반장 — 반칙하면 바로 탈락이다')
 registerText(BOSS_INTRO, 'lord', '마지막 게임의 주최자 — 파티 드래곤이 기다린다')
-import { ACTS, AREAS, NPC_NAMES, QUESTS, RIFT_TEXT, RIFT_TICKS, actBossQuest, actPackKinds, areaDef, areaLayout, areaLevel, areaPath, elderMarks, gateTarget, isRift, isTown, questGuide, townNpcs } from '../core/world'
+import { ACTS, AREAS, NPC_NAMES, QUESTS, RIFT_TEXT, RIFT_TICKS, actBossQuest, actPackKinds, areaDef, areaLayout, areaLevel, areaPath, elderMarks, gateTarget, isRift, isTown, questGuide, townNpcs, WAYPOINTS, wpBit } from '../core/world'
 import { gateOpen, townPortalSpot } from '../core/sim'
 import { SPRITE_NEAR, SpriteFx } from './spritefx'
 import { allyGood } from '../core/palette'
@@ -72,7 +72,7 @@ import { drawCover, preloadArt } from '../render/art'
 import { BloodDecals, SCORCH, SPLAT_DROPS, SPLAT_POOL, SPLAT_SPRAY } from './blood'
 import { freeScene, sceneParts } from './free'
 import { DARK_VIEW_TILES, DON_DARK, DON_SHAKE } from '../core/donate'
-import { bt, isBright, registerText } from '../game/skin'
+import { type Skin, bt, isBright, registerText, skinMap, withSkin } from '../game/skin'
 import type { Tomb } from '../game/stream'
 import { Item, RARITY_COLORS, RARITY_NAMES, SLOT_ARMOR, SLOT_HELM, SLOT_RING, SLOT_WEAPON, WEAPON_IDS, itemColor, itemName, meatOf } from '../core/items'
 import { drawFlashBar, drawGhostBar, hpGhost } from '../render/hpGhost'
@@ -346,7 +346,9 @@ export class Renderer3D {
   /** 회복 구슬 (id → 빛나는 구). 디아블로의 붉은 체력 구슬 */
   private globeMeshes = new Map<number, THREE.Group>()
   /** 몬스터 (인스턴스 렌더) */
-  private monsterView = new MonsterView()
+  private monsterView: MonsterView
+  /** 다른 모드의 괴물 모형 — 그 모드로 돌아갈 때 다시 쓴다 (버리면 바꿀 때마다 덮개 뒤에서 2 ~ 5초씩 다시 구웠다) */
+  private spare?: MonsterView
   /** 마지막으로 그린 판 (조준점 — aimPoint) */
   private lastCurr: GameState | null = null
   /** 시야 밖이라 숨긴 몬스터 id · 경계에서 깜빡이지 않게 남은 시간 */
@@ -391,7 +393,7 @@ export class Renderer3D {
   private giantLight = new THREE.PointLight(0xffb48c, 0, 30, 1.1)
   /** 3인칭 하늘 — ☀ 낮 하늘 · 🌙 달 · 달빛 구름 (2026-10-25 사용자: "아예 검은 하늘보다는 달과 달에 비친 구름") */
   /** 이 렌더러의 모드 — 뒤에서 준비하는 동안(bgStep) 늦게 오는 콜백(괴물 모델 도착)도 제 모드로 셈하게 붙박는다 */
-  private readonly bright = isBright()
+  readonly bright = isBright()
   private readonly sky: Sky | null = new Sky(!this.bright)
   /** 스킬 연출: 땅의 무대(스포트라이트) · 던진 수류탄 · 버프 고리 */
   private zoneMeshes = new Map<number, THREE.Group>()
@@ -598,9 +600,9 @@ export class Renderer3D {
    *   컴파일은 본 장면이 아니라 빛만 둔 컴파일 전용 장면(`warmScene`)에 대고 한다 — 본 장면에 대고 하면 그때마다
    *   본 장면의 빛 상태가 바뀌어 화면의 모든 재질이 셰이더를 다시 골랐다.
    */
-  private prebuilt = new Map<GameMap, { world: World3D; vision: Vision }>()
+  private prebuilt = new Map<GameMap, { world: World3D; vision: Vision; bright: boolean }>()
   /** 만드는 중인 지역 (한 걸음씩 — prebuildGen) */
-  private prebuilding = new Map<GameMap, Generator<void, void>>()
+  private prebuilding = new Map<GameMap, { bright: boolean; gen: Generator<void, void> }>()
   /** 빛 수 맞추기용 빈 점광원 (세기 0 · 멀리) */
   private lightPads: THREE.PointLight[] = []
   /** 지금 맞춰 둔 점광원 수 (padLights) */
@@ -707,7 +709,9 @@ export class Renderer3D {
     behind = false,
   ) {
     this.map = map
+    this.monsterView = prev?.spare ?? new MonsterView()
     if (prev) {
+      prev.spare = undefined
       this.canvas = prev.canvas
       this.renderScale = prev.renderScale
       if (!behind) prev.hud.canvas.remove()
@@ -749,10 +753,11 @@ export class Renderer3D {
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, VIEW_W / VIEW_H, 0.5, 140)
     this.setAir(map)
     if (this.sky) this.scene.add(this.sky.mesh)
-    this.world = buildWorld(map)
+    const pre = prev?.takePrebuilt(map, this.bright)
+    this.world = pre?.world ?? buildWorld(map)
     fogStructures(this.world.group)
     this.scene.add(this.world.group)
-    this.vision = new Vision(map)
+    this.vision = pre?.vision ?? new Vision(map)
     this.scene.add(this.vision.group)
     this.scene.add(this.monsterView.group)
     // 거대한 막 보스의 걸음마다 발밑 먼지 (2026-11-13 2차 — 4배 몸이 소리 없이 미끄러지듯 걸었다 · 연기 묶음이라 그리기 호출은 그대로)
@@ -996,6 +1001,7 @@ export class Renderer3D {
 
   /** 새 판(새 맵)으로 교체 */
   setMap(map: GameMap): void {
+    this.nav = null // 떠나온 지역의 길
     this.emotes.clear()
     this.says.clear()
     // 핏자국 · 시체는 떠나온 지역 것 — 새 지역 바닥에 남지 않게.
@@ -1015,11 +1021,10 @@ export class Renderer3D {
     this.afterCompiles(() => old.forEach((d) => d.dispose()))
     this.map = map
     // 만들다 만 것이면 남은 걸음을 지금 끝낸다 (한 일은 그대로 쓴다)
-    const gen = this.prebuilding.get(map)
-    if (gen) for (let r = gen.next(); !r.done; r = gen.next());
+    const job = this.prebuilding.get(map)
+    if (job?.bright === this.bright) for (let r = job.gen.next(); !r.done; r = job.gen.next());
     this.prebuilding.clear()
-    const pre = this.prebuilt.get(map)
-    this.prebuilt.delete(map)
+    const pre = this.takePrebuilt(map, this.bright)
     this.world = pre ? pre.world : buildWorld(map)
     fogStructures(this.world.group)
     this.scene.add(this.world.group)
@@ -1039,7 +1044,7 @@ export class Renderer3D {
     this.gradeSnap = true
     // 새 지역의 셰이더를 **페이드 동안 비동기로** 컴파일한다 — 미리 만들지 못한 지역(던전에서 곧장 넘어온 곳)은 첫 장면에서 셰이더 십여 개를
     // 한꺼번에 컴파일해 1초 넘게 멈췄다(2026-10-08 계측: gl.render 1188ms · 프로그램 97 → 110). 끝날 때까지(늦어도 2.5초) 3D 를 그리지 않고 어둡게 둔다
-    const job = ++this.areaJob
+    const area = ++this.areaJob
     this.fpsPrep = 'none'
     this.areaCompiling = true
     // 컴파일이 끝나도 바로 걷지 않는다: 텍스처를 올리고 몇 장을 덮개 뒤에서 그려 본 뒤 매끄러우면 걷는다 (areaHold — 2026-10-17 사용자:
@@ -1050,7 +1055,7 @@ export class Renderer3D {
     this.warmGood = 0
     this.holdMin = Infinity
     const done = () => {
-      if (this.areaJob !== job) return
+      if (this.areaJob !== area) return
       this.areaCompiling = false
       // 망이 느려 모형을 늦게 받았어도 데울 틈은 남긴다 — 들어선 때부터 재면 덮개가 준비 없이 걷혀 첫 장면이 1초 멈췄다 (2026-12-23 브라우저 넷 계측)
       this.holdEnd = performance.now() + HOLD_MAX
@@ -1080,6 +1085,8 @@ export class Renderer3D {
         for (const t of old.texUsed.keys()) if (!this.texUsed.has(t)) t.dispose()
       }),
     )
+    old.scene.remove(old.monsterView.group)
+    this.spare = old.monsterView
     old.dispose(true)
     this.takeRigs()
   }
@@ -1138,8 +1145,8 @@ export class Renderer3D {
   /** 지역을 옮길 때 덮는 그림 · 이름 (없으면 검은 화면 — 투기장) */
   private card: { art: string; title: string; sub: string } | null = null
   /** 들어선 지역의 덮개 그림과 이름을 정한다 · next = 이웃 지역의 맵 (그림을 미리 받는다) */
-  areaCard(title: string, sub: string, next: string[]): void {
-    this.card = { art: placeArt(this.map.id), title, sub }
+  areaCard(map: string, title: string, sub: string, next: string[]): void {
+    this.card = { art: placeArt(map), title, sub }
     for (const id of next) preloadArt(placeArt(id))
   }
 
@@ -1182,7 +1189,14 @@ export class Renderer3D {
 
   /** 지역을 옮긴 뒤 화면을 덮고 있는 중 (셰이더 컴파일 · 준비) — 세션이 입력에 BTN_LOADING 으로 실어 판에 알린다 */
   get covering(): boolean {
-    return this.areaCompiling || this.areaHold
+    return this.waiting || this.areaCompiling || this.areaHold
+  }
+  /** 새 지역을 다른 모드로 짓는 동안: 덮개만 그린다 (session.syncView → 다 되면 front) */
+  waiting = false
+  wait(): void {
+    this.waiting = true
+    this.holdAt = performance.now()
+    this.hud.clearNotices()
   }
   private holdAt = 0
   private holdEnd = 0
@@ -1193,7 +1207,7 @@ export class Renderer3D {
 
   /** 덮개를 쥐어야 할 준비가 남았나 */
   private holdNeeds(): boolean {
-    return this.prepJobs.length > 0 || this.undrawn.length > 0 || (!!this.lastCurr && this.lastCurr.mode === 'dungeon' && !isTown(this.lastCurr.curArea) && this.monsterView.busy())
+    return this.prepJobs.length > 0 || this.undrawn.length > 0 || (!!this.lastCurr && this.lastCurr.mode === 'dungeon' && !isTown(this.lastCurr.curArea) && this.monsterView.busy(new Set(this.lastCurr.monsters.map((m) => m.kind))))
   }
 
   /** 장면 재질의 텍스처를 모두 GPU 로 올린다 (이미 올린 것은 three 가 건너뛴다) */
@@ -1237,17 +1251,22 @@ export class Renderer3D {
    * 다음 지역을 미리 만드는 **한 걸음** (마을에서 — session.idlePrep). 한 일이 있으면 true, 다 만들었으면 false.
    * 걸음: 세계 → 시야 덮개. 텍스처 올리기 · 셰이더 컴파일은 준비 줄(prepJobs)에 세운다.
    */
-  prebuildStep(map: GameMap): boolean {
-    if (map === this.map || this.prebuilt.has(map)) return false
-    let gen = this.prebuilding.get(map)
-    if (!gen) {
-      gen = this.prebuildGen(map)
-      this.prebuilding.set(map, gen)
-    }
+  prebuildStep(map: GameMap, s: Skin): boolean {
+    const bright = s === 'bright'
+    if ((map === this.map && bright === this.bright) || this.prebuilt.get(map)?.bright === bright) return false
+    let job = this.prebuilding.get(map)
+    if (job?.bright !== bright) this.prebuilding.set(map, (job = { bright, gen: this.prebuildGen(map) }))
     // 잔걸음(바닥 섞기 지도)은 한 번에 몇 ms 만큼 몰아서
     const t0 = performance.now()
     let done = false
-    while (!(done = !!gen.next().done) && performance.now() - t0 < 3);
+    try {
+      withSkin(s, () => {
+        skinMap(map)
+        while (!(done = !!job.gen.next().done) && performance.now() - t0 < 3);
+      })
+    } finally {
+      skinMap(map)
+    }
     if (done) this.prebuilding.delete(map)
     return true
   }
@@ -1257,9 +1276,21 @@ export class Renderer3D {
     fogStructures(world.group)
     yield
     const vision = new Vision(map)
-    this.prebuilt.set(map, { world, vision })
+    const old = this.prebuilt.get(map)
+    if (old) this.dropPrebuilt(old)
+    const bright = isBright()
+    this.prebuilt.set(map, { world, vision, bright })
+    // 다른 모드의 것은 그 모드의 렌더러가 데운다
+    if (bright !== this.bright) return
     this.queueWarm(world.group)
     this.queueWarm(vision.group)
+  }
+
+  private takePrebuilt(map: GameMap, bright: boolean): { world: World3D; vision: Vision } | undefined {
+    const p = this.prebuilt.get(map)
+    if (p?.bright !== bright) return undefined
+    this.prebuilt.delete(map)
+    return p
   }
 
   private dropPrebuilt(p: { world: World3D; vision: Vision }): void {
@@ -1394,7 +1425,7 @@ export class Renderer3D {
       void done.then(() => this.undrawn.push({ one, of: job.obj }))
       if ((programs?.length ?? 0) > p0) {
         // 덮개 뒤에서는 기다리며 하나씩 할 까닭이 없다 — 하나씩이면 🌙 ↔ ☀ · 새 지역 덮개가 셰이더 75개 × 60ms 로 4 ~ 5초였다 (2026-10-23 계측)
-        const par = this.areaHold && this.gl.extensions.has('KHR_parallel_shader_compile') ? WARM_PAR : 1
+        const par = (this.areaHold || this.retired?.waiting) && this.gl.extensions.has('KHR_parallel_shader_compile') ? WARM_PAR : 1
         if (++this.warmBusy >= par) this.warmUntil = t0 + 3000
         void done.finally(() => {
           this.warmBusy--
@@ -1783,19 +1814,30 @@ export class Renderer3D {
     }
   }
 
-  /** 뒤에서 준비한 렌더러가 화면을 넘겨받는다. HUD(알림 · 연속 처치) · 말풍선 · 경고는 이어서 쓴다 */
-  front(): void {
+  /**
+   * 뒤에서 준비한 렌더러가 화면을 넘겨받는다. HUD(알림 · 연속 처치) · 말풍선 · 경고는 이어서 쓴다.
+   * cover = 새 지역에 들어서는 중 — 말풍선은 두고 오고, 덮개는 진짜 판을 몇 장 매끄럽게 그릴 때까지 쥔다 (setMap 과 같은 규칙)
+   */
+  front(cover = false): void {
     const old = this.retired
     if (!old) return
     ;[this.hud, old.hud] = [old.hud, this.hud]
-    this.says = old.says
-    this.emotes = old.emotes
-    this.ultWarn = old.ultWarn
-    this.donWarn = old.donWarn
     this.mapOpen = old.mapOpen
     this.sayScale = old.sayScale
     this.useTone()
     this.gradeSnap = true
+    if (cover) {
+      this.card = old.card
+      this.fade = { t: 0.45, max: 0.45, rgb: '0,0,0' }
+      this.areaHold = true
+      this.holdAt = old.holdAt
+      this.holdEnd = performance.now() + HOLD_MAX
+      return
+    }
+    this.says = old.says
+    this.emotes = old.emotes
+    this.ultWarn = old.ultWarn
+    this.donWarn = old.donWarn
     // 툭 바뀌지 않게 짧게 밝아진다
     this.fade = { t: 0.3, max: 0.3, rgb: this.bright ? '255,255,255' : '0,0,0' }
     this.endHold()
@@ -3107,6 +3149,7 @@ export class Renderer3D {
     this.lastCurr = curr
     // 덮개는 늦어도 HOLD_MAX — 그리기보다 먼저 본다 (그리기가 거듭 실패하면 덮개가 영영 안 걷혔다)
     if (this.areaHold && !this.areaCompiling && this.ready && performance.now() > this.holdEnd) this.endHold()
+    if (this.waiting) return this.drawCard(1)
     // 빛 상한으로 지난 프레임에 끈 빛을 먼저 되살린다 — 그 뒤 각자(등불 · 장판 …)가 제 켜짐을 정하고, padLights 가 다시 잰다
     for (const l of this.capped) l.visible = true
     this.capped.length = 0
@@ -3290,7 +3333,7 @@ export class Renderer3D {
       // 옆으로 흩어지는 것(dx)은 화면 가로로 — 맵 x 에 더하면 쿼터뷰에서 오른쪽 아래로 흘러 숫자마다 뜨는 높이가 달랐다
       return { x: p.x + (t.sx ?? 0) + (t.dx ?? 0) * 40 * (1 - k), y: p.y, text: t.text, k, color: t.color, big: t.big, scale: 1 + (t.pop ?? 0.8) * Math.max(0, (k - 0.72) / 0.28) }
     })
-    if (opts.showHud) this.drawFloorNav(curr, opts.localPlayer)
+    this.updateNav(curr, opts.localPlayer)
     this.drawMonsterBars(curr)
     this.drawKillXs(dt)
     this.drawTombs()
@@ -3301,7 +3344,7 @@ export class Renderer3D {
     // 바닥 이름표: 자리 이름(멈춰 있는 것)이 먼저 자리를 잡고, 아이템 이름이 그것을 비킨다 (placeLabel)
     this.uiRects = opts.uiRects ?? []
     this.labelRects.length = 0
-    this.drawPlaceLabels(curr, opts.localPlayer)
+    if (!(opts.showHud && this.mapOpen)) this.drawPlaceLabels(curr, opts.localPlayer)
     this.drawDropLabels(curr, opts.localPlayer, opts.itemsHeld === true, opts.cursor)
     this.hud.drawTexts(st)
     this.drawPings()
@@ -3629,7 +3672,8 @@ export class Renderer3D {
       // 동료 이름 · 목표 화살표는 창 밖(가장자리)에도 그리므로 그 위에 프레임마다
       this.hud.baked('mini', x - 12, y - 12, S + 24, S + 24, 33, (c) => this.drawMinimap(curr, opts, c))
       this.drawMiniMates(curr, opts, x, y, S, mx, my, rot)
-      this.drawMiniGoal(curr, opts, x, y, S, mx, my, rot)
+      this.drawMiniGoal(x, y, S, mx, my, rot)
+      this.drawCompass()
       return
     }
     ctx.save()
@@ -3677,6 +3721,7 @@ export class Renderer3D {
     ctx.fillRect(0, 0, map.w, map.h)
     ctx.globalAlpha = 1
     const rp = 1 / MINIMAP_PX_PER_TILE // 타일 좌표계에서 1px
+    this.drawRoute(ctx, rp)
     // 보이는 몬스터: 작은 빨간 점 (잠든 것은 어둡게). 색마다 한 경로로 모아 한 번에 칠한다 — 점마다 색 · 칠하기를 하면 괴물 수백에 수백 번이었다 (2026-10-25)
     for (let pass = 0; pass < 2; pass++) {
       ctx.beginPath()
@@ -3882,115 +3927,137 @@ export class Renderer3D {
   }
 
   /**
-   * 퀘스트 길 안내 (2026-09-25 사용자 고른 개선 4): 가야 할 곳을 금빛으로 — 다른 지역이면 그리로 가는 **출구**, 이 지역이면
-   * 촌장 · 우두머리 · 보스 자리(잡기) · 가장 가까운 괴물(비우기). 창 안이면 깜빡이는 금테, 창 밖이면 가장자리 화살표 + 글.
+   * 길 안내 (2026-12-24 사용자: "바닥의 화살표 내비게이션이 눈에 잘 안 띈다 — 없애고 미니맵 왼쪽에 실시간 나침반 같은 걸로"):
+   * 갈 곳 = 퀘스트가 가리키는 곳, 없으면 다음 지역 출구. 내 자리에서 거기까지의 길을 0.1초마다 흐름장(괴물이 쓰는 길찾기)으로 재서
+   * ① 나침반(drawCompass — 지금 걸어갈 방향 · 남은 거리) ② 미니맵 · 전체 지도의 금빛 길 ③ 갈 곳 위의 ▼ 가 함께 쓴다
    */
-  /**
-   * 바닥 길 안내 (2026-10-22 사용자: "다음 맵으로 넘어가는 길을 내비게이션으로 바닥에 알려줘"): 미니맵 금빛 화살표와 같은 목표
-   * (퀘스트 — 없으면 다음 지역 출구)까지 흐름장(괴물이 쓰는 길찾기)을 따라 바닥에 금빛 화살표를 잇는다(10-22 점 → 10-25 다시 화살표). 목표 곁(2칸)이면 감춘다
-   */
-  /**
-   * 바닥 길 안내의 길: 지역에 들어설 때 · 목표가 바뀔 때만 한 번 정해 바닥에 박아 둔다 (2026-10-22 사용자: "점이 움직일 때마다 너무 자주
-   * 깜빡여서 신경 쓰여 — 특정 구역 이동할 때까지는 바꾸지 않고"). 전에는 프레임마다 내 자리에서 다시 그어 걸을 때마다 점이 옮겨 다녔다
-   */
-  private navPath: { area: number; gx: number; gy: number; pts: { x: number; y: number }[] } | null = null
-
-  private drawFloorNav(curr: GameState, lp: number): void {
-    if (lp < 0 || curr.mode !== 'dungeon' || curr.curArea < 0) return
-    const me = curr.players[lp]
-    if (!me || !me.alive || me.downed) return
-    // 다음 맵으로 가는 길 (2026-10-22 사용자): 퀘스트가 다른 지역 · NPC · 특별한 곳을 가리키면 그리로, '남은 괴물'이면 앞으로 가는 출구로
-    // (움직이는 괴물을 따라가는 길은 긋지 않는다 — 점이 계속 바뀐다)
-    const q = this.questTarget(curr, lp)
-    const t = q && !q.mob ? q : this.forwardExit(curr)
-    if (!t) return
+  private nav: { x: number; y: number; label: string; dir: number; left: number; pts: { x: number; y: number }[] } | null = null
+  private navAt = -1
+  private updateNav(curr: GameState, lp: number): void {
+    if (this.nav && this.t - this.navAt < 0.1) return
+    this.navAt = this.t
+    this.nav = null
+    const me = lp >= 0 ? curr.players[lp] : undefined
+    if (!me || !me.alive || me.downed || me.area !== curr.curArea) return
+    const to = this.navGoal(curr, lp)
+    if (!to) return
     const map = this.map
-    const tx = Math.floor(t.x / TILE)
-    const ty = Math.floor(t.y / TILE)
-    if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return
-    const old = this.navPath
-    // 같은 지역에서 목표가 3칸 안으로만 움직였으면(시련의 수호자 같은) 그대로 둔다
-    if (!old || old.area !== curr.curArea || Math.abs(old.gx - tx) + Math.abs(old.gy - ty) > 3) {
-      const field = flowField(map, ty * map.w + tx)
-      const pts: { x: number; y: number }[] = []
-      let x = me.x
-      let y = me.y
-      for (let i = 0; i < 600; i++) {
-        const n = flowStep(map, field, x, y)
-        if (!n) break
-        x = n.x
-        y = n.y
-        if (i % 2 === 1) pts.push(n)
-      }
-      this.navPath = { area: curr.curArea, gx: tx, gy: ty, pts }
-    }
-    const pts = this.navPath!.pts
-    if (pts.length < 2) return
-    // 지나간 점은 지운다 — 가장 가까운 점까지 (점 자체는 바닥에 그대로)
-    let near = 0
-    let nd = Infinity
-    for (let i = 0; i < pts.length; i++) {
-      const d = (pts[i].x - me.x) ** 2 + (pts[i].y - me.y) ** 2
-      if (d < nd) {
-        nd = d
-        near = i
-      }
-    }
-    const ctx = this.hud.ctx
+    const field = flowField(map, Math.floor(to.y / TILE) * map.w + Math.floor(to.x / TILE))
+    const left = field[Math.floor(me.y / TILE) * map.w + Math.floor(me.x / TILE)]
+    if (!(left >= 0)) return
+    const pts = flowPath(map, field, me.x, me.y, 600)
+    const at = flowAhead(map, pts, me.x, me.y) ?? to
+    this.nav = { ...to, dir: Math.atan2(at.y - me.y, at.x - me.x), left, pts }
+  }
+
+  /** 길 안내의 갈 곳 */
+  private navGoal(curr: GameState, lp: number): { x: number; y: number; label: string } | null {
+    if (curr.mode !== 'dungeon' || curr.curArea < 0) return null
+    const q = this.questTarget(curr, lp)
+    if (q) return q
+    const l = areaLayout(curr.curArea, this.map)
+    const def = areaDef(curr.curArea)
+    if (def.gate !== undefined && l.special && gateOpen(def, curr.players[lp])) return { ...l.special, label: AREAS[def.gate].name }
+    // 이 막에서 더 안쪽(번호가 큰) 지역으로 가는 출구 — 마을 · 앞 지역으로 되돌아가는 출구는 빼고
+    let best: { x: number; y: number; to: number; gate?: boolean } | null = null
+    for (const e of l.exits) if (!isTown(e.to) && e.to > curr.curArea && (!best || e.to > best.to)) best = e
+    return best && { x: best.x, y: best.y, label: AREAS[best.gate ? gateTarget(curr.curArea, curr.players[lp].wps) : best.to].name }
+  }
+
+  /** 지도 좌표계(타일)에서 남은 길을 금빛 선으로 */
+  private drawRoute(ctx: CanvasRenderingContext2D, px: number): void {
+    const n = this.nav
+    if (!n || n.pts.length < 2) return
     ctx.save()
-    // 바닥에 눕힌 화살표 (2026-10-25 사용자: "점이 자주 안 움직이게 패치됐으니 방향을 잘 알아보게 화살표로 다시"):
-    // 예전 꺾쇠(>)는 길을 프레임마다 다시 그어 각도가 계속 바뀌었다(10-22 → 점). 이제 길이 바닥에 박혀 있고, 방향은 앞뒤 두 점씩 건너 잡아
-    // 흐름장의 계단(가로 · 대각 번갈아)에도 각도가 튀지 않는다. 꼭짓점을 월드에서 정해 비추니 3인칭에서도 바닥에 누워 보인다 · 늘 같은 진하기
-    ctx.globalAlpha = 0.9
-    ctx.fillStyle = '#ffd84a'
-    ctx.lineWidth = 2.5
     ctx.lineJoin = 'round'
-    ctx.strokeStyle = 'rgba(30,18,0,0.75)'
-    // 화살표 모양 (칸 단위 · 앞 = +f, 옆 = s): 촉 · 왼쪽 날개 · 오목한 뒤 · 오른쪽 날개
-    const SHAPE: [number, number][] = [[0.34, 0], [-0.26, 0.26], [-0.1, 0], [-0.26, -0.26]]
-    const far = (q: { x: number; y: number }) => Math.abs(q.x - VIEW_W / 2) > 4000 || Math.abs(q.y - VIEW_H / 2) > 4000
-    const n = pts.length
-    for (let i = near + (nd < (1.5 * TILE) ** 2 ? 1 : 0); i < n; i++) {
-      const c = this.worldToScreen(pts[i].x * U, 0.05, pts[i].y * U)
-      if (c.x < -30 || c.y < -30 || c.x > VIEW_W + 30 || c.y > VIEW_H + 30) continue
-      // 3인칭: 카메라 코앞(2.5칸 안)의 화살표는 화면을 덮을 만큼 커진다 — 숨긴다
-      if (this.fpsCam && Math.hypot(pts[i].x * U - this.camera.position.x, pts[i].y * U - this.camera.position.z) < 2.5) continue
-      const a = pts[Math.max(0, i - 2)]
-      const b = pts[Math.min(n - 1, i + 2)]
-      let fx = b.x - a.x
-      let fy = b.y - a.y
-      const len = Math.hypot(fx, fy)
-      if (len < 1) continue
-      fx /= len
-      fy /= len
-      const cx = pts[i].x * U
-      const cz = pts[i].y * U
-      ctx.beginPath()
-      let skip = false
-      SHAPE.forEach(([f, sd], k) => {
-        const q = this.worldToScreen(cx + fx * f - fy * sd, 0.05, cz + fy * f + fx * sd)
-        if (far(q)) skip = true
-        if (k === 0) ctx.moveTo(q.x, q.y)
-        else ctx.lineTo(q.x, q.y)
-      })
-      if (skip) continue
-      ctx.closePath()
-      ctx.fill()
-      // 진한 테두리 — ☀ 모래 바닥에서도 보이게
-      ctx.stroke()
-    }
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    for (const q of n.pts) ctx.lineTo(q.x / TILE, q.y / TILE)
+    ctx.strokeStyle = 'rgba(30,18,0,0.7)'
+    ctx.lineWidth = 4.2 * px
+    ctx.stroke()
+    ctx.strokeStyle = '#ffd84a'
+    ctx.lineWidth = 2.2 * px
+    ctx.stroke()
     ctx.restore()
   }
 
-  /** 퀘스트가 없을 때 길 안내의 목표: 이 막에서 더 안쪽(번호가 큰) 지역으로 가는 출구 — 마을 · 앞 지역으로 되돌아가는 출구는 빼고 */
-  private forwardExit(curr: GameState): { x: number; y: number } | null {
-    const l = areaLayout(curr.curArea, this.map)
-    let best: { x: number; y: number; to: number } | null = null
-    for (const e of l.exits) if (!isTown(e.to) && e.to > curr.curArea && (!best || e.to > best.to)) best = e
-    return best
+  /** 나침반 바늘의 화면 각도 (서서히 따라간다) */
+  private needle = 0
+  /** 미니맵 왼쪽의 나침반: 바늘 = 지금 걸어갈 방향 · 아래 = 어디로 · 몇 걸음 */
+  private drawCompass(): void {
+    const n = this.nav
+    if (!n) return
+    const ctx = this.hud.ctx
+    const R = 60
+    const cx = VIEW_W - 16 - MINIMAP_SIZE - 7 - 18 - R
+    const cy = 16 + R
+    const want = this.screenAngle(Math.cos(n.dir), Math.sin(n.dir))
+    this.needle += angDiff(want, this.needle) * (1 - Math.exp(-this.lastDt * 12))
+    const north = this.screenAngle(0, -1)
+    ctx.save()
+    ctx.translate(cx, cy)
+    // 판: 미니맵과 같은 쇠 바탕 + 금테
+    ctx.beginPath()
+    ctx.arc(0, 0, R, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(14,11,9,0.86)'
+    ctx.fill()
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(201,162,74,0.85)'
+    ctx.stroke()
+    // 눈금 · 북쪽 (시점을 돌리면 판이 돈다)
+    ctx.strokeStyle = 'rgba(241,213,138,0.5)'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    for (let k = 1; k < 8; k++) {
+      const a = north + (k * Math.PI) / 4
+      const r = k % 2 ? R - 7 : R - 10
+      ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+      ctx.lineTo(Math.cos(a) * (R - 3), Math.sin(a) * (R - 3))
+    }
+    ctx.stroke()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = '700 13px "IBM Plex Sans KR", "Malgun Gothic", sans-serif'
+    ctx.fillStyle = '#ff8a7a'
+    ctx.fillText('북', Math.cos(north) * (R - 13), Math.sin(north) * (R - 13))
+    const near = n.left < 3
+    if (near) {
+      // 다 왔다: 바늘 대신 두근거리는 점
+      ctx.beginPath()
+      ctx.arc(0, 0, 15 + Math.sin(this.t * 6) * 4, 0, Math.PI * 2)
+      ctx.fillStyle = '#ffd84a'
+      ctx.fill()
+    } else {
+      ctx.rotate(this.needle)
+      ctx.beginPath()
+      ctx.moveTo(R - 17, 0)
+      ctx.lineTo(-23, -23)
+      ctx.lineTo(-11, 0)
+      ctx.lineTo(-23, 23)
+      ctx.closePath()
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 5
+      ctx.strokeStyle = 'rgba(30,18,0,0.9)'
+      ctx.stroke()
+      ctx.fillStyle = '#ffd84a'
+      ctx.fill()
+      ctx.rotate(-this.needle)
+    }
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = 4
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.font = '700 15px "IBM Plex Sans KR", "Malgun Gothic", sans-serif'
+    const rows = [...fitMiniLabel(n.label, 170, (q) => ctx.measureText(q).width), near ? '다 왔습니다' : `${Math.round(n.left)}걸음`]
+    rows.forEach((q, i) => {
+      ctx.fillStyle = i === rows.length - 1 ? '#fff4d0' : '#ffd84a'
+      ctx.strokeText(q, 0, R + 18 + i * 19)
+      ctx.fillText(q, 0, R + 18 + i * 19)
+    })
+    ctx.restore()
   }
 
-  private questTarget(curr: GameState, lp: number): { x: number; y: number; label: string; mob?: true } | null {
+  private questTarget(curr: GameState, lp: number): { x: number; y: number; label: string } | null {
     if (lp < 0 || curr.mode !== 'dungeon' || curr.curArea < 0) return null
     const me = curr.players[lp]
     if (!me) return null
@@ -4011,10 +4078,17 @@ export class Renderer3D {
     if (!g) return null
     const l = areaLayout(curr.curArea, this.map)
     if (g.area !== curr.curArea) {
-      const path = areaPath(curr.curArea, g.area)
-      const hop = path?.[1]
-      // 들판 문은 더 먼 곳으로 데려갈 수 있다 — 그때는 성문으로
-      const e = hop === undefined ? null : l.exits.find((q) => q.to === hop && (!q.gate || gateTarget(curr.curArea, me.wps) === hop))
+      if (isTown(curr.curArea)) {
+        // 마을: 출발 문(웨이포인트를 연 가장 먼 곳)과 웨이포인트 가운데 더 가까이 데려다주는 쪽
+        const hops = (from: number): number => areaPath(from, g.area)?.length ?? 99
+        const far = gateTarget(curr.curArea, me.wps)
+        let near = far
+        for (const id of WAYPOINTS) if ((me.wps & wpBit(id)) && !isTown(id) && !areaDef(id).retired && hops(id) < hops(near)) near = id
+        if (hops(near) === 99) return null
+        return near === far ? { x: l.exits[0].x, y: l.exits[0].y, label: `${bt(g.label)} → ${AREAS[far].name}` } : { ...l.wp!, label: `${bt(g.label)} → 웨이포인트 · ${AREAS[near].name}` }
+      }
+      const hop = areaPath(curr.curArea, g.area)?.[1]
+      const e = hop === undefined ? null : l.exits.find((q) => q.to === hop)
       return e ? { x: e.x, y: e.y, label: `${bt(g.label)} → ${AREAS[hop!].name}` } : null
     }
     if (g.npc) {
@@ -4034,71 +4108,27 @@ export class Renderer3D {
         best = m
       }
     }
-    return best ? { x: best.x, y: best.y, label: qd ? `${qd.name} · 남은 괴물` : '남은 괴물', mob: true } : null
+    return best ? { x: best.x, y: best.y, label: qd ? `${qd.name} · 남은 괴물` : '남은 괴물' } : null
   }
 
-  private drawMiniGoal(curr: GameState, opts: RenderOptions, x: number, y: number, S: number, mx: number, my: number, rot: number): void {
-    const t = this.questTarget(curr, opts.localPlayer)
+  /** 미니맵 창 안에 갈 곳이 보이면 깜빡이는 금테 (창 밖은 나침반 · 금빛 길이 알린다) */
+  private drawMiniGoal(x: number, y: number, S: number, mx: number, my: number, rot: number): void {
+    const t = this.nav
     if (!t) return
     const ctx = this.hud.ctx
-    const cx = x + S / 2
-    const cy = y + S / 2
     const dx = (t.x / TILE - mx) * MINIMAP_PX_PER_TILE
     const dy = (t.y / TILE - my) * MINIMAP_PX_PER_TILE
-    const px = cx + dx * Math.cos(rot) - dy * Math.sin(rot)
-    const py = cy + dx * Math.sin(rot) + dy * Math.cos(rot)
+    const px = x + S / 2 + dx * Math.cos(rot) - dy * Math.sin(rot)
+    const py = y + S / 2 + dx * Math.sin(rot) + dy * Math.cos(rot)
+    if (px < x + 6 || px > x + S - 6 || py < y + 6 || py > y + S - 6) return
     const pulse = 0.6 + 0.4 * Math.sin(this.t * 5)
-    const inside = px > x + 6 && px < x + S - 6 && py > y + 6 && py < y + S - 6
     ctx.save()
-    ctx.font = '700 11px "IBM Plex Sans KR", "Malgun Gothic", sans-serif'
-    ctx.textAlign = 'center'
-    ctx.lineWidth = 3
-    const GOLD = '#ffd84a'
-    if (inside) {
-      ctx.globalAlpha = pulse
-      ctx.strokeStyle = GOLD
-      ctx.lineWidth = 1.8
-      ctx.beginPath()
-      ctx.arc(px, py, 6 + pulse * 2, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.globalAlpha = 1
-      ctx.restore()
-      return
-    }
-    const a = Math.atan2(py - cy, px - cx)
-    const half = S / 2 - 8
-    const k = Math.min(half / Math.max(1e-6, Math.abs(Math.cos(a))), half / Math.max(1e-6, Math.abs(Math.sin(a))))
-    const ex = cx + Math.cos(a) * k
-    const ey = cy + Math.sin(a) * k
-    ctx.save()
-    ctx.translate(ex, ey)
-    ctx.rotate(a)
-    ctx.globalAlpha = 0.75 + 0.25 * pulse
-    ctx.fillStyle = GOLD
-    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
-    ctx.lineWidth = 1.5
+    ctx.globalAlpha = pulse
+    ctx.strokeStyle = '#ffd84a'
+    ctx.lineWidth = 1.8
     ctx.beginPath()
-    ctx.moveTo(8, 0)
-    ctx.lineTo(-5, -7)
-    ctx.lineTo(-2, 0)
-    ctx.lineTo(-5, 7)
-    ctx.closePath()
+    ctx.arc(px, py, 6 + pulse * 2, 0, Math.PI * 2)
     ctx.stroke()
-    ctx.fill()
-    ctx.restore()
-    // 글: 화살표 안쪽으로 (창 밖으로 안 나가게)
-    const lines = fitMiniLabel(t.label, S - 8, (q) => ctx.measureText(q).width)
-    const hw = Math.max(...lines.map((q) => ctx.measureText(q).width)) / 2 + 4
-    const lh = 13
-    const lx = Math.max(x + hw, Math.min(x + S - hw, ex - Math.cos(a) * 16))
-    const ly = Math.max(y + 12, Math.min(y + S - 4 - lh * (lines.length - 1), ey - Math.sin(a) * 14 + 3))
-    ctx.lineWidth = 3
-    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
-    ctx.fillStyle = GOLD
-    lines.forEach((q, i) => {
-      ctx.strokeText(q, lx, ly + lh * i)
-      ctx.fillText(q, lx, ly + lh * i)
-    })
     ctx.restore()
   }
 
@@ -4304,6 +4334,7 @@ export class Renderer3D {
     ctx.strokeStyle = 'rgba(8,6,4,0.85)'
     ctx.lineWidth = 3 * rp
     ctx.strokeRect(0, 0, map.w, map.h)
+    this.drawRoute(ctx, rp)
     const dot = (px: number, py: number, color: string, r: number) => {
       ctx.fillStyle = color
       ctx.beginPath()
@@ -4859,8 +4890,9 @@ export class Renderer3D {
     const g = new THREE.Group()
     const l = areaLayout(curr.curArea, this.map)
     for (const e of l.exits) {
-      // 마을 쪽 = 금빛 · 사냥터 = 주황 (들판 문은 조금 크게)
-      const ex = isTown(e.to) ? gate(this.bright, 0xffb84a, 0xfff0c0, 0.8) : gate(this.bright, 0xff6a1e, 0xffd8a0, e.gate ? 0.95 : 0.8)
+      // 마을 쪽 = 금빛 · 사냥터 = 주황. 마을의 출발 문은 광장에서 가장 크게 · 빛기둥까지 (멀리서도 "저기로 나간다"가 보이게)
+      const ex = isTown(e.to) ? gate(this.bright, 0xffb84a, 0xfff0c0, 0.8) : gate(this.bright, 0xff6a1e, 0xffd8a0, e.gate ? 1.25 : 0.8)
+      if (e.gate) ex.add(beam(0xff8a3a, this.bright, 1.1, 9))
       ex.position.set(e.x * U, 0, e.y * U)
       g.add(ex)
     }
@@ -5050,22 +5082,46 @@ export class Renderer3D {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     // 이름표는 그 물체 머리 바로 위(높이 h)에 — 맵의 y 를 빼서 올리면 쿼터뷰에서는 오른쪽 위로 비껴 났다 (2026-10-17 사용자)
-    const label = (x: number, y: number, text: string, color: string, h = 1.6): number | null => {
+    const goal = this.nav
+    const label = (x: number, y: number, text: string, color: string, h = 1.6, size = 13, arrow = true): number | null => {
       if (Math.hypot(x - me.x, y - me.y) > 12 * 32) return null
       const s = this.worldToScreen(x * U, h, y * U)
-      ctx.font = '700 13px "Nanum Myeongjo", serif'
+      // 큰 문은 머리가 화면 위로 나가기 쉽다 — 발치가 보이면 이름표는 화면 안에
+      const foot = this.worldToScreen(x * U, 0, y * U).y
+      if (s.y < 60 && foot > 60 && foot < VIEW_H) s.y = 60
+      ctx.font = `700 ${size}px "Nanum Myeongjo", serif`
       const w = ctx.measureText(text).width + 14
-      const cy = this.placeLabel(s.x, s.y, w, 20)
+      const lh = size + 7
+      const cy = this.placeLabel(s.x, s.y, w, lh)
       if (cy === null) return null
       ctx.fillStyle = 'rgba(8,7,6,0.72)'
-      ctx.fillRect(s.x - w / 2, cy - 10, w, 20)
+      ctx.fillRect(s.x - w / 2, cy - lh / 2, w, lh)
       ctx.fillStyle = color
       ctx.fillText(text, s.x, cy + 0.5)
+      // 길 안내의 갈 곳 위에는 통통 튀는 금빛 ▼ (2026-12-24 — "어디로 가야 하는지 한눈에")
+      if (arrow && goal && Math.abs(goal.x - x) + Math.abs(goal.y - y) < 4) {
+        const b = cy - lh / 2 - 8 + Math.sin(this.t * 5) * 5
+        ctx.beginPath()
+        ctx.moveTo(s.x, b)
+        ctx.lineTo(s.x - 17, b - 22)
+        ctx.lineTo(s.x, b - 16)
+        ctx.lineTo(s.x + 17, b - 22)
+        ctx.closePath()
+        ctx.lineJoin = 'round'
+        ctx.lineWidth = 5
+        ctx.strokeStyle = 'rgba(30,18,0,0.9)'
+        ctx.stroke()
+        ctx.fillStyle = '#ffd84a'
+        ctx.fill()
+      }
       return cy
     }
     // 이름표의 키는 설정을 따른다 (2026-09-23 키 재설정 — 기본 F)
     const F = keyLabel('use')
-    for (const e of l.exits) label(e.x, e.y, `→ ${AREAS[e.gate ? gateTarget(curr.curArea, me.wps) : e.to].name} · ${F}`, isTown(e.to) ? '#ffd88a' : '#ffb07a', e.gate ? 2.4 : 1.6)
+    for (const e of l.exits) {
+      if (e.gate) label(e.x, e.y, `출발 → ${AREAS[gateTarget(curr.curArea, me.wps)].name} · ${F}`, '#ffc48a', 3.5, 18)
+      else label(e.x, e.y, `→ ${AREAS[e.to].name} · ${F}`, isTown(e.to) ? '#ffd88a' : '#ffb07a')
+    }
     // 다음 막 문 (보스를 잡았을 때만 보인다)
     const gdef = areaDef(curr.curArea)
     if (gdef.gate !== undefined && l.special && gateOpen(gdef, me)) {
@@ -5075,7 +5131,7 @@ export class Renderer3D {
     const elderMark = em.report ? '?' : em.offer ? '!' : ''
     for (const n of townNpcs(curr.curArea)) {
       const h = NPC_LABEL_H[n.id] ?? 1.8
-      const ly = label(n.x, n.y, `${NPC_NAMES[n.id]} · ${F}`, n.id === 'elder' && elderMark ? '#ffd84a' : '#e8d6a8', h)
+      const ly = label(n.x, n.y, `${NPC_NAMES[n.id]} · ${F}`, n.id === 'elder' && elderMark ? '#ffd84a' : '#e8d6a8', h, 13, !(n.id === 'elder' && elderMark))
       // 촌장 머리 위 **큰** ! · ? (2026-09-27 사용자: "촌장 카인의 ! · ? 표시를 더 알아보기 쉽게 크게" — 전에는 이름표 앞 작은 글자였다):
       // 보고할 것이 있으면 ?, 맡을 것이 있으면 ! — 모든 막 공유 · 금빛으로 빛나며 위아래로 통통 · 멀리서도 보이게 거리 제한 없이
       if (n.id === 'elder' && elderMark) {
@@ -5832,10 +5888,14 @@ export class Renderer3D {
 
   /** 맞은 쪽 (화면 기준 각도 — HUD 가장자리 호). 1인칭은 시선이 화면 위 — 쿼터뷰의 고정 각도(worldDirToScreen)로는 엉뚱한 쪽을 가리켰다 */
   private hitDirAngle(wx: number, wy: number): number | null {
-    if (wx === 0 && wy === 0) return null
+    return wx === 0 && wy === 0 ? null : this.screenAngle(wx, wy)
+  }
+
+  /** 월드 방향 → 화면 각도 (맞은 쪽 · 나침반). 3인칭은 시선이 화면 위 */
+  private screenAngle(wx: number, wy: number): number {
     if (this.fpsCam) return Math.atan2(wy, wx) - this.fpsYaw - Math.PI / 2
     const sd = worldDirToScreen(wx, wy)
-    return sd.x !== 0 || sd.y !== 0 ? Math.atan2(sd.y, sd.x) : null
+    return Math.atan2(sd.y, sd.x)
   }
 
   /** 내가 쓰러뜨린 자리의 붉은 X (2026-10-24 — 덕코프 영상: 처치하면 그 자리에 X 와 작은 고리가 잠깐 남는다) */
@@ -7061,10 +7121,12 @@ export class Renderer3D {
     this.prebuilding.clear()
     this.prepJobs = []
     this.afterCompiles(() => {
-      this.monsterView.dispose()
       this.vision.dispose()
       this.world.dispose()
+      // 괴물 모형은 다음 렌더러가 들고 있는다 (release)
       if (keepGl) return
+      this.monsterView.dispose()
+      this.spare?.dispose()
       for (const t of this.texUsed.keys()) t.dispose()
       freeFaces()
       for (const s of this.kit ? [this.scene, this.warmScene, this.kit] : [this.scene, this.warmScene]) freeScene(s)

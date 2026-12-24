@@ -88,11 +88,14 @@ export class LocalInput {
   pitch = -0.12
   private stage: HTMLElement | null = null
   /** 3인칭 · 1인칭이면 마우스를 가둔다 (사용자 동작 안에서만 된다 — 클릭 · 단추 · 키. 아니면 조용히 넘어간다) */
-  lockPointer(): void {
+  lockPointer(retry = false): void {
+    this.lockSoon = retry
     if (!this.fps || !this.stage || document.pointerLockElement === this.stage) return
     const r = this.stage.requestPointerLock?.() as Promise<void> | undefined
     r?.catch?.(() => {})
   }
+  /** 맵이 바뀌며 저절로 3인칭이 됐다 — 브라우저가 누름 없이는 안 가둬 주면 다음 키에서 다시 */
+  private lockSoon = false
   get pointerLocked(): boolean {
     return !!this.stage && document.pointerLockElement === this.stage
   }
@@ -143,6 +146,7 @@ export class LocalInput {
       const k = e.key.toLowerCase()
       // 키는 e.code 로 본다 (keymap.ts — 한글 입력 상태에서도 W 는 KeyW 다). 게임 키로 걸린 것과 화살표만 잡는다
       const code = codeOf(e)
+      if (down && this.lockSoon && !this.uiOpen && k !== 'escape') this.lockPointer()
       if (code === keyOf('items')) {
         this.itemsHeld = down
         // Alt 를 떼면 브라우저가 메뉴로 초점을 옮긴다 — 막는다

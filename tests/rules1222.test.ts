@@ -86,7 +86,7 @@ describe('B2 퀘스트 스킬 포인트는 세 난이도의 합', () => {
 })
 
 /** 맵은 하나를 같이 쓴다 — 시전마다 만들면 이 파일만 1분이 걸린다 */
-const crypt = buildMap('crypt', 1, 17)
+const crypt = buildMap('crypt', 1, 99)
 
 /** 괴물 여섯에 둘러싸인 둘 (둘째 = 총 든 동료) — 스킬 한 번 쓰고 n 틱 */
 function cast(char: CharacterId, node: number, b: { r?: number; m3?: number; m5?: number }, n = 80, tweak?: (s: GameState) => void) {
@@ -96,7 +96,7 @@ function cast(char: CharacterId, node: number, b: { r?: number; m3?: number; m5?
   build.m3[node] = b.m3 ?? 0
   build.m5[node] = b.m5 ?? 0
   if (node !== ULT_NODE) build.s = [node, ...[0, 1, 2, 3, 4].filter((k) => k !== node).slice(0, 3)]
-  const s = createState({ seed: 17, chars: [char, 'uwon'], area: 4, noMonsters: true, sheets: [{ ...emptySheet(), level: 30, build }, { ...emptySheet(), level: 30 }] }, map)
+  const s = createState({ seed: 99, chars: [char, 'uwon'], area: 4, noMonsters: true, sheets: [{ ...emptySheet(), level: 30, build }, { ...emptySheet(), level: 30 }] }, map)
   const p = s.players[0]
   s.players[1].x = p.x + 40
   s.players[1].y = p.y

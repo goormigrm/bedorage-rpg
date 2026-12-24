@@ -38,9 +38,9 @@ export const ACTIONS: { id: Action; label: string; def: string; group: string }[
   { id: 'mute', label: '소리 켜고 끄기', def: 'KeyN', group: '기타' },
   { id: 'donHold', label: '후원 방해 이벤트 멈춤', def: 'KeyP', group: '기타' },
   // 1인칭은 마우스를 가둬 스위치를 바로 못 누른다 — 키로도 (2026-10-24)
-  { id: 'view', label: '시점 바꾸기 (쿼터뷰 ↔ 3인칭)', def: 'KeyB', group: '기타' },
+  { id: 'view', label: '시점 바꾸기 (마을에서 · 쿼터뷰 ↔ 3인칭)', def: 'KeyB', group: '기타' },
   // 모드도 시점처럼 키로 (2026-10-24 사용자: "공포 모드 · 철면수심 모드도 B 단축키처럼")
-  { id: 'skin', label: '모드 바꾸기 (🌙 ↔ ☀)', def: 'KeyG', group: '기타' },
+  { id: 'skin', label: '모드 바꾸기 (마을에서 · 🌙 ↔ ☀)', def: 'KeyG', group: '기타' },
   // 로비로 나가기 — 나가기 전에 묻는다 (2026-10-24 사용자: "'로비로' 도 단축키")
   { id: 'lobby', label: '로비로 나가기', def: 'KeyL', group: '기타' },
 ]

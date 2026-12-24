@@ -99,6 +99,7 @@ try {
   for (const p of people) {
     for (let k = 0; k < 40; k++) {
       const ok = await p.page.evaluate((want) => {
+        window.__session.moodOf = () => ({ skin: want ? 'bright' : 'dark', fps: false }) // 맵마다 무작위 대신 자리마다 한 모드 (2026-12-24)
         if (!!document.querySelector('.skin-bright') === want) return true
         if (!window.__session.skinJob) window.__session.switchSkin() // 준비 중에 다시 부르면 그만둔다
         return false

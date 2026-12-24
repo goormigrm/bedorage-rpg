@@ -2,7 +2,7 @@
 // 같은 시드면 모든 브라우저가 똑같은 맵을 만든다(결정론). 맵은 GameState 밖의 정적 데이터지만,
 // 모래주머니가 부서지면 sim 이 tiles 를 바꾼다 (내구도는 GameState.sandbags 가 정본).
 
-import { DEFAULT_MAP, MAPS, MapDef, MapId, MapScale, MapTheme, expandRows } from './maps'
+import { DEFAULT_MAP, MAPS, MapDef, MapId, MapScale, MapTheme, PathGen, expandRows } from './maps'
 import { Rng, makeRng, randInt } from './rng'
 
 export const TILE = 32
@@ -53,6 +53,8 @@ export interface GameMap {
   version: number
   /** 보스 결투장 (보스 방만 — 둥근 빈 방의 가운데 · 반지름, px) */
   arena?: { x: number; y: number; r: number }
+  /** 길이 있는 던전: 길의 처음 방 · 마지막 방에서 가장 깊은 자리 (px) — 지역의 입구 · 출구 (world.ts areaLayout) */
+  ends?: { entry: { x: number; y: number }; exit: { x: number; y: number } }
 }
 
 export function buildMap(idOrDef: MapId | MapDef = DEFAULT_MAP, scaleArg: MapScale = 1, seed = 1): GameMap {
@@ -105,22 +107,21 @@ function generate(map: GameMap, def: MapDef, seed: number): void {
     carveArena(map)
     return
   }
-  // 던전 맵은 더 트이게 (2026-10-08 사용자: "맵에 기둥이 너무 많아 — 기둥 개수를 줄여 평야에서 싸우는 느낌을 더, 기둥은 답답함을 더한다"):
-  // 벽 덩어리 절반 · 기둥 간격 1.7 배 · 방 나누기 두 단계 덜 · 상자 군집 40%. 투기장(PvP — 중앙 진지가 있는 맵)은 엄폐가 대전 균형이라 그대로
-  const open = g.forts === false
-  const density = !open ? g.density : g.style === 'rooms' ? Math.max(2, g.density - 2) : g.style === 'pillars' ? Math.round(g.density * 1.7) : g.density * 0.5
-  const crates = open ? g.crates * 0.4 : g.crates
+  if (g.path) {
+    carvePaths(map, rng, g.path, Math.round(g.crates * k * 0.4))
+    return
+  }
   // 1) 뼈대 — 맵 성격을 정하는 부분
   if (g.style === 'rooms') {
     // 넓을수록 더 잘게 나눈다
-    carveRooms(map, rng, density + (map.scale === 4 ? 2 : map.scale === 2 ? 1 : 0))
+    carveRooms(map, rng, g.density + (map.scale === 4 ? 2 : map.scale === 2 ? 1 : 0))
   } else if (g.style === 'pillars') {
-    placePillars(map, rng, density)
+    placePillars(map, rng, g.density)
   } else {
-    for (let i = 0; i < Math.round(density * k); i++) placeWallShape(map, rng, g.maxLen)
+    for (let i = 0; i < Math.round(g.density * k); i++) placeWallShape(map, rng, g.maxLen)
   }
   // 2) 상자 군집
-  for (let i = 0; i < Math.round(crates * k); i++) placeCluster(map, rng, TILE_CRATE, randInt(rng, 1, 5))
+  for (let i = 0; i < Math.round(g.crates * k); i++) placeCluster(map, rng, TILE_CRATE, randInt(rng, 1, 5))
   // 3) 모래주머니 진지: 중앙에 하나. 넓은 맵이면 하나 더 (많으면 지저분하고 엄폐가 흔해진다). 던전(forts: false)에는 없다
   const forts: [number, number][] = g.forts === false ? [] : [[map.w / 2, map.h / 2]]
   if (map.scale === 4 && g.forts !== false) forts.push([map.w * 0.25, map.h * 0.25])
@@ -159,6 +160,176 @@ function carveArena(map: GameMap): void {
     }
   }
   map.arena = { x: cx * TILE + TILE / 2, y: cy * TILE + TILE / 2, r: r * TILE }
+}
+
+/**
+ * 길이 있는 던전 (2026-12-24): 온통 벽인 맵에 방과 길을 판다. 구역(cols × rows)마다 방 하나 — 모서리 구역에서 떠나 되도록 많은 구역을 지나는
+ * 한 줄이 큰길이고(처음 방 = 입구 · 마지막 방 = 출구), 남은 구역은 옆방으로 가까운 큰길 방에 붙인다(둘에 붙으면 둘러 가는 길).
+ * 길 한가운데 일곱 칸(keep)은 늘 비워 둔다 — 거대한 보스 몸(반지름 2.3칸)도 어디든 간다. 사칙연산만 쓴다(브라우저마다 같은 맵)
+ */
+function carvePaths(map: GameMap, rng: Rng, p: PathGen, crates: number): void {
+  const { w, h, tiles } = map
+  const { cols, rows } = p
+  const n = cols * rows
+  const cw = (w - 2) / cols
+  const ch = (h - 2) / rows
+  tiles.fill(TILE_WALL)
+  const keep = new Uint8Array(w * h)
+  const dig = (x: number, y: number): void => {
+    if (x > 0 && y > 0 && x < w - 1 && y < h - 1) tiles[y * w + x] = TILE_FLOOR
+  }
+  const near = (c: number): number[] =>
+    [c % cols > 0 ? c - 1 : -1, c % cols < cols - 1 ? c + 1 : -1, c - cols, c + cols < n ? c + cols : -1].filter((v) => v >= 0)
+
+  // 큰길: 모서리에서 아무렇게나 걸어 본 것 가운데 구역의 일곱 할 넘게 지나고 끝이 가장 먼 것
+  const want = Math.ceil(n * 0.7)
+  const from = [0, cols - 1, n - cols, n - 1][randInt(rng, 0, 4)]
+  let route: number[] = [from]
+  let best = -1
+  for (let t = 0; t < 60; t++) {
+    const walk = [from]
+    for (;;) {
+      const go = near(walk[walk.length - 1]).filter((c) => !walk.includes(c))
+      if (!go.length) break
+      walk.push(go[randInt(rng, 0, go.length)])
+      const c = walk[walk.length - 1]
+      const far = Math.abs((c % cols) - (from % cols)) + Math.abs(Math.floor(c / cols) - Math.floor(from / cols))
+      const score = Math.min(walk.length, want) * 100 + far
+      if (score <= best) continue
+      best = score
+      route = walk.slice()
+    }
+  }
+  const links: [number, number][] = route.slice(1).map((c, i) => [route[i], c])
+  // 큰길이 ㄷ자로 꺾이는 곳은 가끔 질러 간다
+  for (let i = 0; i + 3 < route.length; i++) if (near(route[i]).includes(route[i + 3]) && randInt(rng, 0, 100) < (p.loop ?? 0) * 100) links.push([route[i], route[i + 3]])
+  const order = route.slice()
+  while (order.length < n) {
+    for (let c = 0; c < n; c++) {
+      if (order.includes(c)) continue
+      const to = near(c).filter((v) => order.includes(v)).sort((a, b) => order.indexOf(a) - order.indexOf(b))
+      if (!to.length) continue
+      links.push([c, to[0]])
+      // 가까운 두 방에 붙으면 막다른 방이 아니라 둘러 가는 길 (먼 방끼리 이으면 길의 반을 건너뛴다)
+      if (to[1] !== undefined && order.indexOf(to[1]) - order.indexOf(to[0]) <= 4) links.push([c, to[1]])
+      order.push(c)
+    }
+  }
+
+  // 방: 구역 안에서 크기 · 자리를 흔든다 (둘레 한 칸은 벽)
+  const room = Array.from({ length: n }, (_, c) => {
+    const size = (len: number): number => Math.max(7, Math.min(Math.floor(len) - 2, Math.floor((len * (p.room[0] * 100 + randInt(rng, 0, Math.round((p.room[1] - p.room[0]) * 100) + 1))) / 100)))
+    const [rw, rh] = [size(cw), size(ch)]
+    const x0 = 1 + Math.floor((c % cols) * cw) + 1 + randInt(rng, 0, Math.max(1, Math.floor(cw) - 1 - rw))
+    const y0 = 1 + Math.floor(Math.floor(c / cols) * ch) + 1 + randInt(rng, 0, Math.max(1, Math.floor(ch) - 1 - rh))
+    return { x0, y0, w: rw, h: rh, cx: x0 + (rw >> 1), cy: y0 + (rh >> 1) }
+  })
+  for (const r of room) {
+    // 네모 방 셋에 하나는 십자 홀
+    const cross = p.shape === 'rect' && r.w >= 12 && r.h >= 12 && randInt(rng, 0, 3) === 0
+    for (let y = r.y0; y < r.y0 + r.h; y++)
+      for (let x = r.x0; x < r.x0 + r.w; x++) {
+        const u = (2 * (x - r.x0) + 1) / r.w - 1
+        const v = (2 * (y - r.y0) + 1) / r.h - 1
+        if (p.shape === 'rect' ? !cross || Math.abs(u) < 0.55 || Math.abs(v) < 0.55 : u * u + v * v <= (p.shape === 'blob' ? 0.8 : 1)) dig(x, y)
+      }
+    // 울퉁불퉁한 방: 가장자리에 작은 동그라미 넷을 덧판다
+    if (p.shape === 'blob')
+      for (let i = 0; i < 4; i++) {
+        const k = randInt(rng, 2, 5)
+        const bx = r.x0 + k + randInt(rng, 0, Math.max(1, r.w - 2 * k))
+        const by = r.y0 + k + randInt(rng, 0, Math.max(1, r.h - 2 * k))
+        for (let y = -k; y <= k; y++) for (let x = -k; x <= k; x++) if (x * x + y * y <= k * k + 1) dig(bx + x, by + y)
+      }
+  }
+
+  // 길
+  const half = (p.road - 1) / 2
+  const stamp = (x: number, y: number, round: boolean): void => {
+    for (let dy = -Math.ceil(half); dy <= Math.ceil(half); dy++)
+      for (let dx = -Math.ceil(half); dx <= Math.ceil(half); dx++) {
+        const [tx, ty] = [Math.round(x + dx), Math.round(y + dy)]
+        const core = Math.abs(dx) <= 3 && Math.abs(dy) <= 3 && (!round || dx * dx + dy * dy <= 11)
+        if (!core && (round ? dx * dx + dy * dy > half * half + 1 : dx > half || dy > half)) continue
+        dig(tx, ty)
+        if (core && tx >= 0 && ty >= 0 && tx < w && ty < h) keep[ty * w + tx] = 1
+      }
+  }
+  for (const [ca, cb] of links) {
+    const a = room[ca]
+    const b = room[cb]
+    if (p.shape === 'blob') {
+      // 굽은 길: 가운데를 옆으로 당긴 활 (두 구역 안에 머문다)
+      const bend = (randInt(rng, 0, 101) - 50) / 70
+      const mx = (a.cx + b.cx) / 2 - (b.cy - a.cy) * bend
+      const my = (a.cy + b.cy) / 2 + (b.cx - a.cx) * bend
+      const steps = 2 * (Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy))
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps
+        stamp(a.cx * (1 - t) * (1 - t) + 2 * mx * t * (1 - t) + b.cx * t * t, a.cy * (1 - t) * (1 - t) + 2 * my * t * (1 - t) + b.cy * t * t, true)
+      }
+    } else {
+      // 곧은 복도: 두 구역의 경계에서 한 번 꺾는다
+      const flat = Math.floor(ca / cols) === Math.floor(cb / cols)
+      const mid = flat ? 1 + Math.round(Math.max(ca % cols, cb % cols) * cw) : 1 + Math.round(Math.max(Math.floor(ca / cols), Math.floor(cb / cols)) * ch)
+      const line = (x0: number, y0: number, x1: number, y1: number): void => {
+        const steps = Math.abs(x1 - x0) + Math.abs(y1 - y0)
+        for (let i = 0; i <= steps; i++) stamp(x0 + Math.sign(x1 - x0) * i, y0 + Math.sign(y1 - y0) * i, false)
+      }
+      if (flat) (line(a.cx, a.cy, mid, a.cy), line(mid, a.cy, mid, b.cy), line(mid, b.cy, b.cx, b.cy))
+      else (line(a.cx, a.cy, a.cx, mid), line(a.cx, mid, b.cx, mid), line(b.cx, mid, b.cx, b.cy))
+    }
+  }
+
+  // 숲 · 굴: 가장자리를 헐고 다듬는다 (keep 은 그대로)
+  if (p.shape === 'blob')
+    for (let pass = 0; pass < 2; pass++) {
+      const old = tiles.slice()
+      for (let y = 1; y < h - 1; y++)
+        for (let x = 1; x < w - 1; x++) {
+          const i = y * w + x
+          let open = 0
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (old[i + dy * w + dx] === TILE_FLOOR) open++
+          if (old[i] === TILE_WALL) {
+            if (open >= 5 || (pass === 0 && open >= 3 && randInt(rng, 0, 3) === 0)) tiles[i] = TILE_FLOOR
+          } else if (open <= 4 && !keep[i]) tiles[i] = TILE_WALL
+        }
+    }
+
+  // 방 안의 것: 기둥 · 볼거리 · 상자 — 둘레가 모두 바닥인 곳에만 놓으니 길이 막히지 않는다
+  const put = (x0: number, y0: number, bw: number, bh: number, clear: number, tile: number): boolean => {
+    if (!free(map, x0, y0, bw, bh, clear)) return false
+    for (let y = y0; y < y0 + bh; y++) for (let x = x0; x < x0 + bw; x++) if (keep[y * w + x]) return false
+    fill(map, x0, y0, bw, bh, tile)
+    return true
+  }
+  if (p.pillars)
+    for (const r of room)
+      if (r.w >= 14 && r.h >= 14) for (const [x, y] of [[r.x0 + 2, r.y0 + 2], [r.x0 + r.w - 4, r.y0 + 2], [r.x0 + 2, r.y0 + r.h - 4], [r.x0 + r.w - 4, r.y0 + r.h - 4]]) put(x, y, 2, 2, 1, TILE_WALL)
+  const drop = (count: number, size: () => [number, number], clear: number, tile: number): void => {
+    for (let i = 0; i < count; i++)
+      for (let t = 0; t < 60; t++) {
+        const r = room[randInt(rng, 0, n)]
+        const [bw, bh] = size()
+        if (put(r.x0 + randInt(rng, 0, r.w), r.y0 + randInt(rng, 0, r.h), bw, bh, clear, tile)) break
+      }
+  }
+  drop(p.marks ?? 0, () => (randInt(rng, 0, 2) ? [3, 2] : [2, 3]), 2, TILE_WALL)
+  drop(crates, () => [randInt(rng, 1, 3), randInt(rng, 1, 3)], 1, TILE_CRATE)
+
+  // 입구 · 출구: 처음 방에서 마지막 방과 가장 먼 자리 · 마지막 방에서 입구와 가장 먼 자리
+  const deepest = (c: number, start: number): number => {
+    const d = walkField(map, start)
+    const r = room[c]
+    let far = r.cy * w + r.cx
+    for (let y = r.y0; y < r.y0 + r.h; y++) for (let x = r.x0; x < r.x0 + r.w; x++) if (d[y * w + x] > d[far] && free(map, x, y, 1, 1, 1)) far = y * w + x
+    return far
+  }
+  const last = route[route.length - 1]
+  const entry = deepest(route[0], room[last].cy * w + room[last].cx)
+  const exit = deepest(last, entry)
+  const px = (t: number) => ({ x: (t % w) * TILE + TILE / 2, y: Math.floor(t / w) * TILE + TILE / 2 })
+  map.ends = { entry: px(entry), exit: px(exit) }
 }
 
 // walkField 의 이웃 여덟 (값 · 순서는 예전 그대로 — 칸마다 배열 넷을 새로 만들던 것만 밖으로 뺐다 · 2026-11-12 계측 2.3 MB/초)

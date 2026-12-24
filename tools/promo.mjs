@@ -157,7 +157,8 @@ const settle = (page) => page.waitForFunction(() => { const R = window.__session
 async function skin(page, s) {
   for (let i = 0; i < 5; i++) {
     await settle(page)
-    if (await page.evaluate((s) => !!document.querySelector('.skin-bright') === (s === 'bright') || void window.__session.switchSkin(), s)) break
+    // 맵마다 저절로 바뀌는 모드(2026-12-24) 대신 찍을 모드로 — 시점은 view() 가 정한 그대로
+    if (await page.evaluate((s) => { const S = window.__session; S.moodOf = () => ({ skin: s, fps: S.input.fps }); return !!document.querySelector('.skin-bright') === (s === 'bright') || void S.startSkinJob(s, false) }, s)) break
     // 뒤에서 준비가 끝나면 바뀐다 (그동안 다시 부르면 그만둔다)
     await page.waitForFunction(() => !window.__session.skinJob, null, { timeout: 90000 })
   }
@@ -172,7 +173,7 @@ async function warp(page, area) {
 }
 /** 시점: 3인칭이면 yaw 쪽을 본다 */
 async function view(page, third, yaw, pitch = -0.1) {
-  await page.evaluate(({ third, yaw, pitch }) => { const { S } = window.__h; if (S.input.fps !== third) S.toggleView(); if (third) { S.input.yaw = yaw; S.input.pitch = pitch } }, { third, yaw, pitch })
+  await page.evaluate(({ third, yaw, pitch }) => { const { S } = window.__h; S.setView(third); if (third) { S.input.yaw = yaw; S.input.pitch = pitch } }, { third, yaw, pitch })
   await sleep(1100)
 }
 const file = (n) => (n.includes('/') ? n : `${OUT}/${n}`)
@@ -229,7 +230,7 @@ async function boss(page, area, sk, dist = 7, pitch = 0.06) {
     p.x = b.x + Math.cos(a) * d * T; p.y = b.y + Math.sin(a) * d * T
     b.aim = Math.round((a / (Math.PI * 2)) * 1024) & 1023
     s.players.forEach((q, i) => { if (i) { const w = [0, -78, 78, 128][i]; q.x = p.x - Math.cos(a) * 20 + Math.cos(a + 1.57) * w; q.y = p.y - Math.sin(a) * 20 + Math.sin(a + 1.57) * w } })
-    if (!S.input.fps) S.toggleView()
+    S.setView(true)
     S.input.yaw = a + Math.PI; S.input.pitch = pitch
   }, { dist, pitch })
   await sleep(6500) // 이름 띠가 사라질 때까지

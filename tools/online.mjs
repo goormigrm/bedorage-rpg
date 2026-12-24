@@ -1,5 +1,5 @@
 // 온라인 버벅임 시험 (2026-12-23 사용자: "실제 브라우저 3~4개 띄워서 온라인 상황에서 버벅임 없이 돌아가는지도 꼭 테스트"):
-// 브라우저 N 개(따로 프로세스 · 따로 저장소)가 진짜 중계기 · WebRTC 로 한 방에 모여 봇 손놀림으로 싸우며 지역을 옮긴다. 홀수 사람은 ☀ 쿼터뷰, 짝수는 🌙 3인칭.
+// 브라우저 N 개(따로 프로세스 · 따로 저장소)가 진짜 중계기 · WebRTC 로 한 방에 모여 봇 손놀림으로 싸우며 지역을 옮긴다. 모드 · 시점은 맵 · 자리마다 다르다(2026-12-24).
 // 개발 서버가 있어야 한다(세이브 만들기가 /src 를 부른다). 파일이 바뀌어도 새로 고치지 않게 감시를 끈 서버를 권한다.
 //   node tools/online.mjs <지역,지역…> [지역마다 초]
 //   PORT(5173) · N(4) · JOIN=1(마지막 사람은 도중 난입) · NET='&lag=35&jitter=25&loss=1'(망 흉내) · PROF=1(긴 프레임마다 무엇을 하고 있었나) · W · H · CHARS · WEAK=1(마지막 사람은 느린 노트북 흉내) · OUT(사진 폴더)
@@ -24,6 +24,8 @@ async function person(browser, name, { char = 'chim', level = 1, act = 0, w = 12
     const t = m.text()
     if (m.type() === 'error' && !/WebSocket|nostr|relay|stun|ERR_|Failed to load resource|handshake/i.test(t)) log(name, '콘솔 오류', t.slice(0, 300))
   })
+  // RELAY=7777: 공개 중계기를 두드리지 않게 이 PC 안의 중계기로 (먼저 node tools/crowd/relay.mjs 7777)
+  if (process.env.RELAY) await page.addInitScript((port) => { const N = window.WebSocket, map = new Map(); window.WebSocket = class extends N { constructor(u, p) { const s = String(u); if (/^wss:/.test(s)) { if (!map.has(s)) map.set(s, map.size); super(`ws://localhost:${port}/r${map.get(s)}`) } else super(u, p) } } }, process.env.RELAY)
   await page.addInitScript(({ name }) => {
     localStorage.setItem('brpg.muted', '1')
     localStorage.setItem('bd.nick', name)
@@ -112,7 +114,7 @@ const rec = (p, i) => p.page.evaluate(async (i) => {
   const d0 = R.draw; let draw = 0; R.draw = function (...a) { const s = performance.now(); d0.apply(this, a); draw = performance.now() - s }
   const SL = (window.__slow = []), rb = R.gl.renderBufferDirect
   R.gl.renderBufferDirect = function (...x) { const t = performance.now(); rb.apply(this, x); const d = performance.now() - t; if (d > 20 && !R.covering) { const m = x[3], o = x[4], path = []; for (let q = o, i = 0; i < 5 && q; i++, q = q.parent) path.push(q.name || q.type); SL.push(`${S.viewArea} 틱${S.state.tick} ${d.toFixed(0)}ms ${m.type} [${m.transparent ? '투명 ' : ''}${m.opacity} ${['map', 'normalMap', 'alphaMap', 'emissiveMap', 'aoMap'].filter((k) => m[k])} side${m.side} vc${+m.vertexColors} at${m.alphaTest} ${m.customProgramCacheKey?.().slice(0, 60)}] 묶음${+!!o.isInstancedMesh} 색${+!!o.instanceColor} 뼈${+!!o.isSkinnedMesh} 받${+o.receiveShadow} ${path.join('<')} ${Object.keys(x[2].attributes)} 렌더러${R === window.__session.renderer}`.replace(/\s+/g, ' ')) } }
-  const loop = () => { const n = performance.now(), t = window.__bd.tick(); F.push([n, n - last, t, R.covering ? 1 : 0, S.viewArea, draw, R.gl.info.programs.length]); last = n; requestAnimationFrame(loop) }
+  const loop = () => { const n = performance.now(), t = window.__bd.tick(); F.push([n, n - last, t, S.renderer.covering ? 1 : 0, S.viewArea, draw, S.renderer.gl.info.programs.length]); last = n; requestAnimationFrame(loop) }
   requestAnimationFrame(loop)
   const inp = S.input, s0 = inp.sample.bind(inp); window.__warps = []; const done = new Set()
   inp.sample = (...a) => {
@@ -121,7 +123,7 @@ const rec = (p, i) => p.page.evaluate(async (i) => {
     if (!window.__auto) return base
     const o = S.botFor(lp, 'normal'), me = st.players[lp], r = (o.aim / 1024) * Math.PI * 2
     if (inp.fps) { const d = Math.atan2(Math.sin(r - inp.yaw), Math.cos(r - inp.yaw)); inp.yaw += Math.max(-0.09, Math.min(0.09, d * 0.25)); inp.pitch = -0.1 }
-    else { const d = (o.aimDist ?? 40) * 4, q = R.worldToScreen((me.x + Math.cos(r) * d) / 32, 0.6, (me.y + Math.sin(r) * d) / 32); inp.mouse.x += (q.x - inp.mouse.x) * 0.3; inp.mouse.y += (q.y - inp.mouse.y) * 0.3 }
+    else { const d = (o.aimDist ?? 40) * 4, q = S.renderer.worldToScreen((me.x + Math.cos(r) * d) / 32, 0.6, (me.y + Math.sin(r) * d) / 32); inp.mouse.x += (q.x - inp.mouse.x) * 0.3; inp.mouse.y += (q.y - inp.mouse.y) * 0.3 }
     return { ...base, ...o, cmd: base.cmd, arg: base.arg }
   }
   window.__auto = true

@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { retry } from './hd/load'
 import { addLod } from './hd/lod'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { FILE_ANCHORS, type AnchorName, type BakedModel, type ModelSpec, type SegName } from './monsterModels'
+import { FILE_ANCHORS, bakePace, type AnchorName, type BakedModel, type ModelSpec, type SegName } from './monsterModels'
 import { bodyMat, monsterSkin } from './toon'
 
 const SEG_ORDER: SegName[] = ['idle', 'walk', 'attack', 'hit', 'death']
@@ -41,7 +41,7 @@ export async function bakeModel(spec: ModelSpec): Promise<BakedModel> {
 const SLICE_MS = 4
 /** 쉬는 시간(ms) — 그 사이 화면이 두세 장 그려진다 */
 const REST_MS = 40
-const rest = (): Promise<void> => new Promise((r) => setTimeout(r, REST_MS))
+const rest = (): Promise<void> => new Promise((r) => setTimeout(r, performance.now() < bakePace.until ? 0 : REST_MS))
 
 const _m = new THREE.Matrix4()
 
