@@ -34,7 +34,7 @@ const lobbyReady = () => page.waitForFunction(() => !!document.querySelector('#b
 /** 사람처럼 방을 만들고 시작한다 */
 const enter = async () => {
   await lobbyReady(); await sleep(1500)
-  await page.evaluate((c) => window.__lobby?.selectChar?.(c), C.char); await sleep(400)
+  await page.evaluate(([c, saved]) => { if (saved) window.__lobby?.loadSlot?.(1); window.__lobby?.selectChar?.(c) }, [C.char, !!C.saved]); await sleep(400)
   await click('게임 만들기'); await sleep(800); if (C.tier) await page.evaluate((t) => document.querySelectorAll('#seg-tier button')[t]?.click(), C.tier); await sleep(200); await click('만들기'); await sleep(2500); await click('▶ 게임 시작')
   await page.waitForFunction(() => window.__bd?.phase?.() === 'playing' && window.__session?.renderer?.ready && !document.querySelector('.game-load'), null, { timeout: 180000 })
   await sleep(1500)

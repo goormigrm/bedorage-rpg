@@ -54,12 +54,11 @@ try {
       const sh = bs.botSheet(char, level, level, 7, quests, world.questPoints(quests))
       sh.quests = quests
       sh.wps = world.wpBit(0)
-      localStorage.setItem('brpg.save.slot', '1')
       localStorage.setItem('brpg.save.v1', JSON.stringify({ v: 1, chars: { [char]: sh }, updated: Date.now() }))
     }, { char: s.char, level: LEVEL })
     await page.reload()
     await page.waitForFunction(() => !!document.querySelector('#btn-host') && !!window.__lobby, null, { timeout: 90000 })
-    await page.evaluate((c) => window.__lobby.selectChar(c), s.char)
+    await page.evaluate((c) => (window.__lobby.loadSlot(1), window.__lobby.selectChar(c)), s.char)
     people.push({ ...s, page })
   }
   log('넷 준비')

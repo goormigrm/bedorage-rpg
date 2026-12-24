@@ -1,9 +1,10 @@
 // 캐릭터 선택 장면 (디아블로 2 의 모닥불 — GUIDE 11장): 밤의 야영지, 가운데 모닥불, 뒤편에 캐릭터들이 반원으로 서 있다.
-// 누르면(또는 ◀ ▶) 그 캐릭터가 불 앞으로 걸어 나오고, 빈 발판에는 금빛 고리가 남는다. 불티가 올라가고 불빛이 흔들린다.
+// **고른 캐릭터가 주인공이다** (2026-12-24 사용자: "캐릭터가 잘 안 보인다"): 무대 앞 한가운데로 걸어 나와 크게 서고, 카메라도 거기에 맞춘다.
+// 고르기는 아래 초상 띠(lobby.ts #chars) — 여기서도 누르면 고른다. 빈 발판에는 금빛 고리가 남는다. 불티가 올라가고 불빛이 흔들린다.
 // 12명은 **돌 발판 두 단**에 선다(2026-09-19 요청 "2열이 안 보여 — 발판 같은 거로 모두 보이게"):
 //   앞 단 여섯은 낮은 발판, 뒤 단 여섯은 높은 발판 위 앞 단 사이사이 — 뒤 단의 몸이 앞 단 머리 위로 다 보인다.
-//   발판마다 이름패(앞 단은 발판 앞, 뒤 단은 머리 위). 마우스를 올리면 고리·몸이 밝아지고, 누르면 고른다.
-// 오른쪽 패널·아래 캐릭터 카드에 가리지 않게, 카메라는 **비어 있는 칸(frame)** 한가운데에 무대 전체가 들어오도록 맞춘다.
+//   마우스를 올리면 고리·몸이 밝아지고 머리 위에 이름이 뜬다.
+// 양옆 패널·아래 초상 띠에 가리지 않게, 카메라는 **비어 있는 칸(frame)** 한가운데에 고른 캐릭터가 들어오도록 맞춘다.
 // 로비의 배경일 뿐 게임 상태와는 무관하다. 로비를 닫을 때 dispose.
 // 배경(2026-12-23 그래픽 전환): 먼 풍경은 그림 한 장(public/hd/ui/lobby_{d,b}.webp — 🌙 보름달 아래 무너진 성당 · ☀ 해질녘 놀이공원), 땅 · 발판 · 모닥불 ·
 // 소품은 판과 같은 모형. 분위기를 바꾸면 무대를 다시 짓는다.
@@ -45,31 +46,27 @@ export interface SceneFrame {
 
 /**
  * 발판 자리: 앞 단(낮음)과 뒤 단(높음)이 x 로 엇갈린다 — 뒤 단 캐릭터가 앞 단 두 사람 사이, 머리 위로 보인다.
- * 여섯씩 왼쪽 → 오른쪽. 불(원점) 뒤편 반원.
+ * 여섯씩 왼쪽 → 오른쪽. 고른 캐릭터의 머리 위로 다 보이게 멀찍이 물린다 (로고 · 오른쪽 패널 사이)
  */
-const FRONT_ROW = [[-2.7, -0.95], [-1.8, -1.6], [-0.75, -1.95], [0.75, -1.95], [1.8, -1.6], [2.7, -0.95]] as const
-const BACK_ROW = [[-3.45, -1.85], [-2.3, -2.6], [-1.25, -3.0], [1.25, -3.0], [2.3, -2.6], [3.45, -1.85]] as const
-const FRONT_H = 0.4
-const BACK_H = 1.3
-/**
- * 고른 캐릭터가 걸어 나오는 자리 — 불 옆 (불 앞에 서면 불을 등져 새까맣다).
- * 2026-09-24 사용자: "선택한 캐릭터가 제대로 보이지 않는다 — 뒤로 밀어야" — z 1.6 은 카메라 쪽이라 아래 캐릭터 카드에 가렸다 → 불 옆 0.5
- */
-const FRONT_SPOT = new THREE.Vector3(1.5, 0, 0.5)
-/** 발판 위의 사람들이 바라보는 곳 (불과 카메라 사이 — 얼굴이 보이게) */
-const LOOK = new THREE.Vector3(0, 0, 4.5)
-/** 카메라가 보는 무대 한가운데와 방향(약 11도 내려다봄 — 먼 풍경 그림의 지평선과 맞춘다) · 무대가 들어가야 할 반너비·반높이 (월드 단위) */
-const TARGET = new THREE.Vector3(0, 1.3, -0.9)
+const FRONT_ROW = [[-2.25, -4.1], [-1.35, -4.4], [-0.45, -4.6], [0.45, -4.6], [1.35, -4.4], [2.25, -4.1]] as const
+const BACK_ROW = [[-1.95, -5.5], [-0.98, -5.8], [0, -5.9], [0.98, -5.8], [1.95, -5.5], [2.9, -5.2]] as const
+const FRONT_H = 0.2
+const BACK_H = 0.95
+/** 모닥불 — 고른 캐릭터 오른쪽 뒤, 방 목록 아래 빈 자리 (한가운데 두면 등 뒤에 숨는다) */
+const FIRE = new THREE.Vector3(1.75, 0, 0.6)
+/** 고른 캐릭터가 걸어 나오는 자리 */
+const FRONT_SPOT = new THREE.Vector3(0, 0, 1.7)
+/** 발판 위의 사람들이 바라보는 곳 (얼굴이 보이게) */
+const LOOK = new THREE.Vector3(0, 0, 5.5)
+/** 카메라가 보는 곳(고른 캐릭터의 가슴)과 방향(약 11도 내려다봄 — 먼 풍경 그림의 지평선과 맞춘다) · 들어가야 할 반너비·반높이 (월드 단위) */
+const TARGET = new THREE.Vector3(0, 1.1, FRONT_SPOT.z)
 const VIEW_DIR = new THREE.Vector3(0, 0.19, 1).normalize()
-const STAGE_HALF_W = 4.6
+const STAGE_HALF_W = 1.5
+const STAGE_HALF_H = 1.35
 /** 먼 풍경 그림을 올리는 양 (화면 높이의 몇 배) */
 const BACK_UP = 0.14
-const STAGE_HALF_H = 2.45
 
 export class BonfireScene {
-  private tmpA = new THREE.Vector3()
-  private tmpB = new THREE.Vector3()
-  private tmpC = new THREE.Vector3()
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100)
@@ -98,6 +95,7 @@ export class BonfireScene {
   private hemi = new THREE.HemisphereLight()
   private moon = new THREE.DirectionalLight()
   private key = new THREE.SpotLight(0xffc890, 60, 30, 0.62, 0.8, 1.2)
+  private front = new THREE.PointLight(0xffe6d0, 1, 4.4, 1.4)
   private peds: { x: number; z: number; back: boolean }[] = []
   private offSkin: () => void = () => {}
 
@@ -107,10 +105,6 @@ export class BonfireScene {
     private onPick: (id: CharacterId) => void,
     /** 무대를 담을 칸 (없으면 캔버스 전체) */
     private frame?: () => SceneFrame,
-    /** 이름패 둘째 줄 (레벨 등) */
-    sub?: (id: CharacterId) => string,
-    /** 이 캐릭터로 깬 난이도 (0 ~ 3 — 이름패에 ★) */
-    cleared?: (id: CharacterId) => number,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false })
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
@@ -123,18 +117,17 @@ export class BonfireScene {
 
     // 불: 빛(흔들림) + 불꽃 스프라이트 + 불티
     this.fire = new THREE.PointLight(0xff8a3a, 26, 14, 1.4)
-    this.fire.position.set(0, 0.9, 0)
+    this.fire.position.set(FIRE.x, 0.9, FIRE.z)
     this.fire.castShadow = true
     this.scene.add(this.fire)
     // 뒤에서 드는 달빛 · 노을 (윤곽을 떼어 낸다) + 위앞에서 은은하게 — 뒤 단은 불에서 멀어 이것 없이는 어둠에 묻힌다
     this.moon.position.set(-4, 7, -9)
-    this.key.position.set(0, 6.5, 7)
-    this.key.target.position.set(0, 1, -2.3)
+    this.key.position.set(0, 6.5, 4.5)
+    this.key.target.position.set(0.3, 1, -4.8)
     this.scene.add(this.hemi, this.moon, this.moon.target, this.key, this.key.target)
-    // 앞으로 나온 캐릭터만 비추는 따뜻한 빛 (카메라 쪽, 짧은 거리)
-    const front = new THREE.PointLight(0xffc090, 9, 4.5, 1.6)
-    front.position.set(0.6, 1.6, 3.3)
-    this.scene.add(front)
+    // 앞으로 나온 캐릭터만 비추는 빛 (카메라 쪽, 짧은 거리)
+    this.front.position.set(FRONT_SPOT.x - 0.8, 2.1, FRONT_SPOT.z + 2)
+    this.scene.add(this.front)
     const N = 70
     const pos = new Float32Array(N * 3)
     this.emberV = new Float32Array(N)
@@ -179,15 +172,13 @@ export class BonfireScene {
       })
       this.scene.add(rig.root)
 
-      // 이름패: 앞 단은 발판 앞면, 뒤 단은 머리 위 (뒤 단 발판 앞면은 앞 단 사람에게 가린다)
-      const tex = plateTexture(CHARACTERS[id].name, sub?.(id) ?? '', cleared?.(id) ?? 0)
+      // 이름: 마우스를 올렸을 때만 머리 위에 (늘 맨 위에 그린다 — 옆 받침대에 가리지 않게)
+      const tex = plateTexture(CHARACTERS[id].name)
       this.textures.push(tex)
-      // 이름표는 늘 맨 위에 (2026-09-19 사용자 — 앞줄 이름표가 옆 받침대 · 모닥불 돌에 가렸다)
-      const plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, opacity: 0.75 }))
+      const plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, opacity: 0 }))
       plate.renderOrder = 10
-      plate.scale.set(1.15, 0.36, 1)
-      if (back) plate.position.set(x, h + rig.height + 0.32, z)
-      else plate.position.set(x, h * 0.5, z + 0.55)
+      plate.scale.set(1.05, 0.33, 1)
+      plate.position.set(x, h + rig.height + 0.3, z)
       this.scene.add(plate)
 
       this.pickables.push(ped, rig.root)
@@ -232,6 +223,7 @@ export class BonfireScene {
     this.moon.color.setHex(bright ? 0xffb890 : 0x9cc0ff)
     this.moon.intensity = bright ? 1.8 : 2.4
     this.key.intensity = bright ? 95 : 60
+    this.front.intensity = bright ? 12 : 26
 
     this.stage.clear()
     // 땅: 둥근 판 — 가장자리가 먼 풍경으로 스며든다
@@ -257,7 +249,7 @@ export class BonfireScene {
       const h = KIT_SIZE[`${k}_${p.back ? 'ped_b' : 'ped_a'}`]?.[1] ?? 1
       m.scale.y = (p.back ? BACK_H : FRONT_H) / h
     })
-    put('fire', 0, 0, 0.85)
+    put('fire', FIRE.x, FIRE.z, 0.85)
     if (bright) {
       put('gift', -4.3, 0.6, 0.8, 0.5)
       put('balloon', -4.9, -0.4, 1.1)
@@ -274,7 +266,7 @@ export class BonfireScene {
       put('rock_b', -5.4, 1.4, 0.8)
     }
     const flames: Flame[] = []
-    for (let i = 0; i < 5; i++) flames.push({ x: Math.cos(i * 1.3) * 0.13, y: 0.12 + (i % 2) * 0.08, z: Math.sin(i * 1.3) * 0.13, s: 0.95 - i * 0.1, phase: i * 1.7 })
+    for (let i = 0; i < 5; i++) flames.push({ x: FIRE.x + Math.cos(i * 1.3) * 0.13, y: 0.12 + (i % 2) * 0.08, z: FIRE.z + Math.sin(i * 1.3) * 0.13, s: 0.95 - i * 0.1, phase: i * 1.7 })
     this.stage.add(buildFlames(flames, this.flameT)!)
   }
 
@@ -303,9 +295,9 @@ export class BonfireScene {
   }
 
   private resetEmber(pos: Float32Array, i: number, y = 0): void {
-    pos[i * 3] = (Math.random() - 0.5) * 0.4
+    pos[i * 3] = FIRE.x + (Math.random() - 0.5) * 0.4
     pos[i * 3 + 1] = 0.3 + y
-    pos[i * 3 + 2] = (Math.random() - 0.5) * 0.4
+    pos[i * 3 + 2] = FIRE.z + (Math.random() - 0.5) * 0.4
     this.emberV[i] = 0.5 + Math.random() * 0.9
   }
 
@@ -359,7 +351,7 @@ export class BonfireScene {
     const fw = cx < w / 2 ? 2 * (w - cx) : 2 * cx
     const fh = cy < h / 2 ? 2 * (h - cy) : 2 * cy
     const px = fh / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
-    const d = Math.max(8.5, (px * STAGE_HALF_W) / ((x1 - x0) / 2), (px * STAGE_HALF_H) / ((y1 - y0) / 2))
+    const d = Math.max(4.5, (px * STAGE_HALF_W) / ((x1 - x0) / 2), (px * STAGE_HALF_H) / ((y1 - y0) / 2))
     this.goal = { fw, fh, ox: fw / 2 - cx, oy: fh / 2 - cy, d }
     if (snap || !this.fitted) {
       this.view = { ...this.goal }
@@ -418,20 +410,6 @@ export class BonfireScene {
       v.fh += (g.fh - v.fh) * e
       this.applyView()
     }
-    // 고른 캐릭터가 화면에서 차지하는 네모 (NDC) — 그 위에 얹히는 옆자리 이름표는 숨긴다 (2026-11-12 검토: 이름표는 늘 맨 위에 그려 앞에 나온 사람 머리를 덮었다)
-    const sel = this.seats.find((x) => x.id === this.selected && x.k > 0.3)
-    let box: { x0: number; x1: number; y0: number; y1: number } | null = null
-    const right = this.tmpA.setFromMatrixColumn(this.camera.matrixWorld, 0)
-    if (sel) {
-      const rp = sel.rig.root.position
-      const lo = this.tmpB.set(rp.x, rp.y, rp.z).project(this.camera)
-      const y0 = lo.y
-      const cx = lo.x
-      const hi = this.tmpB.set(rp.x, rp.y + sel.rig.height + 0.1, rp.z).project(this.camera)
-      const y1 = hi.y
-      const w = Math.abs(this.tmpB.set(rp.x, rp.y, rp.z).addScaledVector(right, 0.48).project(this.camera).x - cx)
-      box = { x0: cx - w, x1: cx + w, y0, y1 }
-    }
     let seatN = 0
     for (const s of this.seats) {
       const chosen = s.id === this.selected
@@ -439,7 +417,7 @@ export class BonfireScene {
       // 눈 깜빡임 (사람마다 다른 박자)
       seatN++
       s.rig.setFace((t + seatN * 1.3) % (3.3 + seatN * 0.37) < 0.12 ? 'blink' : 'normal')
-      s.k += ((chosen ? 1 : 0) - s.k) * Math.min(1, dt * 3)
+      s.k += ((chosen ? 1 : 0) - s.k) * Math.min(1, dt * 6)
       const p = s.rig.root.position
       p.lerpVectors(s.home, s.front, s.k)
       // 발판에서 뛰어내린다 (뒤 단은 높아서 포물선으로)
@@ -457,16 +435,8 @@ export class BonfireScene {
       }
       // 고리: 올리면 밝게 · 고른 사람의 빈 발판은 숨 쉬듯
       ;(s.ring.material as THREE.MeshBasicMaterial).opacity = hover ? 0.85 : chosen ? 0.45 + Math.sin(t * 3) * 0.15 : 0.12
-      let covered = false
-      if (box && s !== sel) {
-        const pp = this.tmpB.copy(s.plate.position).project(this.camera)
-        const hw = Math.abs(this.tmpC.copy(s.plate.position).addScaledVector(right, s.plate.scale.x / 2).project(this.camera).x - pp.x)
-        const hh = hw * (s.plate.scale.y / s.plate.scale.x) * this.camera.aspect
-        covered = pp.x + hw > box.x0 && pp.x - hw < box.x1 && pp.y + hh > box.y0 && pp.y - hh < box.y1
-      }
       const pm = s.plate.material as THREE.SpriteMaterial
-      const want = covered ? 0 : hover || chosen ? 1 : 0.72
-      pm.opacity += (want - pm.opacity) * Math.min(1, dt * 10)
+      pm.opacity += ((hover && !chosen ? 1 : 0) - pm.opacity) * Math.min(1, dt * 12)
     }
     this.renderer.render(this.scene, this.camera)
     this.raf = requestAnimationFrame(this.loop)
@@ -489,31 +459,20 @@ export class BonfireScene {
   }
 }
 
-/** 이름패: 금빛 이름 + 작은 둘째 줄 (레벨) */
-function plateTexture(name: string, sub: string, stars = 0): THREE.CanvasTexture {
+/** 이름패 */
+function plateTexture(name: string): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = 256
   c.height = 80
   const g = c.getContext('2d')!
-  g.fillStyle = 'rgba(8,6,4,0.72)'
-  // 끝까지 간 캐릭터는 이름패가 금빛 테 + ★ (2026-12-22 검토 H2)
-  g.strokeStyle = stars > 0 ? '#ffd86a' : 'rgba(201,162,74,0.7)'
-  g.lineWidth = stars > 0 ? 4 : 2
+  g.fillStyle = 'rgba(12,8,18,0.88)'
   g.beginPath()
-  g.roundRect(8, 6, 240, 68, 8)
+  g.roundRect(28, 10, 200, 60, 30)
   g.fill()
-  g.stroke()
   g.textAlign = 'center'
-  g.fillStyle = '#f1d58a'
-  g.font = '800 30px "Nanum Myeongjo", serif'
-  g.fillText(name, 128, sub ? 38 : 50)
-  if (sub) {
-    g.fillStyle = '#b8a67e'
-    g.font = '600 18px "IBM Plex Sans KR", sans-serif'
-    const line = stars > 0 ? `${'★'.repeat(stars)} ${sub}` : sub
-    if (stars > 0) g.fillStyle = '#ffd86a'
-    g.fillText(line, 128, 64)
-  }
+  g.fillStyle = '#fff'
+  g.font = '700 34px "IBM Plex Sans KR", sans-serif'
+  g.fillText(name, 128, 52)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   return t

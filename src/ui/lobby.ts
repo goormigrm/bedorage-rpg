@@ -22,7 +22,7 @@ const TIER_DESC = [
 ]
 import { CHAR_SKILLS, SKILLS, TREE_ACTIVE } from '../core/skills'
 import { sanitizeSheet } from '../core/items'
-import { SAVE_SLOTS, activeSlot, askPersist, backupNag, clearSlot, clearedTier, exportSave, importSave, levelOf, restorable, restoreOld, setActiveSlot, sheetOf, slotSummary } from '../game/save'
+import { SAVE_SLOTS, activeSlot, askPersist, backupNag, clearSlot, clearedTier, exportSave, importSave, levelOf, loadSave, restorable, restoreOld, setActiveSlot, sheetOf, slotSummary } from '../game/save'
 import { WEAPONS } from '../core/weapons'
 import {
   CtlMessage, LV_LIMITS, LobbyLink, Member, ROOM_MODE_LABEL, RoomInfo, RoomLink, RoomMode, arenaStartBlock, levelBlock, seatTeam,
@@ -42,7 +42,7 @@ import '../game/skinText'
 import '../game/skinThemes'
 import { StreamBadge, openStreamPanel } from './streamPanel'
 import { hasToken } from '../net/chzzk'
-import { loadStreamCfg, maskShown } from '../game/stream'
+import { maskShown } from '../game/stream'
 import { SessionConfig } from '../game/session'
 import { APP_VERSION, rejectGuestText, sameVersion, versionMismatchText } from './update'
 
@@ -87,12 +87,16 @@ function saveBotsPref(on: boolean): void {
 }
 
 /** 깬 난이도 표식: 보통 ★ · 악몽 ★★ · 지옥 ★★★ */
+/** 이 탭에서 고른 캐릭터 — 게임에서 로비로 돌아와도 그대로, 페이지를 다시 열면 처음 것 (2026-12-24 새로 시작) */
+let lastChar: CharacterId = 'cheolmyeon'
+/** 이번 접속에서 치지직 연동을 물었다 */
+let czAsked = false
 const clearStars = (t: number): string => '★'.repeat(t)
 
 export const NO_3D = '3D 화면을 열 수 없습니다 — 브라우저 설정의 "시스템" 에서 그래픽(하드웨어) 가속을 켜고 브라우저를 다시 열어 주세요'
 
 export class Lobby {
-  private char: CharacterId = 'cheolmyeon'
+  private char = lastChar
   /** 던전 미리보기 맵 (게임은 1막 마을에서 시작한다) */
   private mapId: MapId = 'town1'
   private killsRoom = 10
@@ -114,8 +118,6 @@ export class Lobby {
   private nick = ''
   /** 대기실 채팅 (방에 들어가 있는 동안만) */
   private roomChat: ChatBox | null = null
-  /** 대기실 전체 채팅 (로비에 접속한 모두 — 2026-09-24) */
-  private lobbyChat: ChatBox | null = null
   /** 치지직 방송 연동 단추 (로비 · 대기실 내내 떠 있다) · 열린 창을 닫는 함수 */
   private czBadge: StreamBadge | null = null
   private czClose: (() => void) | null = null
@@ -164,9 +166,6 @@ export class Lobby {
     try {
       // 닉네임은 배도라지 덕과 **같은 키**다(같은 출처 goormigrm.github.io) — 두 게임을 오가도 닉네임이 그대로다
       this.nick = (localStorage.getItem('bd.nick') ?? '').slice(0, 8)
-      // 마지막으로 고른 캐릭터 (캐릭터 = 세이브 칸이라 다음에도 그 캐릭터로 이어 하게)
-      const last = localStorage.getItem('brpg.char') as CharacterId | null
-      if (last && last in CHARACTERS && isPlayable(last)) this.char = last
     } catch {
       /* 저장소 없음 */
     }
@@ -176,24 +175,65 @@ export class Lobby {
   }
 
   // ---------- 화면 ----------
-  /** 세이브 칸 "비우기" 를 한 번 눌렀다 (두 번째에 비운다) */
-  private slotClearArm = false
-
   /**
-   * 세이브 칸 셋 (2026-10-17 사용자: "30레벨 다 찍고 나면 다시 1레벨부터 친구랑 하고 싶을 수도 — 3개의 슬롯을"):
-   * 칸마다 캐릭터 열둘 · 보관함이 따로. 단추에 그 칸의 가장 높은 캐릭터 · 키운 수. 방 안에서는 바꾸지 않는다
+   * 불러오기 창 (2026-12-24 사용자: "따로 선택해서 불러오는게 아니면 모두 아무것도 안한 상태로 시작"): 맨 위가 "처음부터 새로",
+   * 그 아래 키우던 것이 마지막에 한 차례로. 누르면 그 자리에서 이어 한다. 지우기는 두 번 눌러야 하고 되살릴 수 있다
    */
-  private slotsHtml(): string {
+  private openLoad(): void {
+    this.closeDlg()
     const cur = activeSlot()
-    const old = restorable(cur)
-    const btns = Array.from({ length: SAVE_SLOTS }, (_, i) => {
-      const n = i + 1
-      const sm = slotSummary(n)
-      const sub = sm ? `${sm.top} ${sm.level}${sm.count > 1 ? ` 외 ${sm.count - 1}` : ''}` : '빈 칸 — 1레벨부터'
-      return `<button type="button" class="slot${n === cur ? ' on' : ''}" data-slot="${n}" title="세이브 칸 ${n} — 캐릭터 열둘 · 보관함이 칸마다 따로입니다"><b>칸 ${n}</b><small>${sub}</small></button>`
-    }).join('')
-    return `<div class="save-slots" id="save-slots"><div class="sl-row">${btns}</div>
-      <div class="sl-foot">${old ? `<button type="button" class="lnk" id="slot-undo" title="비우거나 가져오기로 덮어쓰기 전 것으로 — 지금 것과 맞바꿉니다">↩ 되살리기 — ${old.top} ${old.level}${old.count > 1 ? ` 외 ${old.count - 1}` : ''}</button>` : '<span></span>'}<button type="button" class="lnk sl-clear" id="slot-clear">${this.slotClearArm ? `한 번 더 누르면 칸 ${cur}을 비웁니다` : `칸 ${cur} 비우기`}</button></div></div>`
+    const slots = Array.from({ length: SAVE_SLOTS }, (_, i) => i + 1)
+    const when = (t: number) => (t ? new Date(t).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
+    const now = '<em class="ld-now">지금</em>'
+    const rows = slots
+      .flatMap((n) => {
+        const sm = slotSummary(n)
+        return sm ? [{ n, sm }] : []
+      })
+      .sort((a, b) => b.sm.updated - a.sm.updated)
+      .map(({ n, sm }) => {
+        const lv = loadSave(n).chars[sm.char]?.level ?? sm.level
+        return `<div class="ld${n === cur ? ' on' : ''}"><button type="button" class="ld-go" data-load="${n}"><img src="${artUrl(`face/${sm.char}`)}" alt=""><span><b>${CHARACTERS[sm.char].name} ${lv}레벨${sm.count > 1 ? ` 외 ${sm.count - 1}명` : ''}</b><small>${when(sm.updated)}</small></span>${n === cur ? now : ''}</button><button type="button" class="ld-del" data-del="${n}">지우기</button></div>`
+      })
+    const olds = slots.flatMap((n) => {
+      const o = restorable(n)
+      return o ? [`<button type="button" class="lnk" data-undo="${n}">↩ ${o.top} ${o.level}레벨 되살리기</button>`] : []
+    })
+    const d = this.host.querySelector('#dlg-load') as HTMLElement
+    d.querySelector('#load-list')!.innerHTML = `<div class="ld new${cur ? '' : ' on'}"><button type="button" class="ld-go" data-load="0"><i>✦</i><span><b>처음부터 새로</b><small>모든 캐릭터가 1레벨</small></span>${cur ? '' : now}</button></div>${rows.join('')}${olds.length ? `<div class="ld-old">${olds.join('')}</div>` : ''}`
+    const nag = backupNag()
+    d.querySelector('#bk-nag')!.textContent = nag ?? ''
+    d.querySelectorAll<HTMLButtonElement>('[data-load]').forEach((b) => (b.onclick = () => this.loadSlot(Number(b.dataset.load))))
+    d.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => {
+      b.onclick = () => {
+        if (!b.classList.contains('sure')) {
+          b.classList.add('sure')
+          b.textContent = '한 번 더'
+          return
+        }
+        const n = Number(b.dataset.del)
+        clearSlot(n)
+        if (n === activeSlot()) this.loadSlot(0)
+        this.openLoad()
+      }
+    })
+    d.querySelectorAll<HTMLButtonElement>('[data-undo]').forEach((b) => {
+      b.onclick = () => {
+        restoreOld(Number(b.dataset.undo))
+        this.openLoad()
+      }
+    })
+    d.hidden = false
+  }
+
+  /** 이 칸으로 이어 한다 (0 = 처음부터 새로) */
+  private loadSlot(n: number): void {
+    if (this.link) return
+    setActiveSlot(n)
+    const sm = n ? slotSummary(n) : null
+    if (sm) this.char = lastChar = sm.char
+    this.render()
+    this.status(sm ? `이어서 합니다 — ${CHARACTERS[this.char].name} ${levelOf(this.char)}레벨` : '처음부터 새로 합니다 — 모든 캐릭터가 1레벨', 'ok')
   }
 
   /**
@@ -206,50 +246,6 @@ export class Lobby {
     return ` · <b class="crew" title="그 캐릭터로 최종 보스를 쓰러뜨리면 이름표에 ★ (악몽 ★★ · 지옥 ★★★)">${n === PLAYABLE.length ? '👑 크루 전원 완주' : `★ 크루 완주 ${n} / ${PLAYABLE.length}`}</b>`
   }
 
-  private bindSlots(h: HTMLElement): void {
-    h.querySelectorAll<HTMLButtonElement>('#save-slots [data-slot]').forEach((b) => {
-      b.onclick = () => {
-        const n = Number(b.dataset.slot)
-        if (this.link) return this.status('방 안에서는 세이브 칸을 바꿀 수 없습니다 — 방에서 나와서 바꾸세요', 'bad')
-        if (n === activeSlot()) return
-        setActiveSlot(n)
-        this.slotClearArm = false
-        const sm = slotSummary(n)
-        this.render()
-        this.mountLobbyChat()
-        this.status(sm ? `세이브 칸 ${n} — ${sm.top} ${sm.level}레벨${sm.count > 1 ? ` 외 ${sm.count - 1}명` : ''}` : `세이브 칸 ${n} — 빈 칸, 모든 캐릭터가 1레벨부터`, 'ok')
-      }
-    })
-    const undo = h.querySelector<HTMLButtonElement>('#slot-undo')
-    if (undo)
-      undo.onclick = () => {
-        if (this.link) return this.status('방 안에서는 세이브 칸을 바꿀 수 없습니다 — 방에서 나와서 바꾸세요', 'bad')
-        const n = activeSlot()
-        restoreOld(n)
-        this.slotClearArm = false
-        this.render()
-        this.mountLobbyChat()
-        const sm = slotSummary(n)
-        this.status(`세이브 칸 ${n}을 되살렸습니다${sm ? ` — ${sm.top} ${sm.level}레벨` : ''}`, 'ok')
-      }
-    const clr = h.querySelector<HTMLButtonElement>('#slot-clear')
-    if (clr)
-      clr.onclick = () => {
-        if (this.link) return this.status('방 안에서는 세이브 칸을 비울 수 없습니다', 'bad')
-        const cur = activeSlot()
-        if (!this.slotClearArm) {
-          this.slotClearArm = true
-          clr.textContent = `한 번 더 누르면 칸 ${cur}을 비웁니다`
-          return
-        }
-        this.slotClearArm = false
-        clearSlot(cur)
-        this.render()
-        this.mountLobbyChat()
-        this.status(`세이브 칸 ${cur}을 비웠습니다 — 모든 캐릭터가 1레벨부터 (잘못 비웠으면 "되살리기")`, 'ok')
-      }
-  }
-
   private render(): void {
     const h = this.host
     h.innerHTML = `
@@ -258,54 +254,52 @@ export class Lobby {
         <div class="czdock" id="czdock"></div>
         <div class="d2-title">
           <h1><i role="img" aria-label="배도라지 알PG"></i></h1>
-          <p class="tag">MT 공포체험에서 길을 잃은 배도라지 크루 · 최대 ${MAX_PLAYERS}인 협동 · 서버 없는 P2P · 비공식 팬게임${this.crewHtml()}</p>
+          <p class="tag">최대 ${MAX_PLAYERS}명 협동 · 비공식 팬게임${this.crewHtml()}</p>
         </div>
-        <div class="d2-char" id="my-char">
-          <button class="arrow" id="char-prev" title="이전 캐릭터">◀</button>
-          <div class="ci" id="char-info"></div>
-          <button class="arrow" id="char-next" title="다음 캐릭터">▶</button>
-        </div>
+        <div class="d2-char" id="my-char"><div class="ci" id="char-info"></div></div>
+        <div class="chars" id="chars" role="group" aria-label="캐릭터 고르기"></div>
+        <p class="d2-foot">비공식 팬 프로젝트 · 비상업 · 문의 시 즉시 삭제 · 문제·제안은 철면수심 다음 카페 게시글로 · <a href="https://github.com/goormigrm/bedorage-rpg">GitHub</a> · <a href="https://github.com/goormigrm/bedorage-rpg/blob/main/CREDITS.md" target="_blank" rel="noopener">괴물 모델 출처 (CC BY)</a></p>
         <div class="d2-side">
-          <div class="panel">
-            <div class="nickwrap" id="nick-card">
-              <label for="nick">닉네임</label>
-              <input class="nick big" id="nick" maxlength="8" placeholder="닉네임 (비우면 캐릭터 이름)" value="${this.nick.replace(/"/g, '&quot;')}" autocomplete="off" spellcheck="false">
+          <p class="panel notice" id="net-notice" hidden></p>
+          <div class="panel play">
+            <div class="start">
+              <div class="nickwrap" id="nick-card">
+                <label for="nick">닉네임</label>
+                <input class="nick big" id="nick" maxlength="8" placeholder="비우면 캐릭터 이름" value="${this.nick.replace(/"/g, '&quot;')}" autocomplete="off" spellcheck="false">
+              </div>
+              <button class="btn main lg" id="btn-host">게임 만들기</button>
+              <div class="tools">
+                <button class="tool" id="btn-load" title="키우던 캐릭터로 이어 하기 · 파일로 옮기기">📂 불러오기</button>
+                <button class="tool" id="btn-settings" title="소리 · 조작 안내 · 키 설정 · 자동 줍기">⚙️ 설정</button>
+              </div>
             </div>
-            <button class="btn main lg" id="btn-host">게임 만들기</button>
-            <div class="tools">
-              <button class="tool t-set" id="btn-settings" title="소리 · 조작 안내 · 키 설정 · 자동 줍기">⚙️ 설정</button>
-              <button class="tool t-exp" id="btn-export" title="세 칸을 모두 한 파일로 받아 둡니다 — 다른 PC 로 옮기거나 백업">💾 세이브 내보내기</button>
-              <label class="tool t-imp" title="받아 둔 세이브 파일을 불러옵니다 (파일에 든 칸을 덮어씁니다 · 바로 앞 것은 되살릴 수 있습니다)">📂 세이브 가져오기<input type="file" id="file-import" accept=".json,application/json" hidden></label>
-            </div>
-            ${this.slotsHtml()}
-            ${(() => {
-              const nag = backupNag()
-              return nag ? `<p class="bk-nag" id="bk-nag">💾 ${nag}</p>` : ''
-            })()}
             <div class="status" id="status"></div>
             <div class="roomchat" id="roomchat" hidden></div>
           </div>
           <div class="panel rooms-card">
             <h2>게임 목록 <span class="k" id="rooms-count"></span><span class="k" id="online">접속 확인 중</span><button class="lnk refresh" id="btn-refresh" title="목록을 다시 받아옵니다">새로고침</button></h2>
-            <div class="rhead"><span>게임</span><span>종류</span><span>규칙</span><span>맵</span><span>인원</span><span>상태</span><span></span></div>
-            <div class="rooms" id="rooms"><div class="empty">열린 게임이 없습니다. 게임을 만들거나 잠시 기다려 보세요.</div></div>
+            <div class="rooms" id="rooms"></div>
             <div class="pager" id="pager" hidden>
               <button class="btn secondary sm" id="pg-prev">이전</button>
               <span id="pg-label">1 / 1</span>
               <button class="btn secondary sm" id="pg-next">다음</button>
             </div>
           </div>
-          <div class="panel lobbychat">
-            <h2>💬 대기실 채팅 <span class="k">로비에 접속한 모두</span></h2>
-            <div class="lchat" id="lobbychat"></div>
-            <p class="lchat-hid">방송 화면이라 숨겼습니다 — 치지직 창 "대기실 전체 채팅 숨기기"에서 다시 보이게 합니다.</p>
-          </div>
-          <div class="d2-foot">
-            <p id="net-notice">서버가 없는 게임입니다 — <b>게임을 만든 사람의 연결이 곧 게임</b>이라, 만든 사람이 나가면 게임도 닫힙니다(캐릭터는 저장돼 있다). 가능하면 유선 PC 에서 만들어 주세요.</p>
-            <p>비공식 팬 프로젝트 · 비상업 · 문의 시 즉시 삭제 · 문제·제안은 철면수심 다음 카페 게시글로 · <a href="https://github.com/goormigrm/bedorage-rpg">github.com/goormigrm/bedorage-rpg</a> · <a href="https://github.com/goormigrm/bedorage-rpg/blob/main/CREDITS.md" target="_blank" rel="noopener">괴물 모델 출처 (CC BY)</a></p>
+        </div>
+
+        <div class="dlg" id="dlg-load" hidden>
+          <div class="dbox loadbox">
+            <h3>불러오기</h3>
+            <p class="cardp">접속하면 늘 처음부터 시작하고, 키운 것은 저절로 여기에 저장됩니다.</p>
+            <div class="ld-list" id="load-list"></div>
+            <p class="bk-nag" id="bk-nag"></p>
+            <div class="dacts">
+              <button class="btn secondary" id="btn-export" title="저장된 것을 모두 한 파일로 — 다른 PC 로 옮기거나 백업">파일로 내보내기</button>
+              <label class="btn secondary" title="받아 둔 파일을 이 목록에 더합니다">파일 가져오기<input type="file" id="file-import" accept=".json,application/json" hidden></label>
+              <button class="btn main" data-close>닫기</button>
+            </div>
           </div>
         </div>
-        <div class="chars" id="chars" hidden></div>
 
         <div class="dlg" id="dlg-host" hidden>
           <div class="dbox hostdlg">
@@ -380,7 +374,7 @@ export class Lobby {
               <li>후원 금액마다 이벤트</li>
             </ul>
             <p class="cardp">나중에는 왼쪽 위 <b>치지직</b> 단추에서 합니다.</p>
-            <div class="dacts"><button class="btn secondary" data-close>방송 안 함</button><button class="btn main" id="btn-cz-go">연동하기</button></div>
+            <div class="dacts"><button class="btn secondary" id="btn-cz-no" data-close>방송 안 함</button><button class="btn main" id="btn-cz-go">연동하기</button></div>
           </div>
         </div>
 
@@ -397,8 +391,6 @@ export class Lobby {
             <button class="btn secondary" id="j-cancel">취소</button>
           </div>
         </div>
-
-        <div class="foot d2foot">비공식 팬 프로젝트 · 비상업 · 문의 시 즉시 삭제 · <b>문제·제안은 철면수심 다음 카페 게시글로</b> · <a href="https://github.com/goormigrm/bedorage-rpg">github.com/goormigrm/bedorage-rpg</a> · <a href="https://github.com/goormigrm/bedorage-rpg/blob/main/CREDITS.md" target="_blank" rel="noopener">괴물 모델 출처 (CC BY)</a></div>
       </div>`
     this.czBadge?.dispose()
     const dock = h.querySelector('#czdock') as HTMLElement | null
@@ -415,13 +407,12 @@ export class Lobby {
       const el = document.createElement('button')
       el.className = 'char' + (c.id === this.char ? ' on' : '')
       el.dataset.id = c.id
-      el.style.setProperty('--c', '#' + c.bodyColor.toString(16).padStart(6, '0'))
-      // 한 줄에 한 명. 설명이 카드 안에서 세 줄로 접히면 읽히지 않아 행으로 편다 (2026-09-06 요청)
-      el.innerHTML = `
-        <img class="face" src="${artUrl(`face/${c.id}`)}" alt="">
-        <div class="ct"><b>${c.name} <em class="lv">Lv ${levelOf(c.id)}</em></b><small>${c.basedOn} · ${WEAPONS[c.weapon].name} · HP ${c.maxHp}</small></div>
-        <div class="pv"><b>${c.passiveName}</b> ${c.passiveDesc}
-          <div class="sk">${CHAR_SKILLS[c.id].map((sid, k) => `<span class="${k === 2 ? 'ult' : ''}"><i>${['Q', 'E', 'R'][k]}</i>${SKILLS[sid].name}</span>`).join('')}</div></div>`
+      el.style.setProperty('--c', ROLE_INFO[c.role].color)
+      const role = ROLE_INFO[c.role]
+      const lv = levelOf(c.id)
+      const cl = clearedTier(c.id)
+      el.innerHTML = `<img class="face" src="${artUrl(`face/${c.id}`)}" alt=""><b>${c.name}</b><small style="color:${role.color}">${role.name}</small>${lv > 1 ? `<em class="lv">${lv}</em>` : ''}${cl ? `<em class="stars">${clearStars(cl)}</em>` : ''}`
+      el.title = c.passiveDesc
       el.onclick = () => this.selectChar(c.id)
       chars.appendChild(el)
     }
@@ -497,24 +488,24 @@ export class Lobby {
     ;(h.querySelector('#btn-refresh') as HTMLButtonElement).onclick = () => this.refreshRooms()
     ;(h.querySelector('#btn-export') as HTMLButtonElement).onclick = () => {
       exportSave()
-      h.querySelector('#bk-nag')?.remove()
+      h.querySelector('#bk-nag')!.textContent = ''
     }
     ;(h.querySelector('#btn-settings') as HTMLButtonElement).onclick = () => this.openSettings()
-    this.bindSlots(h)
+    ;(h.querySelector('#btn-load') as HTMLButtonElement).onclick = () => this.openLoad()
     const fileEl = h.querySelector('#file-import') as HTMLInputElement
     fileEl.onchange = async () => {
       const f = fileEl.files?.[0]
       if (!f) return
       try {
-        const r = await importSave(f)
-        this.render()
-        this.mountLobbyChat()
-        this.status(`세이브를 불러왔습니다 — 칸 ${r.slots.join(' · ')} · 캐릭터 ${r.chars}명 (덮어쓴 것은 "되살리기"로 돌아옵니다)`, 'ok')
+        await importSave(f)
+        this.openLoad()
       } catch (e) {
-        this.status(`세이브를 불러오지 못했습니다: ${(e as Error).message}`, 'bad')
+        this.closeDlg()
+        this.status(`세이브를 가져오지 못했습니다: ${(e as Error).message}`, 'bad')
       }
+      fileEl.value = ''
     }
-    // 모닥불 장면: 발판 위의 캐릭터를 누르거나 ◀ ▶ 로 고른다. 무대는 오른쪽 패널·아래 카드에 가리지 않는 칸에 맞춘다
+    // 모닥불 장면: 고른 캐릭터가 한가운데에 크게 선다. 무대는 양옆 패널 · 아래 초상 띠에 가리지 않는 칸에 맞춘다
     this.bonfire?.dispose()
     this.bonfire = null
     try {
@@ -523,20 +514,12 @@ export class Lobby {
         PLAYABLE,
         (id) => this.selectChar(id),
         () => this.sceneFrame(),
-        (id) => `레벨 ${levelOf(id)}`,
-        (id) => clearedTier(id),
       )
       this.bonfire.select(this.char)
     } catch {
       // 3D 를 못 여는 브라우저: 여기서 멈추면 아래 단추들이 먹통이 된다
       setTimeout(() => this.status(NO_3D, 'bad'))
     }
-    const step = (d: number) => {
-      const i = PLAYABLE.indexOf(this.char)
-      this.selectChar(PLAYABLE[(i + d + PLAYABLE.length) % PLAYABLE.length])
-    }
-    ;(h.querySelector('#char-prev') as HTMLButtonElement).onclick = () => step(-1)
-    ;(h.querySelector('#char-next') as HTMLButtonElement).onclick = () => step(1)
     this.drawMyChar()
     ;(h.querySelector('#btn-host') as HTMLButtonElement).onclick = () => this.openDlg('#dlg-host')
     if (isTouchDevice()) {
@@ -548,12 +531,10 @@ export class Lobby {
       nn.innerHTML = `<b>폰에서는 방을 만들 수 없습니다.</b><br>
       이 게임은 서버가 없어 방을 만든 사람의 연결이 곧 방인데, 폰 회선은 자주 흔들려 모두의 판이 터집니다.<br>
       <b>방 목록에서 참가</b>하거나 <b>혼자 하기</b>를 이용해 주세요. 방은 랜선을 꽂은 PC에서 만드는 것이 가장 안전합니다.`
-      nn.classList.add('strong')
+      nn.hidden = false
       // 폰 가로 화면은 높이가 375px 안팎이라 제목·소개 띠·안내문에 밀려 방 목록이 화면 밖(스크롤 아래)에 있었다 —
-      // "모바일에서는 방 목록이 안 보인다"(2026-09-06 제보). 소개 띠를 감추고 안내문을 방 목록 아래로 내린다
+      // "모바일에서는 방 목록이 안 보인다"(2026-09-06 제보). 소개 띠를 감춘다
       h.querySelector('.lobby')?.classList.add('touch')
-      const charsHead = h.querySelector('#chars')?.previousElementSibling
-      if (charsHead) charsHead.before(nn)
     }
     ;(h.querySelector('#btn-host-go') as HTMLButtonElement).onclick = () => {
       this.closeDlg()
@@ -566,6 +547,13 @@ export class Lobby {
         if (e.target === d) this.closeDlg()
       }
     })
+    h.querySelector('#btn-cz-no')!.addEventListener('click', () => {
+      try {
+        localStorage.setItem('brpg.czNo', '1')
+      } catch {
+        /* 무시 */
+      }
+    })
     ;(h.querySelector('#pg-prev') as HTMLButtonElement).onclick = () => {
       this.roomPage--
       this.renderRooms()
@@ -574,6 +562,7 @@ export class Lobby {
       this.roomPage++
       this.renderRooms()
     }
+    this.renderRooms()
     requestAnimationFrame(() => this.drawPreview())
   }
 
@@ -645,51 +634,45 @@ export class Lobby {
     const extra = (TREE_ACTIVE[c.id] ?? []).filter((sid) => !own.includes(sid))
     const cd = (sid: keyof typeof SKILLS) => `${Math.round(SKILLS[sid].cd / 60)}초`
     const role = ROLE_INFO[c.role]
-    el.innerHTML = `<div class="ch-l"><b class="cn">${c.name}<span class="role-chip" style="--rc:${role.color}" title="${role.desc}">${role.name}</span></b><span class="cl">${clearedTier(c.id) ? `<b class="stars" title="최종 보스를 쓰러뜨렸습니다 — ${TIER_LABEL[clearedTier(c.id) - 1]}">${clearStars(clearedTier(c.id))}</b> ` : ''}레벨 ${levelOf(c.id)} · ${WEAPONS[c.weapon].name}</span>
-      <div class="cp"><i>${c.passiveName}</i> ${krWrap(c.passiveDesc)}</div></div>
-      <div class="ch-r"><div class="skd">${own
+    const esc2 = (t: string) => t.replace(/"/g, '&quot;')
+    const lv = levelOf(c.id)
+    const cl = clearedTier(c.id)
+    el.innerHTML = `<div class="cn">${c.name}<span class="role-chip" style="--rc:${role.color}" title="${role.desc}">${role.name}</span>${cl ? `<b class="stars" title="최종 보스를 쓰러뜨렸습니다 — ${TIER_LABEL[cl - 1]}">${clearStars(cl)}</b>` : ''}</div>
+      <p class="cl">${lv > 1 ? `<b>${lv}레벨</b> · ` : ''}${WEAPONS[c.weapon].name}</p>
+      <p class="cp">${krWrap(c.passiveDesc)}</p>
+      <div class="skd">${own
         .map(
-          // 키 · (이름 / 재사용) · 설명 세 칸 — 설명은 제 칸 안에서만 접힌다 (예전에는 한 줄에 이어 써서 둘째 줄이 이름 밑으로 돌아가고 "1.5배." 처럼 끝이 홀로 떨어졌다)
-          // 2026-10-22 "글이 너무 많다" — 한 줄에 키 · 이름 · 재사용만, 설명은 마우스를 올리면 (스킬 트리 스킬과 같게)
-          (sid, k) => `<div class="s${k === 2 ? ' ult' : ''}" tabindex="0" data-tip="${SKILLS[sid].desc.replace(/"/g, '&quot;')}"><i>${['Q', 'E', 'R'][k]}</i><div class="sh"><b>${SKILLS[sid].name}</b><em>${k === 2 ? '궁극기 · ' : ''}${cd(sid)}</em></div></div>`,
+          // 그림 · 키 · 이름 · 재사용만 — 설명은 마우스를 올리면 (2026-10-22 "글이 너무 많다")
+          (sid, k) => `<div class="s${k === 2 ? ' ult' : ''}" tabindex="0" data-tip="${esc2(SKILLS[sid].desc)}"><img src="${artUrl(`skill/${sid}`)}" alt=""><i>${['Q', 'E', 'R'][k]}</i><b>${SKILLS[sid].name}</b><em>${k === 2 ? '궁극기 ' : ''}${cd(sid)}</em></div>`,
         )
         .join('')}</div>
-      ${extra.length ? `<div class="skx"><small>더 배우는 스킬 (K)</small>${extra.map((sid) => `<span tabindex="0" data-tip="${SKILLS[sid].desc.replace(/"/g, '&quot;')} (재사용 ${cd(sid)})">${SKILLS[sid].name}</span>`).join('')}</div>` : ''}</div>`
+      ${extra.length ? `<div class="skx"><small>키우면 배우는 스킬</small>${extra.map((sid) => `<span tabindex="0" data-tip="${esc2(`${SKILLS[sid].name} — ${SKILLS[sid].desc} (재사용 ${cd(sid)})`)}"><img src="${artUrl(`skill/${sid}`)}" alt="${esc2(SKILLS[sid].name)}"></span>`).join('')}</div>` : ''}`
     this.bonfire?.select(this.char)
-    // 카드 높이가 캐릭터마다 달라 무대 칸도 바뀐다
+    // 카드 너비가 바뀌면 무대 칸도 바뀐다
     requestAnimationFrame(() => this.bonfire?.refit())
   }
 
-  /** 모닥불 무대를 담을 칸: 오른쪽 패널(넓은 화면)과 아래 캐릭터 카드를 뺀 곳 (캔버스 픽셀) */
+  /** 모닥불 무대를 담을 칸: 왼쪽 설명 카드 · 오른쪽 패널 · 아래 초상 띠를 뺀 곳 (캔버스 픽셀). 좁은 화면(세로로 쌓임)은 캔버스 전체 */
   private sceneFrame(): SceneFrame {
     const cv = this.host.querySelector('#bonfire') as HTMLElement | null
     const c = cv?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight)
-    const f: SceneFrame = { x0: 0, x1: c.width, y0: 0, y1: c.height }
-    const side = this.host.querySelector('.d2-side') as HTMLElement | null
-    if (side && getComputedStyle(side).position === 'fixed') f.x1 = side.getBoundingClientRect().left - c.left - 12
-    const card = this.host.querySelector('#my-char') as HTMLElement | null
-    if (card) {
-      const r = card.getBoundingClientRect()
-      // 카드가 캔버스 아래쪽에 겹쳐 있으면 그 위까지만
-      if (r.top > c.top + c.height * 0.4 && r.top < c.bottom) f.y1 = r.top - c.top - 6
+    const f: SceneFrame = { x0: 0, x1: c.width, y0: 8, y1: c.height - 8 }
+    const at = (sel: string): DOMRect | null => {
+      const el = this.host.querySelector(sel)
+      return el && getComputedStyle(el).position === 'fixed' ? el.getBoundingClientRect() : null
     }
-    const title = this.host.querySelector('.d2-title') as HTMLElement | null
-    if (title) {
-      // 제목(왼쪽 위) 아래부터 — 뒤 단 이름패가 제목과 겹치지 않게
-      const r = title.getBoundingClientRect()
-      f.y0 = Math.min(c.height * 0.3, Math.max(0, r.bottom - c.top))
-    }
+    const side = at('.d2-side')
+    const card = at('#my-char')
+    const strip = at('#chars')
+    if (side) f.x1 = side.left - c.left - 12
+    if (card) f.x0 = card.right - c.left
+    if (strip) f.y1 = strip.top - c.top - 6
     return f
   }
 
   private selectChar(id: CharacterId): void {
     queueMicrotask(() => this.syncTier())
-    this.char = id
-    try {
-      localStorage.setItem('brpg.char', id)
-    } catch {
-      /* 저장 못 해도 이번엔 반영된다 */
-    }
+    this.char = lastChar = id
     this.host.querySelectorAll('.char').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.id === id))
     this.drawMyChar()
     this.myReady = false
@@ -710,11 +693,16 @@ export class Lobby {
   status(text: string, kind: '' | 'ok' | 'bad' = '', html = ''): void {
     const s = this.host.querySelector('#status') as HTMLElement
     s.classList.add('show')
+    // 방에 들어가 있으면 닉네임 · 만들기 · 방 목록을 접고 방 칸이 다 쓴다 (한 줄 알림만이면 그대로)
+    s.closest('.d2-side')?.classList.toggle('inroom', !!html)
     s.innerHTML = html + (text ? `<div class="st ${kind}">${text}</div>` : '')
   }
 
   private hideStatus(): void {
-    ;(this.host.querySelector('#status') as HTMLElement).classList.remove('show')
+    const s = this.host.querySelector('#status') as HTMLElement
+    s.classList.remove('show')
+    s.innerHTML = ''
+    s.closest('.d2-side')?.classList.remove('inroom')
   }
 
   // ---------- 방 목록 ----------
@@ -723,44 +711,9 @@ export class Lobby {
     return !!this.handlers.lobbyLink
   }
 
-  /**
-   * 대기실 전체 채팅 (2026-09-24 사용자: "오른쪽 아래 버려지는 공간이 너무 크다 — 방마다 채팅창이 아니라 대기실 모든 사람 채팅창"):
-   * 로비 통로(방 목록과 같은 통로)로 접속한 모두에게. 지난 줄은 통로가 들고 있어 로비를 다시 그려도 남는다.
-   * 내가 보낸 줄도 통로의 onChat 으로 돌아온다 (두 번 적지 않게)
-   */
-  private mountLobbyChat(): void {
-    this.lobbyChat?.dispose()
-    this.lobbyChat = null
-    const box = this.host.querySelector('#lobbychat') as HTMLElement | null
-    const link = this.lobbyLink
-    if (!box || !link) return
-    const chat = new ChatBox(
-      box,
-      (text) => {
-        link.sendChat(this.nick || CHARACTERS[this.char].name, text)
-        return true
-      },
-      { docked: true },
-    )
-    for (const l of link.chatHistory()) chat.add(l.nick, l.text, l.mine ? 'me' : 'ally')
-    link.onChat((l) => this.lobbyChat?.add(l.nick, l.text, l.mine ? 'me' : 'ally'))
-    this.lobbyChat = chat
-    this.applyLobbyChatHide()
-  }
-
-  /** 방송 중 대기실 전체 채팅 숨기기 (치지직 창 — 2026-09-26 방송 개선 4). 칸은 그대로 두고 줄만 감춘다(화면이 들썩이지 않게) */
-  private applyLobbyChatHide(): void {
-    const panel = this.host.querySelector('.panel.lobbychat') as HTMLElement | null
-    panel?.classList.toggle('hid', loadStreamCfg().hideLobbyChat)
-  }
-
   private openLobbyList(): void {
-    if (this.lobbyLink) {
-      this.mountLobbyChat()
-      return
-    }
+    if (this.lobbyLink) return
     this.lobbyLink = this.handlers.lobbyLink ?? openLobby()
-    this.mountLobbyChat()
     this.lobbyLink.onRooms((rooms) => {
       this.rooms = rooms
       this.renderRooms()
@@ -817,10 +770,8 @@ export class Lobby {
     const visible = this.rooms.filter((r) => r.state !== 'closed' && !(this.link && r.code === this.link.code))
     const count = this.host.querySelector('#rooms-count')
     if (count) count.textContent = visible.length > 0 ? `${visible.length}개` : ''
-    const head = this.host.querySelector('.rhead') as HTMLElement | null
-    if (head) head.hidden = visible.length === 0
     if (visible.length === 0) {
-      el.innerHTML = '<div class="empty">열린 방이 없습니다. 방을 만들거나 잠시 기다려 보세요.</div>'
+      el.innerHTML = '<div class="empty">열린 게임이 없습니다 — 게임을 만들면 친구가 여기서 들어옵니다</div>'
       this.renderPager(0, 0)
       return
     }
@@ -843,7 +794,7 @@ export class Lobby {
         const st = otherVer
           ? `<span class="pill" title="방장 ${r.ver ? 'v' + esc(r.ver) : '옛 판'} · 나 v${APP_VERSION} — 판 번호가 같아야 같이 할 수 있습니다">다른 판</span>`
           : lvNo
-            ? `<span class="pill" title="${esc(lvNo)}">레벨 차이</span>`
+            ? `<span class="pill" title="${esc(lvNo)} — 키우던 캐릭터는 &quot;불러오기&quot;에 있습니다">레벨 차이</span>`
             : r.state === 'open'
             ? '<span class="pill ok">참가 가능</span>'
             : r.state === 'full'
@@ -1525,10 +1476,10 @@ export class Lobby {
         // 빈 자리: 앞에서부터 봇 자리 · 방장은 자리마다 "+ 봇" / "빼기"
         if (i - this.members.length < nBots) {
           const del = isHost ? `<button type="button" class="btn secondary botadd" data-botdel title="이 자리의 봇을 뺍니다">빼기</button>` : ''
-          slots.push(`<div class="slot bot"><div class="who">${i + 1}번</div><div class="cname">봇<span class="pw">방장 레벨 · 장비</span></div><div class="rd">${del}</div></div>`)
+          slots.push(`<div class="slot bot"><span class="sf">봇</span><div class="who">${i + 1}번</div><div class="cname">봇<span class="pw">방장 레벨 · 장비</span></div><div class="rd">${del}</div></div>`)
         } else {
           const add = isHost ? `<button type="button" class="btn secondary botadd" data-botadd>+ 봇</button>` : '기다리는 중'
-          slots.push(`<div class="slot empty${isHost ? ' canbot' : ''}"><div class="who">${i + 1}번</div><div class="cname">빈 자리</div><div class="rd">${add}</div></div>`)
+          slots.push(`<div class="slot empty${isHost ? ' canbot' : ''}"><span class="sf"></span><div class="who">${i + 1}번</div><div class="cname">빈 자리</div><div class="rd">${add}</div></div>`)
         }
         continue
       }
@@ -1544,6 +1495,7 @@ export class Lobby {
       // 방장만: 다른 사람 칸에 "내보내기" (2026-09-25 방송 개선 2 — 한 번 더 눌러야 내보낸다)
       const kick = isHost && !mine && !m.bot ? `<button type="button" class="kickbtn" data-kick="${esc(m.id)}" title="이 방에서 내보냅니다 (이 방에는 다시 못 들어옵니다)">내보내기</button>` : ''
       slots.push(`<div class="slot ${m.ready ? 'ready' : ''} ${mine ? 'mine' : ''}">
+        <span class="sf">${c ? `<img src="${artUrl(`face/${m.char}`)}" alt="">` : ''}</span>
         <div class="who">${who}${badge}${kick}</div>
         <div class="cname">${nick ? esc(nick) : c ? c.name : m.char}${power}</div>
         <div class="rd">${nick ? `<span class="rc">${c ? c.name : m.char}</span>` : ''}${roleChip}<span class="rs">${m.ready ? '준비 완료' : i === 0 ? '' : '준비 안 됨'}</span></div>
@@ -1553,7 +1505,7 @@ export class Lobby {
     const botRow = isHost
       ? `<div class="setrow botrow">
         <label class="chk botall"><input type="checkbox" id="chk-bots" ${free > 0 && nBots >= free ? 'checked' : ''} ${free > 0 ? '' : 'disabled'}> 빈 자리 모두 봇</label>
-        ${nBots > 0 ? `<span class="botdifflabel"><b>봇 실력</b></span><div class="seg" id="seg-botdiff">${(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => `<button data-v="${d}" class="${d === this.botDiff ? 'on' : ''}" title="${DIFFICULTY_HINT[d]}">${DIFFICULTY_LABEL[d]}</button>`).join('')}</div>` : ''}
+        ${nBots > 0 ? `<span class="botdiff"><b>봇 실력</b><div class="seg" id="seg-botdiff">${(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => `<button data-v="${d}" class="${d === this.botDiff ? 'on' : ''}" title="${DIFFICULTY_HINT[d]}">${DIFFICULTY_LABEL[d]}</button>`).join('')}</div></span>` : ''}
       </div>`
       : ''
     const html = `
@@ -1682,10 +1634,11 @@ export class Lobby {
    * 보낸 사람 이름은 받은 쪽이 피어 id 로 멤버에서 찾는다 (글에 실린 번호는 믿지 않는다).
    */
   private showRoomChat(): void {
-    if (this.roomChat || !this.link) return
     const box = this.host.querySelector('#roomchat') as HTMLElement | null
-    if (!box) return
-    box.hidden = false
+    if (!box || !this.link) return
+    // 혼자(봇만)면 말할 사람이 없다 — 누가 들어오면 보이고, 나가도 하던 말은 남긴다
+    if (this.members.length > 1) box.hidden = false
+    if (this.roomChat) return
     this.roomChat = new ChatBox(
       box,
       (text) => {
@@ -1756,24 +1709,23 @@ export class Lobby {
         this.skin = s
         setSkin(s)
         this.render()
-        this.mountLobbyChat()
-      }
+          }
     })
     d.hidden = false
     return true
   }
 
   /**
-   * 처음 온 사람에게 한 번 — 치지직 연동을 하겠냐고 묻는다 (2026-10-22 사용자: "아예 모르고 플레이하더라 · 말해 줘야 알아차리더라").
-   * 이미 로그인했거나 영상 · 스크린샷(?shot=1)이면 묻지 않는다. 저장소가 막혀 있으면(기억 못 하면) 매번 묻지 않게 그냥 넘어간다
+   * 접속하면 한 번 — 치지직 연동을 하겠냐고 묻는다 (2026-10-22 사용자: "아예 모르고 플레이하더라 · 말해 줘야 알아차리더라").
+   * 로그인해 두었거나 "방송 안 함"을 고른 적이 있으면 묻지 않는다 — 전에는 창이 뜨기만 해도 다시는 안 물었다 (2026-12-24)
    */
   private askCzOnce(): void {
     try {
-      if (localStorage.getItem('brpg.czAsked') || hasToken() || location.search.includes('shot=1')) return
-      localStorage.setItem('brpg.czAsked', '1')
+      if (czAsked || localStorage.getItem('brpg.czNo') || hasToken() || location.search.includes('shot=1')) return
     } catch {
       return
     }
+    czAsked = true
     const d = this.host.querySelector('#dlg-cz') as HTMLElement | null
     if (d) d.hidden = false
   }
@@ -1783,7 +1735,6 @@ export class Lobby {
     if (this.czClose) return
     this.czClose = openStreamPanel(this.host, () => {
       this.czClose = null
-      this.applyLobbyChatHide()
     })
   }
 
@@ -1797,9 +1748,6 @@ export class Lobby {
     this.czBadge = null
     this.bonfire?.dispose()
     this.bonfire = null
-    this.lobbyChat?.dispose()
-    this.lobbyChat = null
-    this.lobbyLink?.onChat(null)
     clearInterval(this.onlineTimer)
     this.closeLink()
     if (this.lobbyLink) {

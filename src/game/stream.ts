@@ -41,8 +41,6 @@ export interface StreamCfg {
   named: boolean
   /** 보스전(막 보스와 싸우는 중)에는 방해 이벤트를 대기열에 둔다 (2026-09-26 방송 개선 3) */
   holdBoss: boolean
-  /** 대기실 전체 채팅을 숨긴다 — 방 밖의 누구나 쓸 수 있어 방송 화면에 그대로 뜬다 (2026-09-26 방송 개선 4) */
-  hideLobbyChat: boolean
   /** 말풍선 양 (2026-10-17 방송 개선 ③) — BUBBLE_FLOW */
   bubbleAmount: BubbleAmount
   /** 보스전(막 보스와 싸우는 중)에는 말풍선을 '적게'로 — 패턴 예고를 가리지 않게 */
@@ -98,7 +96,6 @@ export function defaultStreamCfg(): StreamCfg {
     antiSpam: true,
     named: true,
     holdBoss: false,
-    hideLobbyChat: false,
     bubbleAmount: 'normal',
     bubbleBossLess: false,
     textScale: 1,
@@ -117,7 +114,7 @@ export function loadStreamCfg(): StreamCfg {
       return Number.isFinite(a) && a >= 0 ? Math.round(a) : e.amount
     })
     const stackMax = DON_CAP_CHOICES.includes(Number(v.stackMax)) ? Number(v.stackMax) : d.stackMax
-    // 거르기(가릴 말 · 링크 · 도배 · 대기실 채팅 숨김)는 치지직 창에서 뺐다 (2026-10-24 사용자: "방송 자체에서 거른다") — 처음 값 그대로 돈다
+    // 거르기(가릴 말 · 링크 · 도배)는 치지직 창에서 뺐다 (2026-10-24 사용자: "방송 자체에서 거른다") — 처음 값 그대로 돈다
     return {
       bubbles: v.bubbles ?? d.bubbles,
       table: v.table ?? d.table,
@@ -129,7 +126,6 @@ export function loadStreamCfg(): StreamCfg {
       antiSpam: d.antiSpam,
       named: v.named ?? d.named,
       holdBoss: v.holdBoss ?? d.holdBoss,
-      hideLobbyChat: d.hideLobbyChat,
       bubbleAmount: typeof v.bubbleAmount === 'string' && Object.hasOwn(BUBBLE_FLOW, v.bubbleAmount) ? v.bubbleAmount : d.bubbleAmount,
       bubbleBossLess: v.bubbleBossLess ?? d.bubbleBossLess,
       textScale: TEXT_SCALES.includes(Number(v.textScale)) ? Number(v.textScale) : d.textScale,

@@ -1,7 +1,8 @@
 // 처음 10분 안내 (2026-10-08 퀄리티 6단계 — 사용자: "퀄리티를 올릴 수 있는 것들 … 단계별로 모두"):
 // 처음 하는 사람에게 조작을 **하나씩** — 스킬 바 위 말풍선 하나, 해 보면 다음으로 넘어간다.
 // 이동 → (마을) 안내원 · 촌장에게 말 걸기 → (들판) 쏘기 → 스킬 → 구르기 → 줍기 → 가방 → 타운 포털.
-// 바꾼 키를 그대로 보인다(keyLabel). 끝낸 단계는 이 브라우저에 기억한다 — 이미 여러 판 한 사람(brpg.games 6 이상)은 처음부터 건너뛴다.
+// 바꾼 키를 그대로 보인다(keyLabel). 끝낸 단계는 이 탭에서만 기억한다 — 새로 접속해 새로 시작하면 처음 하는 것처럼 다시 나온다
+// (2026-12-24 사용자). 키우던 캐릭터(2레벨 이상)로 들어오면 안 나오고, "안내 끄기"는 이 브라우저에 남는다.
 // 그림 · 글만 — 판(sim)과 무관.
 
 import { keyLabel, skillKeyLabel } from '../game/keymap'
@@ -10,6 +11,8 @@ import { NPC_NAMES } from '../core/world'
 import type { GameState } from '../core/state'
 
 const KEY = 'brpg.tut'
+/** 끝낸 단계 — 페이지를 다시 열면 비워진다 */
+const done = new Set<Step>()
 type Step = 'move' | 'talk' | 'shoot' | 'skill' | 'dash' | 'loot' | 'bag' | 'portal'
 const ORDER: Step[] = ['move', 'talk', 'shoot', 'skill', 'dash', 'loot', 'bag', 'portal']
 
@@ -26,7 +29,6 @@ export interface TutorView {
 
 export class Tutor {
   private el: HTMLElement
-  private done: Set<Step>
   private off = false
   private shown: Step | null = null
   private startX = NaN
@@ -35,36 +37,20 @@ export class Tutor {
   private bag0 = -1
 
   constructor(parent: HTMLElement) {
-    let saved: string[] = []
-    let games = 0
     try {
-      saved = JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[]
-      games = Number(localStorage.getItem('brpg.games') ?? '0')
+      this.off = (localStorage.getItem(KEY) ?? '').includes('off')
     } catch {
-      /* 저장소를 못 쓰면 처음부터 */
+      /* 저장소를 못 쓰면 켜 둔다 */
     }
-    this.done = new Set(saved.filter((s): s is Step => (ORDER as string[]).includes(s)))
-    // 이미 여러 판 해 본 사람(이 기능 전부터)은 건너뛴다
-    if (saved.length === 0 && games > 6) this.off = true
-    if (saved.includes('off')) this.off = true
     this.el = document.createElement('div')
     this.el.className = 'tutor'
     this.el.hidden = true
     parent.appendChild(this.el)
   }
 
-  private save(): void {
-    try {
-      localStorage.setItem(KEY, JSON.stringify([...this.done, ...(this.off ? ['off'] : [])]))
-    } catch {
-      /* 무시 */
-    }
-  }
-
   private finish(s: Step): void {
-    if (this.done.has(s)) return
-    this.done.add(s)
-    this.save()
+    if (done.has(s)) return
+    done.add(s)
     // 끝낸 말풍선은 잠깐 초록으로 반짝이고 사라진다
     if (this.shown === s) {
       this.el.classList.add('ok')
@@ -88,7 +74,11 @@ export class Tutor {
     this.el.querySelector<HTMLButtonElement>('.tutor-x')!.onclick = (e) => {
       e.stopPropagation()
       this.off = true
-      this.save()
+      try {
+        localStorage.setItem(KEY, '["off"]')
+      } catch {
+        /* 무시 */
+      }
       this.hide()
     }
   }
@@ -105,6 +95,7 @@ export class Tutor {
     const k = (id: Parameters<typeof keyLabel>[0]) => `<b class="kc">${keyLabel(id)}</b>`
     // ---- 끝났나 살피기 (보이든 안 보이든)
     if (Number.isNaN(this.startX)) {
+      if (p.level > 1) this.off = true // 키우던 캐릭터
       this.startX = p.x
       this.startY = p.y
     }
@@ -120,14 +111,14 @@ export class Tutor {
     if (p.portalCast > 0) this.finish('portal')
     // ---- 지금 보일 것 (차례대로, 그 자리에서 할 수 있는 첫 단계)
     const next = ORDER.find((s) => {
-      if (this.done.has(s)) return false
+      if (done.has(s)) return false
       if (s === 'move') return true
       if (s === 'talk') return town
       if (s === 'shoot') return !town && v.nearMonsters > 0
-      if (s === 'skill') return !town && v.nearMonsters > 0 && this.done.has('shoot')
-      if (s === 'dash') return !town && v.nearMonsters > 0 && this.done.has('skill')
+      if (s === 'skill') return !town && v.nearMonsters > 0 && done.has('shoot')
+      if (s === 'dash') return !town && v.nearMonsters > 0 && done.has('skill')
       if (s === 'loot') return v.nearLoot
-      if (s === 'bag') return p.bag.length > 0 && this.done.has('loot')
+      if (s === 'bag') return p.bag.length > 0 && done.has('loot')
       if (s === 'portal') return !town && p.level >= 3
       return false
     })

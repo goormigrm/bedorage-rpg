@@ -11,7 +11,7 @@ import { installDevKey } from './game/devmode'
 import { installErrorReport } from './ui/errorReport'
 import { installKoBreak } from './ui/koBreak'
 import { setInLobby, watchUpdates } from './ui/update'
-import { applyUiZoom } from './ui/settings'
+import { applyUiZoom, autoFullscreen, endAutoFullscreen } from './ui/settings'
 
 // 개발 서버의 시험 도구(tools/*.mjs)가 받은 자원 목록에서 모듈 주소를 찾는다 — 기본 250개는 로비 그림만으로 넘친다
 if (import.meta.env.DEV) performance.setResourceTimingBufferSize(9999)
@@ -56,6 +56,7 @@ hit('visit')
 setInterval(() => session?.playing && !document.hidden && hit('min'), 60_000)
 
 function showLobby(): void {
+  endAutoFullscreen()
   session?.dispose()
   session = null
   // 게임에서 돌아왔으면 주소의 #room= 을 지운다. 남겨 두면 로비가 초대 링크로 알고 이전 방에 다시 들어가
@@ -81,6 +82,7 @@ function showLobby(): void {
 function startSession(cfg: Omit<SessionConfig, 'onExit' | 'onRestart'>): void {
   app.innerHTML = ''
   setInLobby(false)
+  void autoFullscreen()
   void sessionMod.then(({ Session }) => {
     session = new Session(app, { ...cfg, onExit: showLobby, onRestart: startSession })
     // 스크린샷·GIF 를 뜰 때(?shot=1)만 세션을 밖에 내놓는다 — 장면 연출용(자리 옮기기, 조준점 계산). 평소엔 없다

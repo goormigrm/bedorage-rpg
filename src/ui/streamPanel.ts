@@ -147,7 +147,7 @@ const toggle = (key: string, name: string, on: boolean, yes = '켜기', no = '�
 
 /**
  * 방송 설정 한 칸 (2026-10-24 사용자: "말풍선 · 표 · 글자 크기 칸과 방해 효과 · 시청자 참여 칸을 하나로 · 자세한 설명은 간단하게 · 방송 화면 거르기는 빼도 돼 —
- * 방송 자체에서 거른다"). 거르기(가릴 말 · 링크 · 도배 · 대기실 채팅)는 처음 값 그대로 돈다 (stream.ts loadStreamCfg)
+ * 방송 자체에서 거른다"). 거르기(가릴 말 · 링크 · 도배)는 처음 값 그대로 돈다 (stream.ts loadStreamCfg)
  */
 function settingsHtml(c: ReturnType<typeof loadStreamCfg>, dev: boolean): string {
   const caps = DON_CAP_CHOICES.map((s) => `<button type="button" data-cap="${s}" class="${c.stackMax === s ? 'on' : ''}">${s}초</button>`).join('')

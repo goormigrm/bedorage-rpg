@@ -43,12 +43,12 @@ async function person(browser, name, { char = 'chim', level = 1, act = 0, w = 12
     // 마을 웨이포인트만 (모두 주면 마을 들판 문이 그 막의 가장 먼 곳 — 보스 방으로 곧장 보냈다)
     sh.wps = world.WAYPOINTS.reduce((m, id) => (world.AREAS[id].act <= act && world.AREAS[id].kind === 'town' ? m | world.wpBit(id) : m), 0)
     sh.gold = 5000
-    localStorage.setItem('brpg.save.slot', '1')
     localStorage.setItem('brpg.save.v1', JSON.stringify({ v: 1, chars: { [char]: sh }, updated: Date.now() }))
   }, { char, level, act })
   await page.reload()
   await page.waitForFunction(() => !!document.querySelector('#btn-host') && !!window.__lobby, null, { timeout: 90000 })
-  await page.evaluate((char) => window.__lobby.selectChar(char), char)
+  // 열면 늘 새로 시작 — 심은 세이브를 불러온다
+  await page.evaluate((char) => (window.__lobby.loadSlot(1), window.__lobby.selectChar(char)), char)
   await sleep(500)
   return { name, page, ctx }
 }

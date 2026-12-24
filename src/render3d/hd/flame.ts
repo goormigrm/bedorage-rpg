@@ -35,7 +35,7 @@ void main() { vU = uv; vC = aTint;
   mv.xyz += ( vec3( position.x, 0.0, 0.0 ) + up * position.y ) * aAt.w;
   gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform float uT; varying vec2 vU; varying vec4 vC;
-float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float h( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); } // sin 해시는 그래픽 장치에 따라 칸 경계가 어긋나 네모로 끊겼다
 float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + 1.0 ), f.x ), f.y ); }
 void main() {
   float t = uT * 1.7 + vC.a * 3.1; float y = vU.y;

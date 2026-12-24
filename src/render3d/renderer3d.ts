@@ -1053,7 +1053,7 @@ export class Renderer3D {
     this.holdAt = performance.now()
     this.holdTex = false
     this.warmGood = 0
-    this.holdMin = Infinity
+    this.holdAvg = 0
     const done = () => {
       if (this.areaJob !== area) return
       this.areaCompiling = false
@@ -1195,6 +1195,8 @@ export class Renderer3D {
   waiting = false
   wait(): void {
     this.waiting = true
+    this.holdAvg = 0
+    this.cardAt = 0
     this.holdAt = performance.now()
     this.hud.clearNotices()
   }
@@ -1202,8 +1204,13 @@ export class Renderer3D {
   private holdEnd = 0
   private holdTex = false
   private warmGood = 0
-  /** 덮개 뒤에서 가장 짧았던 프레임 간격(초) — 느린 PC 는 매끄러워도 50ms 를 넘으니 그 1.3배까지는 고른 것으로 친다 (전에는 지역마다 HOLD_MAX 를 꽉 채워 기다렸다) */
-  private holdMin = Infinity
+  /**
+   * 덮개 뒤의 보통 프레임 간격(초) — 느린 PC 는 매끄러워도 50ms 를 넘으니 그 1.4배까지는 고른 것으로 친다.
+   * 가장 짧은 간격에 맞추면 한 장만 빨라도 그 뒤가 모두 "고르지 않음" 이라 HOLD_MAX 6초를 꽉 채웠다 (2026-12-24 계측 — CPU 를 4배 느리게)
+   */
+  private holdAvg = 0
+  /** 덮개 그림을 마지막으로 그린 때 (ms) */
+  private cardAt = 0
 
   /** 덮개를 쥐어야 할 준비가 남았나 */
   private holdNeeds(): boolean {
@@ -1747,33 +1754,34 @@ export class Renderer3D {
     this.holdEnd = this.holdAt + (this.lastCurr?.mode === 'arena' ? 1500 : HOLD_MAX)
     this.holdTex = false
     this.warmGood = 0
-    this.holdMin = Infinity
+    this.holdAvg = 0
     const until = this.holdEnd + 1000
-    for (let good = 0, min = Infinity, last = performance.now(); (good < 10 || this.areaHold || this.fpsPrep === 'busy') && performance.now() < until; ) {
+    for (let good = 0, avg = 0, last = performance.now(); (good < 10 || this.areaHold || this.fpsPrep === 'busy') && performance.now() < until; ) {
       await Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 500))])
       const now = performance.now()
-      min = Math.min(min, now - last)
-      good = now - last < Math.max(40, min * 1.3) ? good + 1 : 0
+      good = now - last < Math.max(40, avg * 1.4) ? good + 1 : 0
+      avg += (now - last - avg) * 0.2
       last = now
     }
   }
 
   /**
    * 뒤에서 준비하는 한 걸음 (2026-12-23 모드 바꾸기 — session.stepSkin): 앞 렌더러가 계속 그리는 동안 프레임마다 앞 렌더러의 draw **앞에** 부른다 —
-   * 여기서 그린 것은 같은 프레임에 앞 렌더러가 덮어 그려 보이지 않는다. draw = 지금 판으로 이 렌더러의 draw. 다 됐으면 true (→ front)
+   * 여기서 그린 것은 같은 프레임에 앞 렌더러가 덮어 그려 보이지 않는다. draw = 지금 판으로 이 렌더러의 draw. 다 됐으면 done (→ front) ·
+   * value = true 면 그림 받기 · 셰이더 컴파일을 기다리는 중 — 이번 프레임에 더 불러도 헛돈다 (그 소식을 받을 메인 스레드만 막는다)
    */
-  bgStep(draw: () => void): boolean {
+  bgStep(draw: () => void): IteratorResult<boolean | void, void> {
     this.useTone()
     this.bg ??= this.bgSteps(draw)
     try {
-      return !!this.bg.next().done
+      return this.bg.next()
     } finally {
       this.gl.setRenderTarget(null)
       this.retired?.useTone()
     }
   }
-  private bg?: Generator<void, void>
-  private *bgSteps(draw: () => void): Generator<void, void> {
+  private bg?: Generator<boolean | void, void>
+  private *bgSteps(draw: () => void): Generator<boolean | void, void> {
     this.bloodLayer()
     // 3인칭 준비(placeCamera — 장면을 한꺼번에)는 아래에서 나눠 한다
     this.fpsPrep = 'done'
@@ -1782,7 +1790,7 @@ export class Renderer3D {
     yield
     let got = false
     void Promise.race([this.world.ready, new Promise((r) => setTimeout(r, 8000))]).then(() => (got = true))
-    while (!got) yield
+    while (!got) yield true
     this.splitDepth(this.scene)
     draw()
     yield
@@ -1793,10 +1801,10 @@ export class Renderer3D {
     }
     this.padLights(true)
     const job = this.sliceJob()
-    while (!this.atLights(this.lightSlots, this.realLights(), () => this.sliceStep(job, false))) yield
+    while (!this.atLights(this.lightSlots, this.realLights(), () => this.sliceStep(job, false))) yield job.doneAt > 0 && job.touched === 0
     let warm = false
     void this.post.warm(this.camera).then(() => (warm = true))
-    while (!warm) yield
+    while (!warm) yield true
     // 준비 줄(이펙트 견본 · 괴물 모형 · 다른 갈래)을 마저 — 망이 느려도 20초면 넘어간다. 그동안 나온 것은 가끔 만들어 둔다
     const end = performance.now() + 20_000
     for (let k = 0; performance.now() < end; k++) {
@@ -1804,7 +1812,7 @@ export class Renderer3D {
       const more = this.prepStep(4)
       if (!more) this.dryDraw(4)
       if (!more && !this.holdNeeds() && this.warmBusy === 0) break
-      yield
+      yield more ? performance.now() < this.warmUntil : this.undrawn.length === 0
     }
     // 진짜 장면을 몇 장 (화면에는 앞 렌더러의 그림이 덮인다)
     this.ready = true
@@ -3149,7 +3157,13 @@ export class Renderer3D {
     this.lastCurr = curr
     // 덮개는 늦어도 HOLD_MAX — 그리기보다 먼저 본다 (그리기가 거듭 실패하면 덮개가 영영 안 걷혔다)
     if (this.areaHold && !this.areaCompiling && this.ready && performance.now() > this.holdEnd) this.endHold()
-    if (this.waiting) return this.drawCard(1)
+    if (this.waiting) {
+      // 덮개 그림 한 장을 브라우저에 넘기는 데 느린 PC 는 90ms 가 든다 (2026-12-24 추적: 덮개 14초 중 6초) — 느리면 0.2초에 한 번만 그리고 그 시간에 짓는다
+      this.holdAvg += (dt - this.holdAvg) * 0.2
+      if (this.holdAvg > 0.05 && performance.now() - this.cardAt < 200) return
+      this.cardAt = performance.now()
+      return this.drawCard(1)
+    }
     // 빛 상한으로 지난 프레임에 끈 빛을 먼저 되살린다 — 그 뒤 각자(등불 · 장판 …)가 제 켜짐을 정하고, padLights 가 다시 잰다
     for (const l of this.capped) l.visible = true
     this.capped.length = 0
@@ -3316,8 +3330,11 @@ export class Renderer3D {
       const r0 = performance.now()
       this.post.render(this.scene, this.camera)
       if (this.areaHold) {
-        this.holdMin = Math.min(this.holdMin, this.lastDt || Infinity)
-        this.warmGood = performance.now() - r0 < 25 && this.lastDt < Math.max(0.05, this.holdMin * 1.3) ? this.warmGood + 1 : 0
+        const d = this.lastDt
+        const even = (performance.now() - r0 < 25 && d < 0.05) || d < this.holdAvg * 1.4
+        // 열 장, 느린 PC 는 0.5초어치
+        this.warmGood = even ? this.warmGood + Math.max(1, d / 0.05) : 0
+        this.holdAvg += (d - this.holdAvg) * 0.2
         // 그림 덮개는 번쩍이고 지나가지 않게 적어도 0.7초
         if (this.card && performance.now() - this.holdAt < 700) this.warmGood = 0
         if (!this.holdNeeds() && this.warmBusy === 0 && this.warmGood >= 10) this.endHold()

@@ -44,7 +44,7 @@ describe('대기실 통로', () => {
     return (await import('../src/net/room')).openLobby()
   }
 
-  it('방 · 접속 수 · 채팅이 WebRTC 없이 오간다 · 닫으면 목록에서 빠진다', async () => {
+  it('방 · 접속 수가 WebRTC 없이 오간다 · 닫으면 목록에서 빠진다', async () => {
     const host = await visit()
     host.announce(ROOM)
     const guest = await visit()
@@ -52,12 +52,8 @@ describe('대기실 통로', () => {
     guest.onRooms((r) => (rooms = r))
     await vi.waitFor(() => expect(rooms.map((r) => r.code)).toEqual(['ABC234']), 4000)
     await vi.waitFor(() => expect([host.onlineCount(), guest.onlineCount()]).toEqual([2, 2]), 4000)
-    guest.sendChat('손님1', '안녕')
-    await vi.waitFor(() => expect(host.chatHistory()).toEqual([{ nick: '손님1', text: '안녕', mine: false }]), 2000)
-    // 보낸 사람에게는 한 줄만 (중계기 여덟에서 돌아온 것은 버린다)
-    expect(guest.chatHistory()).toEqual([{ nick: '손님1', text: '안녕', mine: true }])
-    // 공개 중계기에 닉네임 · 채팅이 글자 그대로 나가지 않는다
-    expect(JSON.stringify(HubWS.events)).not.toMatch(/안녕|방장|손님1|ABC234/)
+    // 공개 중계기에 닉네임 · 방 코드가 글자 그대로 나가지 않는다
+    expect(JSON.stringify(HubWS.events)).not.toMatch(/방장|ABC234/)
     host.announce(null)
     await vi.waitFor(() => expect(rooms).toEqual([]), 2000)
     host.leave()

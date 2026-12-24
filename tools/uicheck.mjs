@@ -113,6 +113,10 @@ function audit() {
         break
       }
     }
+    if (scroller) {
+      const s = scroller.getBoundingClientRect()
+      if (r.bottom > s.bottom + 1 || r.top < s.top - 1 || r.right > s.right + 1 || r.left < s.left - 1) continue
+    }
     if (!scroller && (r.right > W + 1 || r.bottom > H + 1 || r.left < -1 || r.top < -1)) add('화면 밖', `${Math.round(r.left)},${Math.round(r.top)} ~ ${Math.round(r.right)},${Math.round(r.bottom)} / ${W}×${H}`)
     // 튀어나옴: 가장 가까운 테두리 · 바탕 칸
     let box = null
@@ -245,11 +249,25 @@ const SCENES = [
     await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '게임 만들기')?.click())
     await sleep(700)
   }],
+  ['불러오기', async (page) => {
+    await page.keyboard.press('Escape')
+    await sleep(300)
+    await page.evaluate(() => document.querySelector('#btn-load').click())
+    await sleep(500)
+  }],
   ['설정(로비)', async (page) => {
     await page.keyboard.press('Escape')
     await sleep(300)
     await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('설정'))?.click())
     await sleep(700)
+  }],
+  ['방 안', async (page) => {
+    await page.keyboard.press('Escape')
+    await sleep(300)
+    await page.evaluate(() => document.querySelector('#btn-host').click())
+    await sleep(600)
+    await page.evaluate(() => document.querySelector('#btn-host-go').click())
+    await sleep(2500)
   }],
   ['@게임', null],
   ['마을 HUD', async () => {}],

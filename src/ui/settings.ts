@@ -30,6 +30,28 @@ export function leaveFullscreen(): void {
   kbLock()?.unlock?.()
   if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {})
 }
+/**
+ * 게임이 시작되면 저절로 전체 화면 · 로비로 오면 저절로 창 (2026-12-24 사용자). 창에서는 위쪽 보스를 쏘다 즐겨찾기 줄을 눌러 게임이
+ * 유튜브로 넘어갔다(12/23 방송). 손님은 시작할 때 누른 것이 없어 브라우저가 거절한다 — 그러면 첫 클릭 · 키에 다시 한다
+ */
+let auto = false
+export async function autoFullscreen(): Promise<void> {
+  waitInput(false)
+  if (isTouchDevice() || !document.fullscreenEnabled || document.fullscreenElement || location.search.includes('shot=1')) return
+  await enterFullscreen()
+  auto = !!document.fullscreenElement
+  if (!auto) waitInput(true)
+}
+export function endAutoFullscreen(): void {
+  waitInput(false)
+  if (auto) leaveFullscreen()
+  auto = false
+}
+// 게임이 같은 클릭으로 마우스를 잡는 것(3인칭)이 먼저 — 전체 화면이 그 클릭의 허락을 써 버린다
+const retry = (): void => void setTimeout(autoFullscreen)
+function waitInput(on: boolean): void {
+  for (const k of ['pointerdown', 'keydown']) on ? addEventListener(k, retry, true) : removeEventListener(k, retry, true)
+}
 /** 전체 화면 ↔ 창 (오른쪽 아래 단추 · Alt+Enter — 2026-10-24 사용자: "Esc 가 설정 창과 겹친다 — 오른쪽 아래 단추로 쉽게") */
 export function toggleFullscreen(): void {
   if (document.fullscreenElement) leaveFullscreen()

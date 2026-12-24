@@ -1,0 +1,230 @@
+/* 로비 · 캐릭터 고르기 (2026-12-24 다시 짬 — 사용자: "캐릭터가 잘 안 보이거나 UI 가 너무 허접해 보인다").
+   넓은 화면: 가운데 고른 캐릭터(3D · bonfire.ts) · 왼쪽 설명 · 아래 초상 띠 · 오른쪽 시작 · 방 목록. 대기실 전체 채팅은 뺐다 (2026-12-24 사용자).
+   좁은 화면(1000px 아래)은 위에서 아래로 쌓는다. 색은 아래 변수로 — ☀ 는 .skin-bright 에서 바꾼다 */
+.lobby.d2 {
+  --side-w: clamp(350px, calc(25vw / var(--z, 1)), 480px);
+  --card-w: clamp(300px, calc(19vw / var(--z, 1)), 360px);
+  /* 초상 크기 · 띠의 윗선 (다른 칸은 그 위까지) */
+  --face: 104px; --strip: calc(var(--face) + 104px);
+  --bg: rgba(17, 13, 27, .88); --in: rgba(255, 255, 255, .06); --in2: rgba(255, 255, 255, .11);
+  --edge: rgba(214, 196, 255, .2); --hi: #ffc861; --txt: #f6f1ff; --dim: #bdb2d2;
+  --cta: linear-gradient(180deg, #ffd979, #f5a623); --cta-t: #2b1700; --cta-s: 0 6px 22px rgba(245, 166, 35, .38);
+  max-width: none; margin: 0; padding: 0; min-height: 100vh; overflow: hidden; color: var(--txt); word-break: keep-all; font-family: "IBM Plex Sans KR", sans-serif;
+}
+.skin-bright .lobby.d2 {
+  --bg: rgba(72, 38, 94, .9); --in: rgba(255, 255, 255, .1); --in2: rgba(255, 255, 255, .18);
+  --edge: rgba(255, 205, 236, .38); --hi: #ff9fcd; --txt: #fff6fc; --dim: #e9cfe6;
+  --cta: linear-gradient(180deg, #ff9ccb, #ee5a9c); --cta-t: #fff; --cta-s: 0 6px 22px rgba(238, 90, 156, .42);
+}
+.lobby.d2::before { display: none; }
+.lobby.d2 .bonfire { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; }
+.lobby.d2 > *:not(.bonfire) { z-index: 1; }
+
+/* 제목 */
+.lobby.d2 .d2-title { position: fixed; left: 28px; top: 22px; pointer-events: none; }
+.lobby.d2 .d2-title h1 { margin: 0; line-height: 0; }
+.lobby.d2 .d2-title h1 i { display: block; width: 430px; aspect-ratio: 1100 / 240; background: url(/hd/ui/logo_d.webp) left center / contain no-repeat; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .75)); }
+.skin-bright .lobby.d2 .d2-title h1 i { background-image: url(/hd/ui/logo_b.webp); filter: drop-shadow(0 4px 8px rgba(90, 30, 110, .35)); }
+.lobby.d2 .d2-title .tag { margin: 6px 0 0 4px; font-size: 14px; font-weight: 600; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 10px rgba(0, 0, 0, .6); }
+.lobby.d2 .czdock { position: fixed; left: 28px; top: 156px; z-index: 6 !important; }
+
+/* 칸 */
+.lobby.d2 .panel, .lobby.d2 .d2-char .ci, .lobby.d2 .dlg .dbox { background: var(--bg); border: 1px solid var(--edge); border-image: none; border-radius: 16px; box-shadow: 0 12px 36px rgba(0, 0, 0, .42); }
+
+/* 왼쪽: 고른 캐릭터 */
+.lobby.d2 .d2-char { position: fixed; left: 24px; bottom: calc(var(--strip) + 12px); width: var(--card-w); }
+.lobby.d2 .d2-char .ci { padding: 18px 18px 16px; }
+.d2-char .cn { display: flex; align-items: center; gap: 10px; font: 400 34px/1.15 "Black Han Sans", sans-serif; }
+.d2-char .cn .role-chip { margin: 0; border-radius: 999px; padding: 2px 11px; font-size: 14px; }
+.d2-char .cn .stars { font-size: 18px; }
+.d2-char .cl { margin: 5px 0 0; font-size: 14.5px; font-weight: 600; color: var(--dim); }
+.d2-char .cl b { color: var(--hi); }
+.d2-char .cp { margin: 10px 0 0; font-size: 14px; line-height: 1.6; white-space: pre-line; text-wrap: pretty; }
+.d2-char .skd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.d2-char .skd .s { position: relative; display: flex; flex-direction: column; align-items: center; padding: 10px 4px 8px; border-radius: 12px; background: var(--in); cursor: help; outline: none; text-align: center; }
+.d2-char .skd .s:hover, .d2-char .skd .s:focus-visible { background: var(--in2); box-shadow: inset 0 0 0 1px var(--hi); }
+.d2-char .skd img { width: 54px; height: 54px; border-radius: 12px; }
+.d2-char .skd .ult img { box-shadow: 0 0 0 2px var(--hi); }
+.d2-char .skd i { position: absolute; left: 6px; top: 6px; min-width: 22px; padding: 0 5px; box-sizing: border-box; border-radius: 6px; background: #fff; color: #1d1430; font: 800 13px/22px "IBM Plex Sans KR", sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.d2-char .skd b { margin-top: 7px; font-size: 13.5px; line-height: 1.25; }
+.d2-char .skd em { margin-top: 2px; font-style: normal; font-size: 12px; color: var(--dim); }
+.d2-char .skx { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.d2-char .skx small { margin-right: auto; font-size: 12.5px; color: var(--dim); }
+.d2-char .skx span { position: relative; cursor: help; outline: none; line-height: 0; }
+.d2-char .skx img { width: 34px; height: 34px; border-radius: 8px; opacity: .85; }
+.d2-char .skx span:hover img, .d2-char .skx span:focus-visible img { opacity: 1; box-shadow: 0 0 0 2px var(--hi); }
+/* 설명 풍선 */
+.d2-char [data-tip]:hover::after, .d2-char [data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 5; width: 250px; padding: 10px 12px; border-radius: 10px;
+  background: #120c1e; border: 1px solid var(--edge); color: #fff; font: 500 14px/1.55 "IBM Plex Sans KR", sans-serif; text-align: left; white-space: normal; pointer-events: none; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+.d2-char .skx [data-tip]::after { left: auto !important; right: 0; }
+
+/* 아래: 초상 띠 */
+.lobby.d2 .chars { position: fixed; left: 24px; right: 24px; bottom: 38px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; }
+.lobby.d2 .char { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 6px 2px 8px; border: 2px solid transparent; border-radius: 14px; background: var(--bg); color: var(--txt); cursor: pointer; overflow: hidden; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); transition: transform .12s, border-color .12s; }
+.lobby.d2 .char::before { content: ""; position: absolute; inset: 0 0 auto; height: 62%; background: linear-gradient(180deg, var(--c), transparent); opacity: .24; }
+.lobby.d2 .char .face { position: relative; width: min(100%, var(--face)); height: auto; aspect-ratio: 1; object-fit: contain; }
+.lobby.d2 .char b { margin-top: 3px; font-size: 17px; line-height: 1.25; white-space: nowrap; }
+.lobby.d2 .char small { font-size: 13px; line-height: 1.3; font-weight: 600; }
+.lobby.d2 .char:hover { transform: translateY(-4px); border-color: var(--edge); }
+.lobby.d2 .char:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.lobby.d2 .char.on { border-color: var(--hi); transform: translateY(-6px); box-shadow: 0 0 22px color-mix(in srgb, var(--hi) 45%, transparent), 0 8px 20px rgba(0, 0, 0, .4); }
+.lobby.d2 .char.on::before { opacity: .5; }
+.lobby.d2 .char .lv { position: absolute; right: 5px; top: 5px; min-width: 22px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--hi); color: #2b1700; font: 800 12.5px/20px "IBM Plex Sans KR", sans-serif; text-align: center; }
+.lobby.d2 .char .stars { position: absolute; left: 6px; top: 3px; font: 700 13px/20px "IBM Plex Sans KR", sans-serif; letter-spacing: 0; text-shadow: 0 1px 3px #000; }
+
+/* 오른쪽 */
+.lobby.d2 .d2-side { position: fixed; right: 24px; top: 20px; max-height: calc(100vh / var(--z, 1) - 32px - var(--strip)); width: var(--side-w); display: flex; flex-direction: column; gap: 12px; overflow-y: auto; scrollbar-width: thin; }
+.lobby.d2 .panel { padding: 16px 18px; }
+.d2-side h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font: 700 17px "IBM Plex Sans KR", sans-serif; color: var(--txt); }
+.d2-side h2 .k { padding: 0; border: 0; background: none; font: 500 13px "IBM Plex Sans KR", sans-serif; letter-spacing: 0; color: var(--dim); }
+.d2-side h2 .refresh { margin-left: auto; font-size: 13px; color: var(--dim); }
+.d2-side .nickwrap { display: flex; align-items: center; gap: 12px; }
+.d2-side .nickwrap label { flex: none; font-size: 15px; font-weight: 600; color: var(--dim); }
+.d2-side .nick { flex: 1; min-width: 0; width: auto; box-sizing: border-box; padding: 11px 14px; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0, 0, 0, .32); color: var(--txt); font: 700 18px "IBM Plex Sans KR", sans-serif; }
+.d2-side .nick:focus { outline: none; border-color: var(--hi); }
+.d2-side .nick.need { border-color: #ff7a6a; box-shadow: 0 0 0 3px rgba(255, 110, 90, .3); }
+.lobby.d2 .btn { border-radius: 10px; }
+.lobby.d2 .btn.main { border: 0; background: var(--cta); color: var(--cta-t); text-shadow: none; box-shadow: var(--cta-s); font-weight: 700; }
+.lobby.d2 .btn.main::after { display: none; }
+.lobby.d2 .btn.secondary, .lobby.d2 .tool { border: 1px solid var(--edge); background: var(--in); color: var(--txt); }
+.lobby.d2 .btn.secondary:hover:not(:disabled), .lobby.d2 .tool:hover { background: var(--in2); border-color: var(--hi); color: #fff; }
+.d2-side #btn-host { width: 100%; margin-top: 12px; padding: 17px; font: 400 25px/1 "Black Han Sans", sans-serif; letter-spacing: .02em; }
+.d2-side .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.d2-side .tool { padding: 12px 8px; border-radius: 10px; font: 700 15.5px "IBM Plex Sans KR", sans-serif; cursor: pointer; }
+
+/* 방 목록 */
+.d2-side > * { flex: none; }
+.d2-side .rooms-card { flex: 0 1 auto; min-height: 150px; box-sizing: border-box; display: flex; flex-direction: column; }
+.d2-side .rooms { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.d2-side .rooms .empty { padding: 4px 0 2px; font-size: 14.5px; color: var(--dim); }
+.d2-side .rooms .room { padding: 11px 12px; border: 1px solid transparent; border-radius: 12px; background: var(--in); }
+.d2-side .rooms .room:hover { border-color: var(--edge); }
+.d2-side .rooms .rhost { font-size: 15px; }
+.d2-side .rooms .rmeta { font-size: 13px; color: var(--dim); }
+.d2-side .rooms .ract .btn { border: 0; background: var(--cta); color: var(--cta-t); padding: 10px 20px; font-size: 15px; }
+
+/* 방 안 채팅 */
+.d2-side .roomchat { margin-top: 14px; }
+.d2-side .chat.docked { display: flex; flex-direction: column; gap: 8px; }
+.d2-side .chat-log, .d2-side .chat-in { border-color: transparent; border-radius: 10px; background: rgba(0, 0, 0, .28); font-size: 14px; }
+.d2-side .chat-in { padding: 11px 13px; border: 1px solid var(--edge); }
+
+/* 저작 — 맨 아래 한 줄 */
+.lobby.d2 .d2-foot { position: fixed; left: 90px; right: 24px; bottom: 9px; margin: 0; text-align: right; font-size: 12.5px; line-height: 1.5; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .7); }
+.d2-foot a { color: inherit; }
+.d2-side .notice { margin: 0; font-size: 14px; line-height: 1.6; }
+
+/* 방 안: 닉네임 · 만들기 · 방 목록은 접고 방 칸이 다 쓴다 */
+.d2-side.inroom :is(.start, .rooms-card) { display: none; }
+.lobby.d2 .status { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
+.lobby.d2 .status::before, .lobby.d2 .status::after { display: none; }
+.lobby.d2 .status .st { margin-top: 12px; font-size: 14.5px; }
+.d2-side.inroom .status .st { text-align: center; }
+.d2-side .room-head .section-t { font: 400 24px "Black Han Sans", sans-serif; color: var(--txt); }
+.d2-side .setrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.d2-side .setrow > span { padding: 5px 12px; border: 0; border-radius: 999px; background: var(--in); font-size: 14.5px; font-weight: 600; }
+.d2-side .setrow > span b { margin-right: 7px; font: 500 13px "IBM Plex Sans KR", sans-serif; letter-spacing: 0; color: var(--dim); }
+.d2-side .slots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+.d2-side .slot { display: grid; grid-template: "f who rd" auto "f name rd" auto / 54px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; min-height: 66px; padding: 8px 12px 8px 8px; box-sizing: border-box; border: 1px solid transparent; border-radius: 14px; background: var(--in); box-shadow: none; }
+.d2-side .slot::before { display: none; }
+.d2-side .slot .sf { grid-area: f; display: grid; place-items: center; width: 54px; height: 50px; border-radius: 10px; background: rgba(0, 0, 0, .28); font-weight: 700; color: var(--dim); }
+.d2-side .slot .sf img { width: 50px; height: 50px; }
+.d2-side .slot .who { grid-area: who; align-self: end; display: flex; flex-wrap: wrap; gap: 6px; font: 600 12.5px "IBM Plex Sans KR", sans-serif; letter-spacing: 0; color: var(--dim); }
+.d2-side .slot .cname { grid-area: name; align-self: start; margin: 1px 0 0; font: 700 18px/1.3 "IBM Plex Sans KR", sans-serif; color: var(--txt); }
+.d2-side .slot .cname .pw { display: inline; margin-left: 8px; font: 500 13px "IBM Plex Sans KR", sans-serif; color: var(--dim); }
+.d2-side .slot .rd { grid-area: rd; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 13px; white-space: nowrap; color: var(--dim); }
+.d2-side .slot .rd .rc { color: var(--txt); }
+.d2-side .slot .rd .role-chip { margin: 0; }
+.d2-side .slot .rd .rs:empty { display: none; }
+.d2-side .slot.mine { border-color: var(--hi); }
+.d2-side .slot.ready { border-color: #54d07a; }
+.d2-side .slot.ready .rd .rs { color: #8df0a6; font-weight: 700; }
+.d2-side .slot.empty { background: none; border: 1px dashed var(--edge); opacity: 1; }
+.d2-side .slot.empty .cname { font-size: 15px; font-weight: 500; color: var(--dim); }
+.d2-side .slot.bot { border: 1px dashed var(--edge); }
+.d2-side .slot .botadd { padding: 8px 18px; font-size: 14.5px; }
+.d2-side .setrow.botrow .botall { border: 1px solid var(--edge); border-radius: 10px; background: var(--in); color: var(--txt); font-size: 15px; }
+.d2-side .setrow.botrow .botall:has(input:checked) { border-color: var(--hi); background: var(--in2); color: var(--txt); }
+.d2-side .setrow.botrow .botdiff { display: flex; align-items: center; gap: 10px; padding: 0; background: none; white-space: nowrap; }
+.d2-side .room-actions { display: flex; gap: 10px; margin-top: 16px; }
+.d2-side .room-actions .btn.main { flex: 1; padding: 17px; font: 400 24px/1 "Black Han Sans", sans-serif; }
+
+/* 창 */
+.lobby.d2 > .dlg { position: fixed; inset: 0; z-index: 60 !important; }
+.lobby.d2 .dlg .dbox { padding: 24px 26px; background: color-mix(in srgb, var(--bg), #120c1e 40%); }
+.lobby.d2 .dlg .dbox h3 { margin-bottom: 8px; font: 400 26px "Black Han Sans", sans-serif; color: var(--txt); }
+.lobby.d2 .dlg .cardp { margin: 0 0 6px; font-size: 14.5px; line-height: 1.6; color: var(--dim); }
+.lobby.d2 .dlg .cardp b { color: var(--txt); }
+.lobby.d2 .row { margin-top: 16px; gap: 8px; }
+.lobby.d2 .row label { font: 600 15px "IBM Plex Sans KR", sans-serif; letter-spacing: 0; text-transform: none; color: var(--dim); }
+.lobby.d2 .dlg .hintline { margin: 8px 0 0; font-size: 14px; color: var(--dim); }
+.lobby.d2 .dlg .warn { margin-top: 18px; }
+.lobby.d2 .dlg .maprow[hidden] { display: none; }
+.lobby.d2 .seg { border-color: var(--edge); border-radius: 10px; background: rgba(0, 0, 0, .28); }
+.lobby.d2 .seg button { color: var(--dim); }
+.lobby.d2 .seg button.on { background: var(--cta); color: var(--cta-t); box-shadow: none; }
+
+/* 불러오기 창 */
+.loadbox .ld-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.loadbox .ld { display: flex; align-items: stretch; border: 1px solid transparent; border-radius: 14px; background: var(--in); overflow: hidden; }
+.loadbox .ld:hover { border-color: var(--edge); }
+.loadbox .ld.on { border-color: var(--hi); }
+.loadbox .ld-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 9px 14px; border: 0; background: none; color: var(--txt); text-align: left; cursor: pointer; font: inherit; }
+.loadbox .ld-go:hover { background: var(--in2); }
+.loadbox .ld-go img, .loadbox .ld-go i { flex: none; width: 48px; height: 48px; }
+.loadbox .ld-go i { display: grid; place-items: center; font-style: normal; font-size: 24px; color: var(--hi); }
+.loadbox .ld-go b { display: block; font-size: 17px; }
+.loadbox .ld-go small { font-size: 13px; color: var(--dim); }
+.loadbox .ld-now { margin-left: auto; padding: 2px 11px; border-radius: 999px; background: var(--hi); color: #2b1700; font: 700 13px/1.6 "IBM Plex Sans KR", sans-serif; }
+.loadbox .ld-del { flex: none; width: 76px; border: 0; border-left: 1px solid var(--edge); background: none; color: var(--dim); font: 600 13.5px "IBM Plex Sans KR", sans-serif; cursor: pointer; }
+.loadbox .ld-del:hover { background: rgba(255, 90, 80, .18); color: #ffb4ac; }
+.loadbox .ld-del.sure { background: #c23b32; color: #fff; }
+.loadbox .ld-old { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.loadbox .bk-nag { margin: 12px 0 0; font-size: 13.5px; color: var(--hi); }
+.loadbox .dacts { flex-wrap: wrap; margin-top: 18px; }
+.loadbox .dacts .main { margin-left: auto; }
+.loadbox .dacts label.btn { cursor: pointer; }
+
+/* 큰 모니터: 1920 에서 보는 크기 그대로 */
+@media (min-width: 2400px) and (min-height: 1250px) { .lobby.d2 > :not(canvas) { --z: 1.3; zoom: 1.3; } }
+@media (min-width: 3600px) and (min-height: 1900px) { .lobby.d2 > :not(canvas) { --z: 1.9; zoom: 1.9; } }
+
+/* 좁거나 낮은 화면 */
+@media (max-width: 1300px) {
+  .lobby.d2 { --face: 72px; }
+  .lobby.d2 .char b { font-size: 14px; }
+}
+@media (max-height: 860px) {
+  .lobby.d2 { --face: 72px; }
+  .lobby.d2 .d2-title h1 i { width: 320px; }
+  .lobby.d2 .czdock { top: 126px; }
+  .lobby.d2 .d2-char .ci { padding: 14px 14px 12px; }
+  .d2-char .cn { font-size: 28px; }
+  .d2-char .cp { margin-top: 7px; font-size: 13.5px; line-height: 1.5; }
+  .d2-char .skd { margin-top: 10px; }
+  .d2-char .skd img { width: 44px; height: 44px; }
+  .d2-char .skx { display: none; }
+  .d2-side .slots { gap: 6px; margin-top: 10px; }
+  .d2-side .slot { min-height: 54px; padding-block: 4px; }
+  .d2-side .slot .sf, .d2-side .slot .sf img { width: 44px; height: 42px; }
+  .d2-side .setrow.botrow .botall { padding: 7px 10px; font-size: 14px; }
+  .d2-side .setrow.botrow .botdiff b { display: none; }
+  .d2-side .setrow.botrow #seg-botdiff button { padding: 7px 11px; font-size: 14px; }
+  .d2-side .room-actions { margin-top: 10px; }
+  .d2-side .room-actions .btn.main { padding: 13px; font-size: 21px; }
+  .d2-side #btn-host { padding: 14px; font-size: 22px; }
+}
+@media (max-width: 1000px) {
+  .lobby.d2 { display: flex; flex-direction: column; overflow: hidden auto; }
+  .lobby.d2 .bonfire { position: absolute; width: 100%; height: max(52vh, 320px); }
+  .lobby.d2 .d2-title { position: absolute; left: 16px; top: 14px; }
+  .lobby.d2 .d2-title h1 i { width: 260px; }
+  .lobby.d2 .czdock { position: absolute; left: 16px; top: 100px; }
+  .lobby.d2 .d2-char, .lobby.d2 .chars, .lobby.d2 .d2-side, .lobby.d2 .d2-foot { position: relative; left: auto; right: auto; top: auto; bottom: auto; width: auto; max-height: none; margin: 12px; }
+  /* 초상 → 시작 · 방 목록 → 설명 차례 */
+  .lobby.d2 .chars { order: 1; margin-top: calc(max(52vh / var(--z, 1), 320px) + 12px); grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .lobby.d2 .d2-side { order: 2; }
+  .lobby.d2 .d2-char { order: 3; }
+  .lobby.d2 .d2-foot { order: 4; }
+  .lobby.d2 .d2-side { overflow: visible; }
+}

@@ -82,33 +82,17 @@ export interface LobbyLink {
   /** 호스트: 내 방 정보를 방송 (4초마다 자동 재방송 · 바뀌면 곧바로) */
   announce(info: RoomAnnounce | null): void
   onlineCount(): number
-  /**
-   * 대기실 전체 채팅 (2026-09-24 사용자: "방마다 채팅창이 아니라 대기실 모든 사람 채팅창") — 로비에 접속한 모두에게 간다.
-   * 받은 글은 다듬어서(cleanChat) 넘긴다. 지난 줄은 로비를 다시 그려도 남게 여기에 둔다
-   */
-  sendChat(nick: string, text: string): void
-  onChat(cb: ((line: LobbyChatLine) => void) | null): void
-  chatHistory(): LobbyChatLine[]
   leave(): void
 }
 
-export interface LobbyChatLine {
-  nick: string
-  text: string
-  mine: boolean
-}
-
-/** 로비 채팅: 한 줄 길이 · 닉네임 길이 · 한 사람이 보내는 간격(ms — 도배 막기) · 남겨 두는 줄 */
-const LOBBY_CHAT_MAX = 80
+/** 닉네임 길이 */
 const LOBBY_NICK_MAX = 12
-const LOBBY_CHAT_GAP = 700
-const LOBBY_CHAT_KEEP = 60
 const cleanLine = (raw: unknown, max: number): string =>
   // eslint-disable-next-line no-control-regex
   typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : ''
 
-/** 대기실 글: 여기 있다(ask = 처음 왔다 · 방장은 방을 바로 알려 달라) · 방(null = 닫음) · 채팅 */
-type LobbyMsg = { t: 'here'; ask?: 1 } | { t: 'room'; r: RoomAnnounce | null } | { t: 'chat'; n: string; m: string }
+/** 대기실 글: 여기 있다(ask = 처음 왔다 · 방장은 방을 바로 알려 달라) · 방(null = 닫음) */
+type LobbyMsg = { t: 'here'; ask?: 1 } | { t: 'room'; r: RoomAnnounce | null }
 /** 방 알림 간격 · 바뀌었거나 누가 새로 왔을 때의 가장 짧은 간격 · 이만큼 안 오면 목록에서 뺀다 (ms) */
 const ROOM_BEAT = 4000
 const ROOM_GAP = 2000
@@ -131,14 +115,6 @@ export function cleanRoom(r: RoomAnnounce, from: string): RoomInfo | null {
  * 이제 방장은 4초에 한 번 알리기만 하면 몇 명이 보든 똑같다. WebRTC 는 같은 게임 방 사람끼리만 (openRoom)
  */
 export function openLobby(): LobbyLink {
-  const chatLog: LobbyChatLine[] = []
-  let chatCb: ((line: LobbyChatLine) => void) | null = null
-  const lastFrom = new Map<string, number>()
-  const pushChat = (line: LobbyChatLine) => {
-    chatLog.push(line)
-    if (chatLog.length > LOBBY_CHAT_KEEP) chatLog.shift()
-    chatCb?.(line)
-  }
   const rooms = new Map<string, RoomInfo>()
   /** 접속한 사람: 열쇠 → 마지막 글을 받은 때(ms) · 그 글을 보낸 시각(초) */
   const online = new Map<string, { seen: number; at: number }>()
@@ -179,11 +155,6 @@ export function openLobby(): LobbyLink {
       if (!r) rooms.delete(from)
       else if (rooms.has(from) || rooms.size < ROOMS_MAX) rooms.set(from, r)
       emit()
-    } else if (m.t === 'chat') {
-      if (now - (lastFrom.get(from) ?? -1e9) < LOBBY_CHAT_GAP) return
-      lastFrom.set(from, now)
-      const line = cleanLine(m.m, LOBBY_CHAT_MAX)
-      if (line) pushChat({ nick: cleanLine(m.n, LOBBY_NICK_MAX) || '손님', text: line, mine: false })
     }
   }
   // 중계기가 (다시) 붙었다: 1초 안에 여기 있다고 알리고 방을 묻는다
@@ -221,19 +192,6 @@ export function openLobby(): LobbyLink {
     },
     onlineCount() {
       return online.size + 1
-    },
-    sendChat(nick, text) {
-      const t = cleanLine(text, LOBBY_CHAT_MAX)
-      if (!t) return
-      const n = cleanLine(nick, LOBBY_NICK_MAX) || '손님'
-      send({ t: 'chat', n, m: t })
-      pushChat({ nick: n, text: t, mine: true })
-    },
-    onChat(f) {
-      chatCb = f
-    },
-    chatHistory() {
-      return chatLog.slice()
     },
     leave() {
       ticker.stop()

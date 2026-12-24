@@ -35,7 +35,7 @@ import { PvpBotMemory, makePvpBot, pvpBotInput } from '../core/pvpbot'
 import { Sheet, gearScore, sanitizeSheet } from '../core/items'
 import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, saveGfx, savedGfx, settingsHtml, toggleFullscreen } from '../ui/settings'
 
-import { activeSlot, commitSheet, playerSheet, saveFailed, sheetOf } from './save'
+import { commitSheet, playerSheet, saveFailed, sheetOf } from './save'
 import { Inventory } from '../ui/inventory'
 import { WEAPONS } from '../core/weapons'
 import { artUrl } from '../render/art'
@@ -66,6 +66,7 @@ const PREP_SLOW_DT = 0.034
 const PREP_BACKOFF = 600
 /** 다른 모드로 지역에 들어서는 덮개 뒤에서 한 프레임에 쓰는 시간 (ms) — 락스텝이라 길면 모두가 기다린다 */
 const COVER_MS = 24
+const COVER_MAX_MS = 80
 
 const IDLE: Input = { mx: 0, my: 0, aim: 0, buttons: 0, char: 0 }
 
@@ -170,8 +171,6 @@ export class Session {
    */
   private readonly autopilot = typeof location !== 'undefined' && location.search.includes('autopilot=1')
   private lastEmoteAt = -1e9
-  /** 이 판을 적을 세이브 칸 (판을 연 때의 칸 — 2026-10-17 세이브 칸 셋. 판 중에 다른 탭이 칸을 바꿔도 이 판은 제 칸에) */
-  private readonly saveSlot = activeSlot()
   // ---- 방송 연동 (2026-09-23 — 치지직 채팅 · 후원, game/stream.ts) ----
   private unlistenStream: (() => void) | null = null
   /** 후원 번호 (명령 arg 위 네 비트 — 이름표 열쇠) */
@@ -419,14 +418,13 @@ export class Session {
     this.rbcol = host.querySelector('.rbcol')
     this.swcol = host.querySelector('.swcol')
     this.overlay = host.querySelector('#overlay') as HTMLElement
-    // 조작 안내 띠: 처음 두 판만 보이고 그 뒤로는 감춘다(화면 아래 34px). Esc 메뉴에서 다시 켤 수 있다 (2026-09-05)
+    // 조작 안내 띠: 1레벨로 시작할 때만 보인다(화면 아래 34px · 2026-12-24 — 전에는 이 브라우저의 처음 두 판). Esc 메뉴에서 켜고 끈다
+    this.keysShown = (this.state.players[this.cfg.localPlayer]?.level ?? 1) === 1
     try {
-      const games = Number(localStorage.getItem('brpg.games') ?? '0')
-      localStorage.setItem('brpg.games', String(games + 1))
       const pref = localStorage.getItem('brpg.keys')
-      this.keysShown = pref !== null ? pref === '1' : games < 2
+      if (pref !== null) this.keysShown = pref === '1'
     } catch {
-      this.keysShown = true
+      /* 무시 */
     }
     this.applyKeys()
     this.viewArea = this.wantedArea()
@@ -790,7 +788,7 @@ export class Session {
   private askReload(title: string): void {
     this.saveMine(false)
     this.canClose = true
-    this.showOverlay(title, '키운 것은 저장했습니다. 새로 고침하면 이어서 할 수 있습니다.', [{ label: '새로 고침', primary: true, onClick: () => location.reload() }])
+    this.showOverlay(title, '키운 것은 저장했습니다. 새로 고침한 뒤 첫 화면의 "불러오기"에서 이어서 할 수 있습니다.', [{ label: '새로 고침', primary: true, onClick: () => location.reload() }])
   }
   private canClose = false
   /** 게임 중이라 창을 닫을 때 한 번 물어야 하나 (main.ts beforeunload) */
@@ -928,16 +926,19 @@ export class Session {
    * 뒤에서 준비 중인 다른 모드의 렌더러 — 다 되면 넘어간다. cover = 다른 모드의 지역에 막 들어섰다: 앞 렌더러는 덮개만 그리고
    * 준비에 몰아서 쓴다 (syncView) · 아니면 마을에서 G (하던 대로 그리는 동안 조금씩)
    */
-  private skinJob: { to: Skin; cover: boolean; steps: Generator<void, void>; next?: Renderer3D } | null = null
+  private skinJob: { to: Skin; cover: boolean; steps: Generator<boolean | void, void>; next?: Renderer3D } | null = null
+  /** 지난 걸음의 시각 (stepSkin — 프레임 간격) */
+  private skinAt = Infinity
   /** 이번 프레임의 draw 인자 (뒤에서 준비하는 렌더러도 같은 판을 그린다) */
   private drawArgs!: Parameters<Renderer3D['draw']>
 
   private startSkinJob(to: Skin, cover: boolean): void {
     this.dropSkinJob()
+    this.skinAt = Infinity
     this.skinJob = { to, cover, steps: this.skinSteps(this.map, to) }
   }
 
-  private *skinSteps(map: GameMap, to: Skin): Generator<void, void> {
+  private *skinSteps(map: GameMap, to: Skin): Generator<boolean | void, void> {
     while (this.renderer.prebuildStep(map, to)) yield
     // 화질을 바꾸는 중이면 그것부터 — 그림자 · 후처리 설정은 두 렌더러가 같이 쓴다
     while (this.renderer.qualityBusy && !this.renderer.waiting) yield
@@ -952,7 +953,7 @@ export class Session {
       Object.assign(next, { fpsPlayer, fpsYaw, fpsPitch })
       next.draw(...this.drawArgs)
     }
-    while (!next.bgStep(draw)) yield
+    for (let r = next.bgStep(draw); !r.done; r = next.bgStep(draw)) yield r.value
   }
 
   /** 뒤에서 준비하는 한 걸음 — 다 됐으면 이번 프레임부터 새 분위기로 그린다 */
@@ -961,14 +962,19 @@ export class Session {
     if (!j) return
     // 잔걸음(바닥 섞기 지도)은 한 프레임에 몇 ms 만큼 몰아서 · 덮개 뒤에서는 넉넉히
     const t0 = performance.now()
+    // 느린 PC 는 프레임마다 따로 드는 값(판 · 브라우저)이 커서, 24ms 씩 끊으면 덮개가 두 배 길었다 (2026-12-24 계측) — 지난 프레임이 길었으면 그만큼 몰아서
+    const budget = j.cover ? Math.min(COVER_MAX_MS, Math.max(COVER_MS, (t0 - this.skinAt) * 0.6)) : j.next ? 0 : 4
+    this.skinAt = t0
     let done = false
     // 맵은 베끼지 않고 색 표만 잠깐 바꿔 준다 — 길 · 문 자리가 맵 객체에 매여 있어(core/world layouts), 베낀 맵으로 지으면 길이 사라졌다
     const map = this.map
     try {
       withSkin(j.to, () => {
         skinMap(map)
-        do done = !!j.steps.next().done
-        while (!done && performance.now() - t0 < (j.cover ? COVER_MS : j.next ? 0 : 4))
+        let r: IteratorResult<boolean | void, void>
+        do r = j.steps.next()
+        while (!r.done && !r.value && performance.now() - t0 < budget)
+        done = !!r.done
       })
     } catch (e) {
       // 준비가 실패해도 하던 모드로 계속 간다
@@ -1248,12 +1254,12 @@ export class Session {
     void final
     if (this.state.mode === 'dungeon' && this.state.deathRule === 2 && (me.out || !isTown(me.area))) return
     this.notePlayed()
-    commitSheet(me, this.state.tier ?? 0, this.played.map((sec, act) => ({ act, sec })).filter((x) => x.sec > 0), this.saveSlot)
+    commitSheet(me, this.state.tier ?? 0, this.played.map((sec, act) => ({ act, sec })).filter((x) => x.sec > 0))
     this.played = [0, 0, 0, 0]
     this.lastSave = performance.now()
     if (saveFailed() && !this.saveWarned) {
       this.saveWarned = true
-      this.renderer.hud.notice('브라우저에 저장하지 못했습니다 — 로비로 나가 "세이브 내보내기"로 파일을 받아 두세요', '#ff9a8a', 12)
+      this.renderer.hud.notice('브라우저에 저장하지 못했습니다 — 로비로 나가 "불러오기" 창의 "파일로 내보내기"로 받아 두세요', '#ff9a8a', 12)
     }
   }
 

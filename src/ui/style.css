@@ -75,30 +75,6 @@ button { font-family: inherit; }
 .section-t input.nick:focus { outline: 2px solid var(--duck); border-color: transparent; }
 .section-t input.nick.need { border-color: var(--risk); box-shadow: 0 0 0 3px rgba(248,81,73,.25); }
 
-/* 캐릭터: 한 줄에 한 명 (초상 · 이름 · 패시브 설명). 카드에 세 줄로 접히면 설명이 안 읽힌다 */
-.chars { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
-.char {
-  position: relative; overflow: hidden; background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line-2); border-radius: 10px;
-  padding: 7px 12px 7px 8px; cursor: pointer; text-align: left; color: var(--ink);
-  display: grid; grid-template-columns: 46px 168px minmax(0, 1fr); align-items: center; column-gap: 12px;
-  box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 4px 12px rgba(0,0,0,.22);
-  transition: transform .12s, border-color .12s, box-shadow .12s;
-}
-.char::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c, #888); opacity: .85; }
-.char:hover { transform: translateX(2px); border-color: #46525f; }
-.char.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset, 0 6px 18px rgba(227,179,65,.18); }
-.char .face { width: 46px; height: 46px; }
-.char .ct { min-width: 0; }
-.char .ct b { display: block; font-size: 15px; line-height: 1.2; }
-.char .ct small { display: block; color: var(--ink-3); font-size: 12.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.char .pv { color: #c9d4e0; font-size: 12.5px; line-height: 1.45; min-width: 0; white-space: pre-line; }
-.char .pv b { display: inline; font-size: 12.5px; color: var(--gold); margin-right: 4px; }
-@media (max-width: 700px) {
-  .char { grid-template-columns: 40px minmax(0, 1fr); row-gap: 2px; }
-  .char .face { width: 40px; height: 40px; }
-  .char .pv { grid-column: 1 / -1; }
-}
-
 /* 모드 패널 */
 .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 8px; }
 @media (max-width: 860px) { .modes { grid-template-columns: minmax(0,1fr); } }
@@ -353,7 +329,6 @@ input.code:focus { outline: 2px solid var(--duck); border-color: transparent; }
 .card h2 .k { font: 500 12px "IBM Plex Mono", monospace; color: var(--gold); border: 1px solid currentColor;
   border-radius: 999px; padding: 1px 7px; letter-spacing: .06em; }
 .card .cardp { margin: 0; color: var(--ink-2); font-size: 13px; }
-.rooms-card .rooms { max-height: 260px; }
 /* 사이드가 좁으므로 대기실 자리 카드는 세로로 쌓는다 */
 .side .slots { grid-template-columns: minmax(0, 1fr); }
 .side .slots .vs { display: none; }
@@ -469,7 +444,6 @@ input.nick.big.need { border-color: var(--risk); box-shadow: 0 0 0 3px rgba(248,
 .seg[hidden] { display: none; }
 .setrow.botrow .hintline { font-size: 12px; }
 /* "봇 실력" — 게임 난이도와 헷갈리지 않게 단추 앞에 이름을 붙인다 (2026-09-20) */
-.setrow.botrow .botdifflabel { font-size: 13px; color: var(--ink-2); }
 .setrow.botrow .botdifflabel[hidden], .hintline[hidden] { display: none; }
 
 /* 터치 기기 로비: 세로 375px 안팎의 가로 화면에서도 방 목록이 첫 화면에 들어오게 (2026-09-06) */
@@ -484,10 +458,6 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .topacts .pvp { font-size: 14px; }
 
 /* 캐릭터 카드: 스킬 셋 (Q · E · R 궁극기) */
-.char .pv .sk { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.char .pv .sk span { font-size: 12.5px; color: #d8cfbf; background: rgba(255,255,255,0.05); border: 1px solid rgba(201,162,74,0.35); border-radius: 5px; padding: 1px 7px 1px 4px; }
-.char .pv .sk span.ult { border-color: rgba(241,213,138,0.8); color: #f1d58a; }
-.char .pv .sk i { font-style: normal; font-weight: 700; color: #c9a24a; margin-right: 4px; }
 /* 디아블로 4 풍 HUD: 소리·로비 버튼은 왼쪽 위.
    조작 안내는 위쪽 띠였다가 왼쪽 위 버튼 · 파티 · 미니맵과 겹쳐(2026-09-19 요청) 아래 스킬 바 묶음 바로 위로 옮겼다.
    스킬 바 묶음의 위 끝이 화면 아래에서 약 142px 이다 (d4hud drawBottom: baseY = H - 70 · 패널이 그 위로 30px 더 — 2026-09-20 에 커졌다) */
@@ -506,7 +476,6 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .game-ui .top-right { right: auto !important; left: 16px; top: 16px; align-items: flex-start; }
 
 /* 캐릭터 레벨 · 세이브 버튼 */
-.char .ct .lv { font-style: normal; font-size: 12.5px; color: #f1d58a; border: 1px solid rgba(201,162,74,0.5); border-radius: 4px; padding: 0 5px; margin-left: 4px; }
 .section-t .savebtns { margin-left: auto; display: inline-flex; gap: 12px; font-size: 12px; }
 .section-t .savebtns .lnk { cursor: pointer; }
 
@@ -614,125 +583,10 @@ body { background: var(--bg); }
 /* ---- 첫 화면: 모닥불 앞 캐릭터 선택 + 오른쪽 돌 패널 ---- */
 /* 오른쪽 칸 폭: 화면을 따라 는다 (2026-09-20 사용자 — "보통 해상도에서는 여백이 꽤 많다").
    전에는 430px 고정이라 넓은 화면에서도 좁고, 좁은 화면에서는 캐릭터 칸을 밀어냈다 */
-.lobby.d2 { --side-w: clamp(430px, calc(31vw / var(--z, 1)), 620px); max-width: none; margin: 0; padding: 0; min-height: 100vh; overflow: hidden; }
-.lobby.d2 .bonfire { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; cursor: pointer; }
-.lobby.d2 > *:not(.bonfire) { position: relative; z-index: 1; }
-.d2-title { position: fixed !important; left: 34px; top: 26px; pointer-events: none; }
-.d2-title h1 { margin: 0; line-height: 0; }
-.d2-title h1 i { display: block; width: 520px; aspect-ratio: 1100 / 240; background: url(/hd/ui/logo_d.webp) left center / contain no-repeat; filter: drop-shadow(0 4px 10px rgba(0,0,0,.75)); }
-.skin-bright .d2-title h1 i { background-image: url(/hd/ui/logo_b.webp); filter: drop-shadow(0 4px 8px rgba(90,30,110,.35)); }
 /* 게임 이름 "배도라지 알PG" (2026-09-24 사용자: "캐릭터가 계란이니까 '알'을 강조해서 다른 색으로") — 노른자 빛 '알' */
 .egg { background: linear-gradient(180deg, #fff6c2 0%, #ffc61a 32%, #ff8a00 66%, #ff5400 100%) !important; -webkit-background-clip: text !important; background-clip: text !important;
   -webkit-text-fill-color: transparent !important; color: transparent; filter: drop-shadow(0 0 10px rgba(255,110,0,.75)) drop-shadow(0 2px 0 rgba(90,30,0,.6)); }
 .ending-sub .egg { font-weight: 800; }
-.d2-title .tag { color: #9a8a70 !important; font: 500 13px "Nanum Myeongjo", serif !important; margin: 4px 0 0 !important; }
-/* 캐릭터 설명 칸을 넓게 · 한글은 낱말 단위로 접는다 (2026-09-24 사용자: "설명 칸을 늘리고 한글 줄바꿈을 제대로 — 읽기 편하게") */
-.d2-char { position: fixed !important; left: calc((100vw / var(--z, 1) - var(--side-w) - 20px) / 2); bottom: 18px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; width: min(1240px, calc(100vw / var(--z, 1) - var(--side-w) - 60px)); }
-.d2-char .ci { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(300px, 1fr) 1.55fr; gap: 4px 22px; align-items: start; word-break: keep-all; overflow-wrap: break-word; line-break: strict; }
-.d2-char .ci .cp, .d2-char .ci .crole, .d2-char .ci .cl, .d2-char .skd .s span { text-wrap: pretty; }
-.d2-char .ci .ch-r { border-left: 1px solid rgba(201,162,74,.18); padding-left: 16px; }
-.d2-char .ci .ch-r .skd { margin-top: 2px; }
-@media (max-width: 1250px) {
-  .d2-char .ci { grid-template-columns: 1fr; }
-  .d2-char .ci .ch-r { border-left: 0; padding-left: 0; }
-  .d2-char .ci .ch-r .skd { margin-top: 8px; }
-}
-.d2-char .pickhint { flex-basis: 100%; order: -1; text-align: center; margin: 0; font-size: 13px; color: #b8a67e; text-shadow: 0 1px 3px #000; pointer-events: none; }
-.d2-char .arrow { width: 38px; height: 38px; border-radius: 50%; border: 1px solid #8a6a2a; background: rgba(20,16,12,.85); color: #f1d58a; font-size: 14px; cursor: pointer; }
-.d2-char .arrow:hover { border-color: #f1d58a; }
-.d2-char .ci { background: linear-gradient(180deg, rgba(20,17,14,.9), rgba(8,7,6,.92)); border: 1.5px solid rgba(201,162,74,.55); border-radius: 5px;
-  padding: 12px 16px; min-width: 360px; box-shadow: 0 10px 40px rgba(0,0,0,.7), inset 0 0 0 3px rgba(0,0,0,.35); }
-.d2-char .cn { display: block; font: 800 24px "Nanum Myeongjo", serif; color: #f1d58a; }
-.d2-char .cl { font-size: 12px; color: #9a8a70; }
-.d2-char .cp { font-size: 12px; color: #d8cfbf; margin-top: 6px; line-height: 1.5; }
-.d2-char .cp i { font-style: normal; color: #e8c46a; font-weight: 700; margin-right: 4px; }
-/* 스킬 설명: Q · E · R 은 한 줄씩 설명까지, 트리에서 배우는 셋은 이름표 + 말풍선 */
-.d2-char .skd { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
-.d2-char .skd .s { display: grid; grid-template-columns: 20px 116px 1fr; column-gap: 10px; align-items: start; font-size: 12px; line-height: 1.5; color: #d8cfbf; }
-.d2-char .skd .s .sh { display: flex; flex-direction: column; line-height: 1.3; }
-.d2-char .skd .s .sh b { margin-right: 0; }
-.d2-char .skd .s .sh em { margin: 2px 0 0; }
-.d2-char .skd .s .sd { word-break: keep-all; overflow-wrap: break-word; line-break: strict; text-wrap: pretty; }
-/* 2026-10-22 간결하게: Q · E · R 은 한 줄 알약 셋(키 · 이름 · 재사용) — 설명은 올리면 풍선 */
-.d2-char .skd { flex-direction: row; flex-wrap: wrap; gap: 6px 10px; }
-.d2-char .skd .s { position: relative; display: flex; align-items: center; gap: 7px; font-size: 14px; cursor: help; padding: 3px 10px 3px 4px; border: 1px solid #4a3c28; border-radius: 4px; background: rgba(0,0,0,.35); outline: none; }
-.d2-char .skd .s:hover, .d2-char .skd .s:focus { border-color: #c9a24a; }
-.d2-char .skd .s .sh { flex-direction: row; align-items: baseline; gap: 6px; }
-.d2-char .skd .s .sh em { margin: 0; }
-.d2-char .skd .s > i { flex: none; width: 20px; height: 20px; border: 1px solid #6a5434; border-radius: 3px; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 12.5px; color: #e8c46a; background: rgba(0,0,0,.4); margin-top: 1px; }
-.d2-char .skd .s.ult > i { border-color: #c9a24a; color: #ffe6a8; box-shadow: 0 0 6px rgba(201,162,74,.4); }
-.d2-char .skd .s b { color: #f1d58a; margin-right: 6px; }
-.d2-char .skd .s.ult b { color: #ffe6a8; }
-.d2-char .skd .s em { font-style: normal; font-size: 12px; color: #8a7a60; margin-right: 6px; }
-.d2-char .skd .s span { display: inline; }
-.d2-char .skx { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(201,162,74,.18); }
-.d2-char .skx small { font-size: 12px; color: #8a7a60; margin-right: 2px; }
-.d2-char .skx span { position: relative; font-size: 12.5px; color: #cfc4ae; border: 1px solid #4a3c28; border-radius: 3px; padding: 1px 7px; background: rgba(0,0,0,.35); cursor: help; }
-.d2-char .skx span:hover, .d2-char .skx span:focus { border-color: #c9a24a; color: #ffe6a8; outline: none; }
-.d2-char .skx span:hover::after, .d2-char .skx span:focus::after, .d2-char .skd .s:hover::after, .d2-char .skd .s:focus::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: 240px;
-  background: rgba(12,10,8,.97); border: 1px solid rgba(201,162,74,.6); border-radius: 4px; padding: 6px 8px; font-size: 13px; line-height: 1.45; color: #e8dcc4; white-space: normal; z-index: 5; pointer-events: none; }
-.d2-char .sk { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.d2-char .sk span { font-size: 12.5px; color: #d8cfbf; border: 1px solid #4a3c28; border-radius: 3px; padding: 2px 7px; background: rgba(0,0,0,.35); }
-.d2-char .sk span.ult { border-color: #c9a24a; color: #ffe6a8; }
-.d2-char .sk i { font-style: normal; color: #c9a24a; margin-right: 4px; font-weight: 800; }
-.d2-side { position: fixed !important; right: 20px; top: 20px; bottom: 20px; width: var(--side-w); display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 2px; }
-.d2-side .panel { background: linear-gradient(180deg, rgba(24,20,16,.94), rgba(10,9,8,.95)); border: 1.5px solid rgba(201,162,74,.5); border-radius: 5px;
-  padding: 14px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.7), inset 0 0 0 3px rgba(0,0,0,.35); }
-.d2-side .panel.small { font-size: 12px; color: #9a8a70; }
-.d2-side h2 { font: 800 17px "Nanum Myeongjo", serif; color: #f1d58a; margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.d2-side .nickwrap { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
-.d2-side .nickwrap label { font: 700 12px "Nanum Myeongjo", serif; color: #b8a67e; }
-.d2-side .nick { background: #0c0a08; border: 1px solid #4a3c28; color: #e8dcc4; border-radius: 3px; padding: 8px 10px; font-size: 15px; }
-.d2-side #btn-host { width: 100%; font-size: 18px; padding: 14px; }
-.d2-side .hintline { font-size: 12px; color: #9a8a70; margin: 8px 0 0; }
-.d2-side .status:empty { display: none; }
-.d2-side .status { margin-top: 10px; }
-.d2-side .rhead { display: none; }
-.d2-side .savebtns { display: flex; gap: 14px; margin-bottom: 8px; }
-/* 설정 · 세이브 (2026-09-24 사용자: "아무 버튼 모양이나 색감이 눈에 띄지 않아 있는지도 몰랐다") — 이모지 · 색 있는 단추 셋 */
-.d2-side .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-.d2-side .tool { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 6px; font: 700 13px "IBM Plex Sans KR", sans-serif; border-radius: 4px; border: 1px solid; cursor: pointer; text-align: center; line-height: 1.25; transition: filter .12s, transform .08s; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
-.d2-side .tool:hover { filter: brightness(1.3); transform: translateY(-1px); }
-.d2-side .tool.t-set { border-color: #c9a24a; color: #ffe6a8; background: linear-gradient(180deg, rgba(96,74,30,.7), rgba(42,32,14,.75)); }
-.d2-side .tool.t-exp { border-color: #4ec962; color: #c8ffd4; background: linear-gradient(180deg, rgba(30,86,44,.7), rgba(12,38,20,.75)); }
-/* 세이브 칸 셋 (2026-10-17) */
-.d2-side .save-slots { margin-top: 8px; }
-.d2-side .save-slots .sl-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.d2-side .save-slots .slot { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 4px; border-radius: 4px; border: 1px solid rgba(201,162,74,.35); background: rgba(20,16,10,.55); color: #cfc2a4; cursor: pointer; font: 600 12px "IBM Plex Sans KR", sans-serif; min-width: 0; }
-.d2-side .save-slots .slot small { font-size: 12px; color: #9a8c70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.d2-side .save-slots .slot.on { border-color: #e8c46a; background: rgba(96,74,30,.6); color: #ffe6a8; box-shadow: 0 0 0 1px rgba(232,196,106,.35) inset; }
-.d2-side .save-slots .slot.on small { color: #e8d7a8; }
-.d2-side .save-slots .slot:hover:not(.on) { filter: brightness(1.25); }
-.d2-side .save-slots .sl-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; color: #8d8170; }
-.d2-side .save-slots .sl-clear { font-size: 12px; white-space: nowrap; }
-.d2-side .tool.t-imp { border-color: #5aa9ff; color: #d6ebff; background: linear-gradient(180deg, rgba(30,64,108,.7), rgba(12,28,50,.75)); }
-/* 대기실 전체 채팅 — 오른쪽 칸의 남는 높이를 채운다 */
-.d2-side .lobbychat { flex: 1 1 240px; min-height: 220px; display: flex; flex-direction: column; }
-.d2-side .lobbychat h2 .k { font: 500 12.5px "IBM Plex Sans KR", sans-serif; color: #8a7a60; }
-.d2-side .lobbychat .lchat { flex: 1; min-height: 0; display: flex; }
-.d2-side .lobbychat .chat.docked { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.d2-side .lobbychat .chat.docked .chat-log { flex: 1; height: auto; min-height: 64px; } /* 작은 화면에서 입력칸이 칸 밖으로 나가지 않게 (140 → 64 — 남는 높이는 flex 로 늘어난다 · 2026-10-22 uicheck) */
-.d2-side .lobbychat .chat.docked .chat-log:empty::before { content: "로비에 접속한 모두와 이야기합니다 — 같이 할 사람을 모아 보세요"; }
-/* 저작 · 안내는 맨 아래에 따로 (필요한 칸과 구분) */
-.d2-foot { flex: none; padding: 8px 4px 2px; border-top: 1px solid rgba(201,162,74,.22); font-size: 12.5px; line-height: 1.55; color: #7e7260; }
-.d2-foot p { margin: 0 0 4px; }
-.d2-foot b { color: #a89a80; }
-.d2-foot a { color: #9a8a70; }
-.d2-side .notice { background: none; border: 0; padding: 0; color: #7e7260; font-size: 13px; }
-.lobby.d2 .foot.d2foot { display: none; }
-.lobby.d2 .foot.d2foot a { color: #7e7260; }
-@media (max-width: 1000px) {
-  .lobby.d2 { overflow: auto; }
-  /* 좁은 화면은 로비가 세로로 스크롤된다 — 100vw 면 스크롤바 폭만큼 가로로 넘쳐 가로 스크롤바가 생겼다(2026-09-19) */
-  .lobby.d2 .bonfire { position: absolute; width: 100%; height: max(58vh, 320px); }
-  .lobby.d2 { overflow-x: hidden; }
-  .d2-title { position: absolute !important; left: 16px; top: 14px; }
-  .d2-title h1 { font-size: 40px !important; }
-  .d2-char { position: relative !important; top: auto; bottom: auto; left: auto; transform: none; width: auto; margin: calc(max(58vh / var(--z, 1), 320px) + 8px) 12px 0; }
-  .d2-char .ci { min-width: 0; }
-  .d2-side { position: relative !important; top: auto; right: auto; bottom: auto; width: auto; margin: 16px; overflow: visible; }
-}
-.chars[hidden] { display: none !important; }
 
 /* 음성 대화 버튼: 켜져 있으면 초록 테 */
 #btn-voice.live { border-color: #6aff8a; color: #b8ffc8; box-shadow: 0 0 10px rgba(106,255,138,.35); }
@@ -906,36 +760,6 @@ body { background: var(--bg); }
 @keyframes ending-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ending-line { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-/* ---- 로비 다듬기 (2026-09-19 요청: "게임 만들기 창이 위에 붙어 보기 불편 · 방 자리의 닉네임이 … 로 잘림") ---- */
-/* 창: .lobby.d2 > * 의 position: relative 가 창의 fixed 를 덮어 써서 창이 화면 맨 위 글처럼 붙고 어둡게 덮는 것도 창 높이만큼이었다 */
-.lobby.d2 > .dlg { position: fixed !important; inset: 0; z-index: 60 !important; }
-.lobby.d2 .dlg .dbox { padding: 20px 22px; }
-.lobby.d2 .dlg .cardp { font-size: 13px; line-height: 1.6; color: #d8cfbf; margin: 0 0 4px; }
-/* 줄 이름: 덕의 좁은 고정폭 대문자(자간 넓음)는 한글이 "정 원" 처럼 벌어져 보였다 */
-.lobby.d2 .row { margin-top: 14px; gap: 6px; }
-.lobby.d2 .row label { font: 700 12.5px "Nanum Myeongjo", serif; color: #c9b27e; letter-spacing: 0; text-transform: none; }
-.lobby.d2 .dlg .hintline { margin: 6px 0 0; font-size: 12px; color: #9a8a70; }
-.lobby.d2 .dlg .warn { margin-top: 16px; }
-.lobby.d2 .seg button.on { background: linear-gradient(180deg, #6a4a1c, #3e2a10); color: #ffe6a8; box-shadow: inset 0 0 0 1px rgba(241,213,138,.55); }
-/* 방 정보 칩 */
-.lobby.d2 .setrow span { font-size: 13px; padding: 4px 10px; background: rgba(0,0,0,.3); border-color: rgba(201,162,74,.22); border-radius: 4px; }
-.lobby.d2 .setrow b { font: 600 13px "IBM Plex Sans KR", sans-serif; letter-spacing: 0; color: #9a8a70; }
-.lobby.d2 .setrow.botrow .hintline { flex-basis: 100%; margin: 0; font-size: 13px; color: #8a7a60; }
-.lobby.d2 .setrow.botrow .chk { font-size: 13.5px; }
-/* 자리: 좁은 패널에 넷을 가로로 세우면 닉네임이 한두 글자로 잘렸다 → 한 줄에 한 자리 (번호 | 닉네임 | 캐릭터 · 준비) */
-.d2-side .slots { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; }
-.d2-side .slot { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 0; padding: 9px 12px; }
-.d2-side .slot .who { font: 700 12px "IBM Plex Sans KR", sans-serif; letter-spacing: 0; color: #b8a67e; flex-wrap: wrap; gap: 4px; }
-.d2-side .slot.mine .who { color: #f1d58a; }
-.d2-side .slot .cname { font: 800 17px "Nanum Myeongjo", serif; margin: 0; color: #f1d58a; line-height: 1.3; }
-.d2-side .slot.empty .cname { font: 600 13.5px "IBM Plex Sans KR", sans-serif; color: #7e7260; }
-.d2-side .slot .rd { display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; line-height: 1.35; white-space: nowrap; color: #9a8a70; }
-.d2-side .slot .rd .rc { color: #d8cfbf; }
-.d2-side .slot.ready .rd .rs { color: #7ee787; }
-.d2-side .room-actions { margin-top: 12px; }
-.d2-side .roomhint { font-size: 12px; line-height: 1.55; }
-.lobby.d2 .dlg .maprow[hidden] { display: none; }
-
 /* Esc 메뉴: 자동 줍기 등급 (2026-09-19) */
 .settings .autopick { margin: 14px auto 2px; padding: 10px 12px; max-width: 380px; border: 1px solid rgba(201,162,74,.3); border-radius: 4px; background: rgba(0,0,0,.28); text-align: left; }
 .settings .autopick .aph { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -967,11 +791,6 @@ body { background: var(--bg); }
 
 /* 역할 표시 (탱커 · 딜러 · 힐러 — 2026-09-19) */
 .role-chip { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 3px; border: 1px solid var(--rc); color: var(--rc); font: 700 13px "IBM Plex Sans KR", sans-serif; line-height: 18px; vertical-align: middle; white-space: nowrap; background: rgba(0,0,0,.35); }
-.slot .rd .role-chip { margin-left: 0; margin-right: 6px; }
-/* 방 자리 줄 오른쪽 칸(캐릭터 이름 · 역할 칩)은 오른쪽 끝을 맞춘다 — 칩의 오른쪽 여백 6px 때문에 이름과 칩이 어긋났다 (2026-10-08 사용자) */
-.d2-side .slot .rd { gap: 3px; }
-.d2-side .slot .rd .role-chip { margin: 0; }
-.d2-side .slot .rd .rs:empty { display: none; }
 .roomhint.party { margin-top: 8px; font-weight: 600; }
 .tp-role { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .tp-role .role-chip { margin: 0 4px 0 0; min-width: 44px; text-align: center; }
@@ -1178,10 +997,6 @@ body { background: var(--bg); }
 .dontable .dh.join { margin-top: 5px; color: #8fd8ff; }
 .dontable .dw.hold { color: #ffd24a; font-weight: 800; }
 .dontable .dw.tie { color: #d9c89a; }
-/* 대기실 전체 채팅 숨기기 (방송 중 — 2026-09-26) */
-.lobbychat .lchat-hid { display: none; margin: 10px 4px; font-size: 12px; color: #8a9a90; line-height: 1.5; }
-.lobbychat.hid .lchat { display: none; }
-.lobbychat.hid .lchat-hid { display: block; }
 /* 금액 · 이름 · (걸려 있으면) 남은 초 — 줄바꿈 없이 */
 .dontable .dr { display: grid; grid-template-columns: calc(82px * var(--dk, 1)) auto calc(34px * var(--dk, 1)); gap: calc(8px * var(--dk, 1)); align-items: baseline; line-height: 1.5; padding: 0 4px; border-radius: 2px; white-space: nowrap; }
 .dontable .da { font: 700 calc(12px * var(--dk, 1)) "IBM Plex Mono", monospace; color: #ffc94a; text-align: right; white-space: nowrap; }
@@ -1203,7 +1018,6 @@ body { background: var(--bg); }
 
 /* ---- 치지직 방송 연동 (2026-09-23 "항상 떠 있게 · 눈에 띄게"): 상태 단추 · 전용 창 ---- */
 :root { --cz: #00ffa3; --cz-d: #00c47d; }
-.czdock { position: fixed !important; left: 34px; top: 172px; z-index: 6 !important; }
 .czbadge { display: inline-grid; grid-template-columns: auto auto auto; grid-template-rows: auto auto; align-items: center; column-gap: 7px; row-gap: 1px;
   padding: 7px 14px 7px 11px; cursor: pointer; text-align: left; pointer-events: auto;
   background: linear-gradient(180deg, rgba(10,22,17,.94), rgba(6,12,10,.94)); border: 1.5px solid rgba(0,255,163,.45); border-radius: 8px;
@@ -1337,8 +1151,6 @@ body { background: var(--bg); }
 .czpanel .czr.cheer input { color: #7aff9a; }
 .czpanel .czr.cheer b { color: #9affb4; }
 
-/* 세이브 백업 알림 (2026-09-25) — 내보내기 단추 아래 한 줄 */
-.bk-nag { margin: 6px 0 0; padding: 5px 9px; font-size: 12px; color: #ffd98a; background: rgba(90,60,10,.35); border: 1px solid rgba(201,162,74,.35); }
 
 /* 기록 · 업적 (2026-09-25) — 퀘스트 기록(J) 아래 */
 .rec-line { margin: 4px 0 8px; font-size: 12.5px; line-height: 1.7; color: #b8a67e; word-break: keep-all; }
@@ -1545,7 +1357,9 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
   bottom: 8px;
   z-index: 40;
   font: 500 12.5px 'IBM Plex Mono', monospace;
-  color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+  opacity: 0.75;
+  text-shadow: 0 1px 3px #000;
   pointer-events: none;
 }
 #update-bar {
@@ -1681,16 +1495,12 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 .setrow.botrow .botall:has(input:checked) { border-color: #c9a24a; color: #ffe6a8; background: linear-gradient(180deg, #5a4420, #3a2c14); }
 .setrow.botrow .botall:has(input:disabled) { opacity: .5; cursor: default; }
 .setrow.botrow .botall input { width: 18px; height: 18px; }
-.setrow.botrow .botdifflabel { font-size: 15px; }
 .setrow.botrow #seg-botdiff button { padding: 8px 16px; font-size: 15px; }
 .slot.empty.canbot { opacity: 1; }
 .slot.empty.canbot .who, .slot.empty.canbot .cname { opacity: .5; }
 .slot .botadd { padding: 6px 18px; font-size: 15px; font-weight: 700; color: #ffe6a8; border-color: #c9a24a88; }
 .slot.bot { border-style: dashed; }
 .slot.bot .cname { color: #cfc2a4; }
-.lobby.d2 .status .setrow span { font-size: 16px; padding: 6px 12px; }
-.lobby.d2 .status .setrow b { font-size: 13px; }
-.status .room-actions .btn.main { font-size: 18px; padding: 12px 30px; }
 /* 웨이포인트 창 "방장 곁으로" (2026-10-26 방장이 이끈다) — 막 목록 위 금빛 단추 */
 .wpp-lead { display: flex; justify-content: space-between; align-items: baseline; width: 100%; margin: 6px 0 4px; padding: 9px 12px; cursor: pointer;
   font: 700 15px "IBM Plex Sans KR", sans-serif; color: #ffe6a8; background: linear-gradient(180deg, #5a4420, #3a2c14); border: 1px solid #c9a24a; border-radius: 4px; }
@@ -1711,24 +1521,18 @@ body.drag-item, body.drag-item * { cursor: grabbing !important; }
 .stars { color: #ffd86a; letter-spacing: 1px; }
 
 /* ---- 그려 둔 창 테두리 (tools/art/ui.py · 2026-12-23): 크기를 바꾸지 않게 바깥으로 물려 그린다 ---- */
-.inv, .tp, .wpp, .d2-side .panel, .d2-char .ci, .overlay .box, .dlg .dbox { border-radius: 2px; border-image: url(/hd/ui/hud/panel_d.webp) 100 / 20px / 7px stretch; }
-.skin-bright :is(.inv, .tp, .wpp, .d2-side .panel, .d2-char .ci, .overlay .box, .dlg .dbox) { border-image-source: url(/hd/ui/hud/panel_b.webp); }
+.inv, .tp, .wpp, .overlay .box, .dlg .dbox { border-radius: 2px; border-image: url(/hd/ui/hud/panel_d.webp) 100 / 20px / 7px stretch; }
+.skin-bright :is(.inv, .tp, .wpp, .overlay .box, .dlg .dbox) { border-image-source: url(/hd/ui/hud/panel_b.webp); }
 /* ☀ 로비 · 메뉴: 자두색 유리 + 사탕 단추 (판 안의 창과 같은 색) */
-.skin-bright :is(.d2-side .panel, .d2-char .ci, .overlay .box, .dlg .dbox) { background: linear-gradient(180deg, rgba(74,44,94,.95), rgba(38,22,52,.96)); box-shadow: 0 10px 34px rgba(60,10,70,.4); }
+.skin-bright :is(.overlay .box, .dlg .dbox) { background: linear-gradient(180deg, rgba(74,44,94,.95), rgba(38,22,52,.96)); box-shadow: 0 10px 34px rgba(60,10,70,.4); }
 .skin-bright .btn { background: linear-gradient(180deg, #7a4f94, #553468); border-color: #d9a0d8; color: #fff0fa; border-radius: 10px; }
 .skin-bright .btn.main { background: linear-gradient(180deg, #ff8fc0 0%, #f0609c 55%, #d2407f 100%); border-color: #ffd0e4; color: #fff; box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, 0 4px 16px rgba(230,70,140,.4); }
 .skin-bright .btn.secondary { background: rgba(255,255,255,.07); border-color: rgba(255,190,225,.4); color: #f5dcf0; }
-.skin-bright :is(.d2-side h2, .d2-side .nickwrap label, .d2-side .slot .cname, .d2-char .cn, .d2-char .skd .s b, .overlay h2, .dlg .dbox h3) { color: #ffd3ea; }
-.skin-bright :is(.d2-side .slot, .d2-side .nick, .status, .room, .seg, .d2-char .skd .s, .d2-char .skx span) { background: rgba(24,10,36,.5); border-color: rgba(255,170,215,.3); }
+.skin-bright :is(.overlay h2, .dlg .dbox h3) { color: #ffd3ea; }
+.skin-bright :is(.status, .room, .seg) { background: rgba(24,10,36,.5); border-color: rgba(255,170,215,.3); }
 .skin-bright .seg button.on { background: rgba(255,158,196,.3); box-shadow: inset 0 0 0 1px #ff9ec4; color: #fff0f6; }
-.skin-bright .d2-side .save-slots .slot.on { border-color: #ff9ec4; background: rgba(255,158,196,.25); color: #fff0f6; }
 .skin-bright .setrow.botrow .botall, .skin-bright .setrow.botrow .seg { background: rgba(24,10,36,.5); border-color: rgba(255,170,215,.3); }
 .skin-bright .setrow.botrow .botall:has(input:checked), .skin-bright .setrow.botrow .seg button.on { border-color: #ff9ec4; color: #fff0f6; background: rgba(255,158,196,.3); box-shadow: none; }
-/* 방을 열었으면 다른 게임 목록은 접는다 — 자리가 없어 테두리만 남은 칸으로 보였다 */
-.d2-side:has(.status:not(:empty)) .rooms-card { display: none; }
-/* 방 카드가 길을 다 채운다 — 아래 로비 채팅의 위 테두리만 삐죽 보이던 것 (내리면 나온다) */
-.d2-side:has(.status:not(:empty)) > .panel:first-child { min-height: 100%; box-sizing: border-box; flex-shrink: 0; }
-.skin-bright .d2-title .tag { color: #5d3a70 !important; }
 /* 스킬 창: 왼쪽에 스킬 그림 */
 .sk-row { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 10px; }
 .sk-row > * { grid-column: 2; }

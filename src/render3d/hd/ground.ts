@@ -98,7 +98,7 @@ export function buildGround(map: GameMap, sp: Splat, look: GroundLook, time: { v
 uniform sampler2DArray hdC; uniform sampler2DArray hdN; uniform sampler2D hdMix; uniform sampler2D hdMask;
 uniform vec2 hdSize; uniform vec4 hdTile; uniform vec4 hdRough; uniform vec4 hdPool; uniform float hdGlow; uniform float hdT; varying vec3 vHdW;
 vec3 hdNrm; float hdRgh; float hdAo; vec3 hdEm;
-float hdH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float hdH( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); } // sin 해시는 그래픽 장치에 따라 칸 경계가 어긋나 네모로 끊겼다
 float hdNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hdH( i ), hdH( i + vec2( 1, 0 ) ), f.x ), mix( hdH( i + vec2( 0, 1 ) ), hdH( i + 1.0 ), f.x ), f.y ); }
 // 되풀이 무늬 감추기: 낮은 잡음으로 자리를 옮긴 두 장을 섞는다
 void hdTap( float l, vec2 uv, vec2 dx, vec2 dy, float k, out vec3 c, out vec3 n ) {

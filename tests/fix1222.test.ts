@@ -80,32 +80,35 @@ describe('G1 세이브 백업 · 되살리기', () => {
     ;(globalThis as { localStorage?: unknown }).localStorage = new MemStore()
     setActiveSlot(1)
   })
-  it('한 파일에 키운 칸이 모두 들어가고, 가져오면 제자리로 돌아간다 · 덮어쓴 칸은 되살린다', async () => {
+  it('한 파일에 키운 칸이 모두 들어가고, 가져오면 목록에 더해진다 — 있던 것은 그대로 · 같은 파일을 두 번 가져와도 늘지 않는다', async () => {
     put(1, 12)
     put(3, 30)
-    const f = exportData()
-    expect(f.slots.map((s) => s?.chars.chim?.level ?? null)).toEqual([12, null, 30])
+    const f = JSON.parse(JSON.stringify(exportData()))
+    expect(f.slots.map((s: { chars: { chim?: { level: number } } } | null) => s?.chars.chim?.level ?? null)).toEqual([12, null, 30, null, null, null, null, null])
+    f.slots[0].updated = 100
+    f.slots[2].updated = 200
     put(1, 5)
     put(3, 2)
-    expect(await importSave(file(f))).toEqual({ chars: 2, slots: [1, 3] })
-    expect(loadSave(1).chars.chim!.level).toBe(12)
-    expect(loadSave(3).chars.chim!.level).toBe(30)
-    expect(restorable(3)?.level).toBe(2)
+    expect(await importSave(file(f))).toEqual({ chars: 2, slots: [2, 4] })
+    expect([1, 2, 3, 4].map((n) => loadSave(n).chars.chim!.level)).toEqual([5, 12, 2, 30])
+    expect((await importSave(file(f))).slots).toEqual([2, 4])
+    expect(slotSummary(5)).toBeNull()
   })
-  it('옛 파일(한 칸)은 고른 칸에 · 세이브가 아니면 거절한다', async () => {
-    setActiveSlot(2)
+  it('옛 파일(한 칸)은 빈 칸에 · 세이브가 아니면 거절한다', async () => {
+    put(1, 3)
     expect(await importSave(file({ v: 1, chars: { chim: { ...emptySheet(), level: 9 } } }))).toEqual({ chars: 1, slots: [2] })
     expect(loadSave(2).chars.chim!.level).toBe(9)
     await expect(importSave(file({ a: 1 }))).rejects.toThrow()
   })
-  it('비운 칸은 한 번 저장된 뒤에도 되살아나고, 다시 누르면 맞바꾼다', () => {
+  it('비운 칸은 그 칸에 다른 게임이 저장된 뒤에도 되살아난다 (빈 칸으로)', () => {
     put(1, 21)
     clearSlot(1)
     expect(slotSummary(1)).toBeNull()
     put(1, 3)
-    expect(restoreOld(1)).toBe(true)
-    expect(slotSummary(1)?.level).toBe(21)
-    expect(restorable(1)?.level).toBe(3)
+    expect(restoreOld(1)).toBe(2)
+    expect(slotSummary(2)?.level).toBe(21)
+    expect(slotSummary(1)?.level).toBe(3)
+    expect(restorable(1)).toBeNull()
   })
   it('H2 깬 난이도: 없음 0 · 보통 1 · 지옥 3', () => {
     put(1, 30)
