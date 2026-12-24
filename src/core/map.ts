@@ -403,7 +403,8 @@ function straightenPaths(map: GameMap, rounds = 8): void {
         if (steps < 0) continue
         const bx = b % map.w
         const by = (b / map.w) | 0
-        const straight = Math.hypot(ax - bx, ay - by)
+        // hypot 은 엔진마다 끝자리가 다르다 — 가장 나쁜 쌍이 갈리면 맵이 달라진다 (sqrt 는 어디서나 같다)
+        const straight = Math.sqrt((ax - bx) ** 2 + (ay - by) ** 2)
         if (straight < 10) continue
         const ratio = steps / straight
         if (ratio > worst) {
