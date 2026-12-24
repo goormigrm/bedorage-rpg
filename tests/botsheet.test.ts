@@ -5,7 +5,7 @@ import { botSheet, botSpendCmd, gearLevelOf } from '../src/core/botsheet'
 import { createState, gainXp, step } from '../src/core/sim'
 import { ACTS, buildAreaMap } from '../src/core/world'
 import type { Input } from '../src/core/input'
-import { Item, MASTERY_CAP, SLOT_COUNT, SLOT_WEAPON, attrFree, masteryFree } from '../src/core/items'
+import { Item, MASTERY_CAP, MASTERY_XP, SLOT_COUNT, SLOT_WEAPON, attrFree, masteryFree, xpNeed } from '../src/core/items'
 import { freePoints } from '../src/core/skills'
 
 describe('봇 기록 (방장에 맞춘 한 벌)', () => {
@@ -61,9 +61,8 @@ describe('봇은 게임 중에 레벨이 올라도 포인트를 다 쓴다', () 
     const sheet = botSheet('magic', 3, 3, 99)
     const s = createState({ area: town, seed: 5, chars: ['magic'], sheets: [sheet] }, () => map)
     const p = s.players[0]
-    // 경험치는 괴물을 잡을 때 들어온다 — 여기서는 레벨을 바로 올린다 (포인트만 생긴다 — gainXp 와 같다)
-    p.level = to
-    if (mlvXp) p.mlv = mlvXp
+    while (p.level < to) gainXp(s, p, xpNeed(p.level))
+    if (mlvXp) gainXp(s, p, MASTERY_XP * mlvXp)
     for (let t = 0; t < 200; t++) {
       const c = botSpendCmd(p)
       step(s, map, [c ? { ...idle(), cmd: c.cmd, arg: c.arg } : idle()])
@@ -78,6 +77,7 @@ describe('봇은 게임 중에 레벨이 올라도 포인트를 다 쓴다', () 
   })
   it('만렙 뒤 숙련도 고르게 쓴다', () => {
     const p = levelUp(30, 6)
+    expect(p.mlv).toBe(6)
     expect(masteryFree(p.mlv, p.mst)).toBe(0)
     expect(Math.max(...p.mst) - Math.min(...p.mst)).toBeLessThanOrEqual(1)
   })

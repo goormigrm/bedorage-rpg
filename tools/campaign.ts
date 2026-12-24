@@ -150,7 +150,7 @@ for (const a of path) {
       xp: lv0.xp,
       equip: GEAR ? gear(c, a.level, seed + i) : new Array(SLOT_COUNT).fill(null),
       build: build(lv0.level, questPoints(quests)),
-      // 능력치는 추천대로 (사람도 C 창의 "추천대로 분배" 를 누른다고 친다)
+      // 능력치는 추천대로 (사람도 레벨이 오를 때 저절로 이렇게 오른다)
       attr: (() => {
         const q = { char: c, level: lv0.level, attr: [0, 0, 0, 0] }
         autoAttr(q)

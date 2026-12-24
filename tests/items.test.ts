@@ -291,7 +291,8 @@ describe('전리품 · 성장 (sim)', () => {
     b.y = d.y
     for (let t = 0; t < 120; t++) step(s, map, [idle(), idle()])
     step(s, map, [idle(), { ...idle(), buttons: BTN_USE }])
-    expect(b.bag.some((it) => it.uid === 12)).toBe(true)
+    // 빈 칸이면 주운 것을 바로 낀다 (2026-12-24)
+    expect([...b.equip, ...b.bag].some((it) => it?.uid === 12)).toBe(true)
   })
 
   it('좋은 장비 끼기: 부위마다 가방에서 수준이 가장 높은 것 · 못 끼는 무기 · 낮은 것은 그대로', () => {

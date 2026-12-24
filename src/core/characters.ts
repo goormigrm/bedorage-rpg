@@ -342,7 +342,7 @@ export const PROTAGONIST: CharacterDef = CHARACTERS.cheolmyeon
  */
 // D7(2026-09-18): 12명 모두. 뒤 여섯은 제 스킬(skills.ts)을 받았다
 /**
- * 추천 능력치 (C 창 · "추천대로 분배") — [주, 부] 를 6:4 로. 번호 = ATTR_NAMES(힘 · 민첩 · 활력 · 정신).
+ * 레벨이 오를 때 저절로 오르는 능력치 — [주, 부] 를 6:4 로. 번호 = ATTR_NAMES(힘 · 민첩 · 활력 · 정신).
  * 역할에서 정했다: 탱커·근접은 활력, 저격·소총은 힘·민첩, 스킬이 강한 캐릭터는 정신.
  */
 export const ATTR_REC: Record<CharacterId, [number, number]> = {

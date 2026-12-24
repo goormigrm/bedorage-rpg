@@ -33,6 +33,7 @@ import { angleToRad } from '../core/fixedmath'
 import { DeathRule, GameMode, GameState, TICK_MS, isTeamMatch, teamKills } from '../core/state'
 import { PvpBotMemory, makePvpBot, pvpBotInput } from '../core/pvpbot'
 import { Sheet, gearScore, sanitizeSheet } from '../core/items'
+import { freePoints } from '../core/skills'
 import { GfxMode, bindSettings, fpsCapOn, gfxMode, hudScale, loadAutoPick, saveGfx, savedGfx, settingsHtml, toggleFullscreen } from '../ui/settings'
 
 import { commitSheet, playerSheet, saveFailed, sheetOf } from './save'
@@ -486,7 +487,6 @@ export class Session {
     this.chars = new CharSheet(
       this.stage.querySelector('.game-ui') as HTMLElement,
       () => this.state.players[this.cfg.localPlayer],
-      (cmd, arg) => this.sendUi(cmd, arg),
       (open: boolean) => {
         this.syncUi()
         this.sfx.ui(open)
@@ -1296,8 +1296,8 @@ export class Session {
     const v = areaView(this.state, a)
     if (this.arena) return pvpBotInput(v, this.mapOf(a), i, this.bots[i] as PvpBotMemory, diff)
     const inp = botInput(v, this.mapOf(a), i, this.bots[i] as BotMemory, diff)
-    // 봇 동료는 레벨이 오르면 포인트를 스스로 쓴다 (명령으로 — 모두의 sim 이 같게): 능력치는 추천대로 · 스킬은 판을 시작할 때와 같은 차례로
-    // (botSkillNext — 2026-10-09 예전에는 게임 중 레벨업의 스킬 포인트를 남겨 두었다) · 숙련은 고르게
+    // 봇 동료는 레벨이 오르면 포인트를 스스로 쓴다 (명령으로 — 모두의 sim 이 같게): 스킬을 판을 시작할 때와 같은 차례로
+    // (botSkillNext — 2026-10-09 예전에는 게임 중 레벨업의 스킬 포인트를 남겨 두었다). 능력치 · 숙련은 sim 이 저절로 올린다
     const bp = this.state.players[i]
     const spend = bp && !inp.cmd ? botSpendCmd(bp) : null
     return spend ? { ...inp, ...spend } : inp
@@ -1402,6 +1402,10 @@ export class Session {
       return
     }
     // 보관함 · 상인 창과 같이 연 가방이면 Esc 는 그 창째 닫는다 (가방도 같이)
+    if (e.key === 'Escape' && this.inventory.closeAsk()) {
+      e.preventDefault()
+      return
+    }
     if (e.key === 'Escape' && this.inventory.open && !this.bagDocked) {
       this.inventory.toggle(false)
       e.preventDefault()
@@ -1620,7 +1624,7 @@ export class Session {
     })
   }
 
-  /** 창 단추에 지금 열린 창을 표시한다 */
+  /** 창 단추에 지금 열린 창 · 아직 안 쓴 스킬 포인트 수를 표시한다 (레벨이 오를 때 한 번 알리고 말아 잊기 쉬웠다 — 2026-12-24) */
   private syncWinButtons(): void {
     const box = this.stage.querySelector('#winbtns') as HTMLElement | null
     if (!box) return
@@ -1631,7 +1635,14 @@ export class Session {
       quest: this.quests.open,
       map: this.renderer.mapOpen,
     }
-    box.querySelectorAll<HTMLButtonElement>('.wbtn').forEach((b) => b.classList.toggle('on', !!on[b.dataset.win as string]))
+    const me = this.state.players[this.cfg.localPlayer]
+    const free = me && !this.arena ? freePoints(me.level, me.build, me.spBonus) : 0
+    box.querySelectorAll<HTMLButtonElement>('.wbtn').forEach((b) => {
+      const w = b.dataset.win as string
+      b.classList.toggle('on', !!on[w])
+      const n = w === 'skill' && free > 0 ? `${free}` : ''
+      if ((b.dataset.free ?? '') !== n) b.dataset.free = n
+    })
   }
 
   private showMenu(): void {

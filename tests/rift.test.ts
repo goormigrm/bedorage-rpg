@@ -1,6 +1,6 @@
 // 시련 (반복 끝 콘텐츠) · 숙련 (레벨 30 뒤 성장) — 2026-10-08 퀄리티 2차 7단계 D3
 import { describe, expect, it } from 'vitest'
-import { BTN_SKILL2, BTN_USE, CMD_ATTR, CMD_DONATE, CMD_TRIAL, Input } from '../src/core/input'
+import { BTN_SKILL2, BTN_USE, CMD_DONATE, CMD_TRIAL, Input } from '../src/core/input'
 import { GameMap } from '../src/core/map'
 import { createState, step } from '../src/core/sim'
 import { COUNTDOWN_TICKS, GameState, MS_CHASE } from '../src/core/state'
@@ -129,7 +129,7 @@ describe('시련', () => {
 })
 
 describe('숙련 (레벨 30 뒤)', () => {
-  it('만렙 뒤 경험치가 숙련 점수가 되고, 점수를 쓰면 능력치가 오른다', () => {
+  it('만렙 뒤 경험치가 숙련이 되고, 네 줄에 고르게 저절로 오른다', () => {
     const { s, mapOf } = town()
     const p = s.players[0]
     p.level = LEVEL_CAP
@@ -146,13 +146,9 @@ describe('숙련 (레벨 30 뒤)', () => {
     for (let t = 0; t < 3 && p.mlv === 0; t++) step(s, mapOf, [idle()])
     expect(p.mlv).toBe(1)
     expect(p.level).toBe(LEVEL_CAP)
-    step(s, mapOf, [{ ...idle(), cmd: CMD_ATTR, arg: 20 }])
-    expect(p.mst[0]).toBe(1)
+    expect(p.mst).toEqual([1, 0, 0, 0])
     // 숙련 공격 1점 = 피해 +1% (장비 옵션 상한과 따로)
     expect(p.st[ST_DMG]).toBeCloseTo(computeStats(p.level, p.equip, p.attr)[ST_DMG] + 1, 5)
-    // 더 쓸 점수가 없다
-    step(s, mapOf, [{ ...idle(), cmd: CMD_ATTR, arg: 21 }])
-    expect(p.mst[1]).toBe(0)
   })
 
   it('세이브: 만렙이 아니면 숙련 0 · 쓴 점이 레벨보다 많으면 되돌린다 · 시련 단계 범위', () => {

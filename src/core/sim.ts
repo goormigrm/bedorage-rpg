@@ -9,7 +9,7 @@ import { ATTR_REC, CHARACTERS, CharacterId, PLAYABLE, Role, headHitScale } from 
 import { angleDiff, atan2A, cosA, sinA, len } from './fixedmath'
 import {
   BTN_ADS, BTN_DASH, BTN_FIRE, BTN_PORTAL, BTN_SPRINT, BTN_ULT, BTN_USE, CMD_BUY, CMD_DROP, CMD_EQUIP, CMD_EQUIP_BEST, CMD_GAMBLE, CMD_PICK, CMD_SKIN, BTN_LOADING, CMD_TRIAL, CMD_UPGRADE, CMD_RELEVEL,
-  CMD_ATTR, CMD_AUTOPICK, CMD_BAGUP, CMD_DONCAP, CMD_FORGE, CMD_HIRE, CMD_LOCK, CMD_QUEST, CMD_DONATE, CMD_DONATE_HI, CMD_SELL_ALL, CMD_SHOPNEW, CMD_SORT, CMD_RESPEC, CMD_SELL, CMD_SKILL_MOD, CMD_SKILL_SLOT, CMD_SKILL_UP, CMD_STASHUP, CMD_STASH_PUT, CMD_STASH_TAKE, CMD_UNEQUIP, CMD_WAYPOINT, Input, SKILL_BTNS, WP_TO_LEADER,
+  CMD_AUTOPICK, CMD_BAGUP, CMD_DONCAP, CMD_FORGE, CMD_HIRE, CMD_LOCK, CMD_QUEST, CMD_DONATE, CMD_DONATE_HI, CMD_SELL_ALL, CMD_SHOPNEW, CMD_SORT, CMD_RESPEC, CMD_SELL, CMD_SKILL_MOD, CMD_SKILL_SLOT, CMD_SKILL_UP, CMD_STASHUP, CMD_STASH_PUT, CMD_STASH_TAKE, CMD_UNEQUIP, CMD_WAYPOINT, Input, SKILL_BTNS, WP_TO_LEADER,
   TOWN_BLOCKED,
 } from './input'
 import {
@@ -1496,6 +1496,9 @@ function makePlayer(id: number, char: CharacterId, team: number, sheet?: Sheet):
   const bag = sh.bag.map((it) => convertLegacy(char, { ...it, aff: [...it.aff] }))
   const attr = (sh.attr ?? [0, 0, 0, 0]).slice(0, 4)
   const mst = (sh.mst ?? [0, 0, 0, 0]).slice(0, 4)
+  // 손으로 찍던 때의 세이브: 찍은 것은 그대로 두고 남은 점수만 채운다
+  autoAttr({ char, level: sh.level, attr })
+  autoMastery({ mlv: sh.mlv ?? 0, mst })
   const st = computeStats(sh.level, equip, attr, mst)
   const maxHp = c.maxHp + st[ST_HP]
   const weapon = weaponFor(char, equip)
@@ -1622,28 +1625,7 @@ function hasLeg(p: PlayerState | null | undefined, leg: number): boolean {
   return !!p && (p.legs & (1 << leg)) !== 0
 }
 
-/** 능력치 (C 창): 0~3 한 점 · 10 추천대로 모두 · 99 되돌리기(마을에서만) */
-function attrCommand(state: GameState, p: PlayerState, arg: number): void {
-  if (arg === 99) {
-    if (!isTown(p.area)) return
-    p.attr = [0, 0, 0, 0]
-  } else if (arg === 98) {
-    // 숙련 되돌리기 (마을 · 무료)
-    if (!isTown(p.area)) return
-    p.mst = [0, 0, 0, 0]
-  } else if (arg >= 20 && arg < 24) {
-    const k = arg - 20
-    if (masteryFree(p.mlv, p.mst) <= 0 || p.mst[k] >= MASTERY_CAP) return
-    p.mst[k]++
-  } else if (arg === 11) autoMastery(p)
-  else if (arg === 10) autoAttr(p)
-  else if (arg >= 0 && arg < 4 && attrFree(p.level, p.attr) > 0) p.attr[arg]++
-  else return
-  recalc(p)
-  state.events.push({ type: 'attr', p: p.id })
-}
-
-/** 남은 숙련 점수를 고르게 (용병 · "고르게 분배") — 가장 적은 줄부터, 같으면 앞 줄 */
+/** 남은 숙련 점수를 고르게 — 가장 적은 줄부터, 같으면 앞 줄 (숙련이 오를 때 저절로) */
 export function autoMastery(p: { mlv: number; mst: number[] }): void {
   for (let n = masteryFree(p.mlv, p.mst); n > 0; n--) {
     let k = -1
@@ -1653,7 +1635,7 @@ export function autoMastery(p: { mlv: number; mst: number[] }): void {
   }
 }
 
-/** 남은 포인트를 추천 능력치 둘에 6:4 로 (용병 · 봇 · "추천대로 분배") — 결정론 */
+/** 남은 포인트를 그 캐릭터의 능력치 둘에 6:4 로 — 레벨이 오를 때 저절로 (2026-12-24 사용자: "능력치는 레벨업시 자동으로 오르는게 나은거 같아") */
 export function autoAttr(p: { char: CharacterId; level: number; attr: number[] }): void {
   const [a, b] = ATTR_REC[p.char]
   for (let n = attrFree(p.level, p.attr); n > 0; n--) {
@@ -4109,9 +4091,10 @@ export function gainXp(state: GameState, p: PlayerState, xp: number): void {
     up = true
   }
   if (!up) return
-  // 용병은 UI 가 없으니 능력치 포인트를 추천대로 · 스킬 포인트를 방 봇과 같은 차례로 스스로 쓴다
+  const attr0 = [...p.attr]
+  autoAttr(p)
+  // 용병은 UI 가 없으니 스킬 포인트를 방 봇과 같은 차례로 스스로 쓴다
   if (p.merc >= 0) {
-    autoAttr(p)
     for (let n = botSkillNext(p.build); n >= 0 && freePoints(p.level, p.build, p.spBonus) > 0; n = botSkillNext(p.build)) p.build.r[n]++
   }
   // 봇 · 용병의 장비는 판 시작 · 고용 때 한 벌뿐이라, 대장(따라가는 사람)의 장비 레벨보다 3 넘게 처지면 그 레벨로 한 벌 다시 굴린다
@@ -4124,10 +4107,10 @@ export function gainXp(state: GameState, p: PlayerState, xp: number): void {
   recalc(p)
   // 레벨이 오르면 체력이 가득 찬다 (디아블로)
   if (p.alive && !p.downed) p.hp = p.maxHp
-  state.events.push({ type: 'levelup', p: p.id, level: p.level })
+  state.events.push({ type: 'levelup', p: p.id, level: p.level, attr: p.attr.map((v, i) => v - attr0[i]) })
 }
 
-/** 숙련 경험치 (만렙 뒤) — MASTERY_XP 마다 숙련 레벨 1 (용병은 고르게 스스로 쓴다) */
+/** 숙련 경험치 (만렙 뒤) — MASTERY_XP 마다 숙련 레벨 1 (네 줄에 고르게 저절로 쓴다) */
 function gainMastery(state: GameState, p: PlayerState, xp: number): void {
   if (p.mlv >= MASTERY_CAP * 4) return
   p.mxp += xp
@@ -4140,10 +4123,8 @@ function gainMastery(state: GameState, p: PlayerState, xp: number): void {
   }
   if (p.mlv >= MASTERY_CAP * 4) p.mxp = 0
   if (!up) return
-  if (p.merc >= 0) {
-    autoMastery(p)
-    recalc(p)
-  }
+  autoMastery(p)
+  recalc(p)
   state.events.push({ type: 'mastery', p: p.id, level: p.mlv })
 }
 
@@ -4152,7 +4133,7 @@ const MAGNET_R = 2 * TILE
 const MAGNET_SPEED = 8
 
 /**
- * 줍기: 골드 더미 · **내 아이템 중 자동 줍기를 켠 등급**(가방에 자리가 있으면). 2칸(MAGNET_R) 안이면 끌려와서 닿으면 줍는다.
+ * 줍기: 골드 더미 · **내 아이템 중 자동 줍기를 켠 등급** · 끈 등급이라도 **지금 것보다 좋은 것**(가방에 자리가 있으면). 2칸(MAGNET_R) 안이면 끌려와서 닿으면 줍는다.
  * 버려진 것·남에게 준 것(주인 -1) 아이템은 자동으로 줍지 않는다 — 버리자마자 도로 줍게 된다. 그런 것과 끈 등급은 F (pickItem).
  */
 function pickUp(state: GameState, p: PlayerState): void {
@@ -4163,13 +4144,13 @@ function pickUp(state: GameState, p: PlayerState): void {
   for (let i = state.drops.length - 1; i >= 0; i--) {
     const d = state.drops[i]
     if (d.lock > 0) continue
-    const want = d.item ? d.owner === p.id && ((p.autoPick >> d.item.rarity) & 1) === 1 : d.owner === p.id || d.owner === -1
-    if (!want) continue
+    if (d.owner !== p.id && (d.item || d.owner !== -1)) continue
     const dx = d.x - p.x
     const dy = d.y - p.y
     const dd = dx * dx + dy * dy
     if (dd > MAGNET_R * MAGNET_R) continue
-    if (d.item && p.bag.length >= p.bagMax) {
+    if (d.item && ((p.autoPick >> d.item.rarity) & 1) === 0 && !(betterItem(p, d.item) && !p.equip[d.item.slot]?.lk)) continue
+    if (d.item && !hasRoom(p, d.item)) {
       full = true
       continue
     }
@@ -4208,16 +4189,55 @@ function dropGlobe(state: GameState, x: number, y: number, frac: number): void {
   state.events.push({ type: 'drop', x, y })
 }
 
-/** 바닥의 아이템 하나(drops[i])를 가방에 */
+/** 이 캐릭터가 낄 수 있나 (무기는 같은 계열만 — SMG 캐릭터는 SMG · 화염방사기) */
+export function canWield(p: PlayerState, it: Item): boolean {
+  return it.slot !== SLOT_WEAPON || WEAPONS[WEAPON_IDS[it.wt]]?.family === WEAPONS[CHARACTERS[p.char].weapon].family
+}
+
+/** 끼고 있는 것보다 좋은가 — 가방 칸의 ▲ 와 같은 잣대 (빈 칸이면 늘 좋다) */
+export function betterItem(p: PlayerState, it: Item): boolean {
+  return canWield(p, it) && wearGain(it, p.equip) > 1
+}
+
+/**
+ * 주우면 바로 끼나 (2026-12-24 사용자: "장착 아이템이 없거나 더 좋은 아이템이 드랍되면 바로 줍고, 입는 것까지"). 같은 레벨 · 같은 등급은 바꾸지 않는다.
+ * 끼고 있는 것을 잠갔으면 그대로 · 무기는 종류가 같을 때만(SMG 를 쏘다 말고 화염방사기로 바뀌지 않게 — 가방에는 넣는다)
+ */
+function autoWear(p: PlayerState, it: Item): boolean {
+  if (!isHumanSeat(p) || !betterItem(p, it)) return false
+  const cur = p.equip[it.slot]
+  if (!cur) return true
+  return !cur.lk && !(cur.rarity === it.rarity && cur.ilvl === it.ilvl) && (it.slot !== SLOT_WEAPON || cur.wt === it.wt)
+}
+
+/** 주울 자리가 있나 (가방이 가득 차도 빈 장비 칸에 바로 낄 것이면 된다) */
+function hasRoom(p: PlayerState, it: Item): boolean {
+  return p.bag.length < p.bagMax || (!p.equip[it.slot] && autoWear(p, it))
+}
+
+/** 가방 i 칸을 낀다 (끼고 있던 것은 그 칸으로 — 없으면 칸이 빠진다) */
+function wear(state: GameState, p: PlayerState, i: number): void {
+  const it = p.bag[i]
+  const old = p.equip[it.slot]
+  p.equip[it.slot] = it
+  if (old) p.bag[i] = old
+  else p.bag.splice(i, 1)
+  recalc(p)
+  state.events.push({ type: 'equip', p: p.id, slot: it.slot })
+}
+
+/** 바닥의 아이템 하나(drops[i])를 가방에 — 끼고 있는 것보다 좋으면 바로 낀다 */
 function takeItem(state: GameState, p: PlayerState, i: number): void {
   const it = state.drops[i].item!
+  const worn = autoWear(p, it)
   p.bag.push(it)
+  if (worn) wear(state, p, p.bag.length - 1)
   p.found++
   if (it.rarity > p.bestFound) p.bestFound = it.rarity
   if (it.rarity === 3) p.stats.legends++
   else if (it.rarity >= 4) p.stats.mythics++
   state.drops.splice(i, 1)
-  state.events.push({ type: 'pickup', p: p.id, rarity: it.rarity, uid: it.uid })
+  state.events.push({ type: 'pickup', p: p.id, rarity: it.rarity, uid: it.uid, worn })
 }
 
 /** 아이템까지 걸어가는 시간 상한 (5초 — 벽에 막혀 못 가면 그만둔다) */
@@ -4237,7 +4257,7 @@ function pickGoalStep(state: GameState, p: PlayerState): { x: number; y: number 
   }
   if ((d.x - p.x) ** 2 + (d.y - p.y) ** 2 <= (PLAYER_RADIUS + 22) ** 2) {
     delete p.pickGoal
-    if (p.bag.length >= p.bagMax) state.events.push({ type: 'bagFull', p: p.id })
+    if (!hasRoom(p, d.item)) state.events.push({ type: 'bagFull', p: p.id })
     else takeItem(state, p, i)
     return null
   }
@@ -4246,7 +4266,6 @@ function pickGoalStep(state: GameState, p: PlayerState): { x: number; y: number 
 
 /** F: 가장 가까운 내 아이템(또는 버려진 것)을 줍는다 (가방이 차면 못 줍는다) */
 function pickItem(state: GameState, p: PlayerState): boolean {
-  if (p.bag.length >= p.bagMax) return false
   let best = -1
   let bestD = (PLAYER_RADIUS + 30) ** 2
   for (let i = 0; i < state.drops.length; i++) {
@@ -4259,6 +4278,11 @@ function pickItem(state: GameState, p: PlayerState): boolean {
     }
   }
   if (best < 0) return false
+  if (!hasRoom(p, state.drops[best].item!)) {
+    // 눌러도 아무 일이 없으면 까닭을 모른다
+    state.events.push({ type: 'bagFull', p: p.id })
+    return false
+  }
   takeItem(state, p, best)
   return true
 }
@@ -4281,7 +4305,7 @@ function runCommand(state: GameState, map: GameMap, p: PlayerState, cmd: number,
     return
   }
   if (cmd === CMD_LOCK) {
-    const it = p.bag[arg]
+    const it = arg >= 100 ? p.equip[arg - 100] : p.bag[arg]
     if (it) {
       if (it.lk) delete it.lk
       else it.lk = 1
@@ -4326,10 +4350,6 @@ function runCommand(state: GameState, map: GameMap, p: PlayerState, cmd: number,
     if (DON_CAP_CHOICES.includes(s)) p.donCap = s
     return
   }
-  if (cmd === CMD_ATTR) {
-    attrCommand(state, p, arg)
-    return
-  }
   if (cmd === CMD_TRIAL) {
     trialCommand(state, p, arg)
     return
@@ -4358,35 +4378,26 @@ function runCommand(state: GameState, map: GameMap, p: PlayerState, cmd: number,
     queueMove(p, { to: arg, how: 'wp' })
     return
   }
-  const wieldable = (it: Item) => it.slot !== SLOT_WEAPON || WEAPONS[WEAPON_IDS[it.wt]]?.family === WEAPONS[CHARACTERS[p.char].weapon].family
-  // 가방 i 칸을 낀다 (끼고 있던 것은 그 칸으로 — 없으면 칸이 빠진다)
-  const wear = (i: number) => {
-    const it = p.bag[i]
-    const old = p.equip[it.slot]
-    p.equip[it.slot] = it
-    if (old) p.bag[i] = old
-    else p.bag.splice(i, 1)
-    recalc(p)
-    state.events.push({ type: 'equip', p: p.id, slot: it.slot })
-  }
   if (cmd === CMD_EQUIP) {
     const it = p.bag[arg]
-    if (!it || !wieldable(it)) return
-    wear(arg)
+    if (!it || !canWield(p, it)) return
+    wear(state, p, arg)
   } else if (cmd === CMD_EQUIP_BEST) {
     for (let s = 0; s < SLOT_COUNT; s++) {
+      // 끼고 있는 것을 잠갔으면 그대로 둔다
+      if (p.equip[s]?.lk) continue
       let best = -1
       let bs = 0
       for (let i = 0; i < p.bag.length; i++) {
         const it = p.bag[i]
-        if (it.slot !== s || !wieldable(it)) continue
+        if (it.slot !== s || !canWield(p, it)) continue
         const sc = p.equip[s] ? wearGain(it, p.equip) : 99 + itemScore(it)
         if (sc > bs) {
           bs = sc
           best = i
         }
       }
-      if (best >= 0) wear(best)
+      if (best >= 0) wear(state, p, best)
     }
   } else if (cmd === CMD_UNEQUIP) {
     const it = p.equip[arg]
@@ -4396,9 +4407,12 @@ function runCommand(state: GameState, map: GameMap, p: PlayerState, cmd: number,
     recalc(p)
     state.events.push({ type: 'equip', p: p.id, slot: arg })
   } else if (cmd === CMD_DROP) {
-    const it = p.bag[arg]
+    const it = arg >= 100 ? p.equip[arg - 100] : p.bag[arg]
     if (!it || !p.alive || it.lk) return
-    p.bag.splice(arg, 1)
+    if (arg >= 100) {
+      p.equip[arg - 100] = null
+      recalc(p)
+    } else p.bag.splice(arg, 1)
     // 버린 것은 누구나 볼 수 있고 누구나 줍는다 (친구에게 주는 방법). 바로 다시 줍지 않게 잠깐 잠근다
     state.drops.push({ id: state.nextDropId++, owner: -1, x: p.x + cosA(p.aim) * 30, y: p.y + sinA(p.aim) * 30, item: it, gold: 0, pot: 0, ttl: 60 * 240, lock: 90 })
     state.events.push({ type: 'loot', owner: -1, x: p.x, y: p.y, rarity: it.rarity })

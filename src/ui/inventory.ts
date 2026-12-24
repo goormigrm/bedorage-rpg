@@ -1,5 +1,6 @@
 // 가방 창 (I 또는 Tab): 디아블로처럼 왼쪽에 장비 다섯 칸 · 능력치, 오른쪽에 가방 30칸.
-// 아이템에 마우스를 올리면 툴팁(등급 색 이름 · 옵션 · 끼고 있는 것과 비교), 왼클릭 = 끼기, 오른클릭 = 버리기(동료에게 선물).
+// 아이템에 마우스를 올리면 툴팁(등급 색 이름 · 옵션 · 끼고 있는 것과 비교), 클릭 · 오른클릭 = 끼기,
+// 창 밖의 땅으로 끌어다 놓기 = 물어보고 버리기(동료에게 선물).
 // **상태를 직접 바꾸지 않는다** — 명령(CMD_*)만 LocalInput 에 넣고, sim 이 다음 틱에 모두의 화면에서 똑같이 처리한다(DESIGN 2장 3).
 // 창이 열려 있어도 게임은 멈추지 않는다(협동). 대신 사격·스킬 입력은 막는다(클릭이 총질이 되지 않게).
 
@@ -12,16 +13,12 @@ import {
   AFFIXES, BAG_MAX, BAG_STEP, Item, LEGENDS, RARITY_NAMES, SETS, SLOT_COUNT, SLOT_NAMES, SLOT_WEAPON, ST_COUNT, WEAPON_IDS,
   affixText, affixValue, armorBase, bagUpPrice, computeStats, goldText, hasImplicit, itemColor, itemName, wearGain, myGoldText, setCounts, weaponBaseDmg, xpNeed,
 } from '../core/items'
+import { betterItem, canWield } from '../core/sim'
 import { PlayerState } from '../core/state'
 import { WEAPONS, weaponDps } from '../core/weapons'
 
 function esc(t: string): string {
   return t.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] ?? ch)
-}
-
-/** 이 캐릭터가 낄 수 있는 무기인가 (같은 계열 — SMG 캐릭터는 SMG·화염방사기) */
-export function canWield(me: PlayerState, it: Item): boolean {
-  return WEAPONS[WEAPON_IDS[it.wt]]?.family === WEAPONS[CHARACTERS[me.char].weapon].family
 }
 
 /** 아이템 줄 요약 (툴팁 본문) */
@@ -47,7 +44,7 @@ export function itemHtml(it: Item, me?: PlayerState): string {
     lines.push(`<div class="set"><b>세트 〔${sd.name}〕 ${have} / ${sd.slots.length}</b><div class="set-p">${parts}</div>${bonus(2, sd.two)}${bonus(3, sd.three)}</div>`)
   }
   let warn = ''
-  if (me && it.slot === SLOT_WEAPON && !canWield(me, it)) warn = `<div class="warn">${CHARACTERS[me.char].name} 은(는) ${kind} 을(를) 쓸 수 없습니다</div>`
+  if (me && !canWield(me, it)) warn = `<div class="warn">${CHARACTERS[me.char].name} 은(는) ${kind} 을(를) 쓸 수 없습니다</div>`
   const wd = it.slot === SLOT_WEAPON ? WEAPONS[WEAPON_IDS[it.wt]] : undefined
   if (wd) lines.unshift(`<div class="base">${wd.desc} · 초당 피해 약 ${Math.round(weaponDps(wd) * 60)}</div>`)
   return `<div class="it-head r${it.rarity}" style="--rc:${color}"><i class="ic" style="background-image:url(${itemIconUrl(it)})"></i><div class="it-name" style="color:${color}">${esc(itemName(it))}</div></div>
@@ -70,10 +67,10 @@ function cellTag(it: Item): string {
  * 끼고 있는 것과 견준 표 (2026-10-23 사용자: "좋으면 빨간 위쪽 화살표 · 비슷하면 - · 아래면 파란 아래쪽 화살표").
  * "좋은 장비 끼기"와 같은 잣대(wearGain — 수준 + 전설 효과 · 맞춘 세트)로 차이 1 까지는 비슷하다. 그 부위가 비어 있으면 위. 못 끼는 무기는 표 없음
  */
-function cmpMark(it: Item, me: PlayerState): string {
-  if (it.slot === SLOT_WEAPON && !canWield(me, it)) return ''
+export function cmpMark(it: Item, me: PlayerState): string {
+  if (!canWield(me, it)) return ''
   const d = wearGain(it, me.equip)
-  return d > 1 ? '<i class="cmpm up" title="끼고 있는 것보다 좋다">▲</i>' : d < -1 ? '<i class="cmpm dn" title="끼고 있는 것보다 낮다">▼</i>' : '<i class="cmpm same" title="끼고 있는 것과 비슷하다">-</i>'
+  return betterItem(me, it) ? '<i class="cmpm up" title="끼고 있는 것보다 좋다">▲</i>' : d < -1 ? '<i class="cmpm dn" title="끼고 있는 것보다 낮다">▼</i>' : '<i class="cmpm same" title="끼고 있는 것과 비슷하다">-</i>'
 }
 
 /**
@@ -83,7 +80,7 @@ function cmpMark(it: Item, me: PlayerState): string {
 export function cellHtml(it: Item | undefined, attr: string, me?: PlayerState): string {
   if (!it) return `<div class="cell empty" ${attr}></div>`
   const col = itemColor(it)
-  const cant = !!me && it.slot === SLOT_WEAPON && !canWield(me, it)
+  const cant = !!me && !canWield(me, it)
   // 잠근 것은 자물쇠 — 팔기 · 버리기 · 재료 · 한꺼번에 보관에서 빠진다
   const tag = cellTag(it)
   return `<div class="cell r${it.rarity}${cant ? ' cant' : ''}${it.lk ? ' locked' : ''}${it.set !== undefined ? ' setp' : ''}" ${attr} style="--rc:${col}"><i class="ic" style="background-image:url(${itemIconUrl(it)})"></i><b>${esc(tag)}</b><em class="ilv"><small>Lv</small>${it.ilvl}</em>${it.up ? `<u>+${it.up}</u>` : ''}${it.lk ? '<i class="lk">🔒</i>' : ''}${me ? cmpMark(it, me) : ''}</div>`
@@ -161,7 +158,7 @@ export class ItemTip {
 
 /** 이 아이템을 끼면 능력치가 어떻게 바뀌나 (비교 줄) */
 function compareHtml(it: Item, me: PlayerState): string {
-  if (it.slot === SLOT_WEAPON && !canWield(me, it)) return ''
+  if (!canWield(me, it)) return ''
   const equip = [...me.equip]
   equip[it.slot] = it
   const after = computeStats(me.level, equip, me.attr)
@@ -177,7 +174,8 @@ function compareHtml(it: Item, me: PlayerState): string {
 
 /**
  * 가방 창의 쓰임 (2026-10-08 — 디아블로처럼 보관함 · 상인 창 옆에 같이 열린다):
- *  normal = 왼클릭 끼기 · 오른클릭 버리기 / stash = 클릭 · 오른클릭이 보관함으로 / sell = 오른클릭 팔기(전설 이상은 두 번)
+ *  normal = 클릭 · 오른클릭 끼기 / stash = 클릭 · 오른클릭이 보관함으로 / sell = 클릭 끼기 · 오른클릭 팔기(전설 이상은 두 번) / smith = 클릭 · 오른클릭이 모루로.
+ *  버리기는 어디서나 창 밖의 땅으로 끌어다 놓기 (2026-12-24 — 오른클릭 버리기는 실수로 버려져 없앴다)
  */
 export type BagMode = 'normal' | 'stash' | 'sell' | 'smith'
 
@@ -190,6 +188,11 @@ export class Inventory {
   private mode: BagMode = 'normal'
   /** 오른클릭 팔기를 한 번 누른 전설 이상 (두 번째에 판다) */
   private sellArm = -1
+  /** 버릴지 묻는 창 (땅에 끌어다 놓았을 때) */
+  private ask: HTMLElement | null = null
+  /** 창 안에서 단추를 누르고 있다 — 그동안은 다시 그리지 않는다 (누른 칸이 새 칸으로 바뀌면 클릭이 사라진다 — 싸우는 중엔 경험치가 0.2초마다 바뀐다) */
+  private held = false
+  private onUp = () => (this.held = false)
   /** 대장장이 창이 열려 있을 때 아이템 하나를 모루에 올린다 (세션이 TownPanel.pickSmith 로 잇는다 — 2026-10-24) */
   onSmith: ((uid: number) => void) | null = null
 
@@ -208,6 +211,38 @@ export class Inventory {
     this.el.addEventListener('contextmenu', (e) => e.preventDefault())
     // 창 안의 클릭이 게임(사격)으로 새지 않게
     for (const ev of ['mousedown', 'mouseup', 'click']) this.el.addEventListener(ev, (e) => e.stopPropagation())
+    this.el.addEventListener('mousedown', () => (this.held = true))
+    window.addEventListener('mouseup', this.onUp, true)
+  }
+
+  /** 땅에 버릴지 묻는다. 묻는 사이 칸이 바뀔 수 있어 uid 로 다시 찾는다 */
+  private askDrop(it: Item): void {
+    if (it.lk) return this.flash('잠근 것은 버릴 수 없다 — Shift+클릭으로 풀기')
+    this.closeAsk()
+    const el = document.createElement('div')
+    el.className = 'inv-ask'
+    el.innerHTML = `<p><b style="color:${itemColor(it)}">${esc(itemName(it))}</b><br>땅에 버릴까요?</p><small>누구나 주울 수 있고 4분 뒤 사라집니다</small>
+      <div><button class="btn danger" data-yes>버리기</button><button class="btn secondary" data-no>취소</button></div>`
+    for (const ev of ['mousedown', 'mouseup', 'click']) el.addEventListener(ev, (e) => e.stopPropagation())
+    el.querySelector<HTMLButtonElement>('[data-no]')!.onclick = () => this.closeAsk()
+    el.querySelector<HTMLButtonElement>('[data-yes]')!.onclick = () => {
+      const me = this.me()
+      const b = me.bag.findIndex((q) => q.uid === it.uid)
+      const k = me.equip.findIndex((q) => q?.uid === it.uid)
+      if (b >= 0) this.send(CMD_DROP, b)
+      else if (k >= 0) this.send(CMD_DROP, 100 + k)
+      this.closeAsk()
+    }
+    this.el.parentElement!.appendChild(el)
+    this.ask = el
+  }
+
+  /** 묻는 창을 닫는다 (열려 있었으면 true — Esc 가 가방보다 먼저 닫는다) */
+  closeAsk(): boolean {
+    const was = !!this.ask
+    this.ask?.remove()
+    this.ask = null
+    return was
   }
 
   /** 보관함 · 상인 창이 열리고 닫힐 때 세션이 바꾼다 */
@@ -224,6 +259,8 @@ export class Inventory {
     this.open = force ?? !this.open
     this.el.hidden = !this.open
     this.tip.hide()
+    this.closeAsk()
+    this.held = false
     this.lastKey = ''
     clearInterval(this.timer)
     if (this.open) {
@@ -250,8 +287,9 @@ export class Inventory {
   }
 
   private render(): void {
+    if (this.held) return
     const me = this.me()
-    const key = JSON.stringify([this.mode, me.level, me.xp, me.gold, me.bagMax, me.attr, me.st.map((v) => Math.round(v * 10)), me.equip.map((e) => (e ? `${e.uid}:${e.up ?? 0}:${e.ilvl}` : 0)), me.bag.map((b) => `${b.uid}${b.lk ? 'L' : ''}${b.up ?? 0}:${b.ilvl}`), this.note])
+    const key = JSON.stringify([this.mode, me.level, me.xp, me.gold, me.bagMax, me.attr, me.st.map((v) => Math.round(v * 10)), me.equip.map((e) => (e ? `${e.uid}${e.lk ? 'L' : ''}:${e.up ?? 0}:${e.ilvl}` : 0)), me.bag.map((b) => `${b.uid}${b.lk ? 'L' : ''}${b.up ?? 0}:${b.ilvl}`), this.note])
     if (key === this.lastKey) return
     this.lastKey = key
     const c = CHARACTERS[me.char]
@@ -259,7 +297,7 @@ export class Inventory {
     const slot = (i: number) => {
       const it = me.equip[i]
       const col = it ? itemColor(it) : 'rgba(201,162,74,0.3)'
-      return `<div class="eq${it ? ` r${it.rarity}` : ''}" data-eq="${i}" data-drop="eq" style="--rc:${col}">${it ? `<i class="ic" style="background-image:url(${itemIconUrl(it)})"></i>` : ''}<small>${SLOT_NAMES[i]}</small>${it ? `<b style="color:${col}">${esc(itemName(it))}</b>` : '<i>비어 있음</i>'}</div>`
+      return `<div class="eq${it ? ` r${it.rarity}` : ''}" data-eq="${i}" data-drop="eq" style="--rc:${col}">${it ? `<i class="ic" style="background-image:url(${itemIconUrl(it)})"></i>` : ''}<small>${SLOT_NAMES[i]}</small>${it ? `<b style="color:${col}">${esc(itemName(it))}</b>${it.lk ? '<i class="lk">🔒</i>' : ''}` : '<i>비어 있음</i>'}</div>`
     }
     // 0 인 능력치는 감춘다 (2026-10-22 사용자: "글이 너무 많다" — 새 캐릭터는 아홉 줄이 모두 0% 였다)
     const stats = [0, 1, 2, 3, 4, 5, 6, 7, 9]
@@ -284,8 +322,8 @@ export class Inventory {
           ${this.note ? `<p class="inv-note">${esc(this.note)}</p>` : ''}
           <div class="bag" data-drop="bag">${cells.join('')}</div>
           <p class="bag-hint">${
-            this.mode === 'stash' ? '클릭 → 보관함 · Shift+클릭 잠금' : this.mode === 'sell' ? '오른클릭 팔기 · Shift+클릭 잠금' : '왼클릭 끼기 · 오른클릭 버리기 · Shift+클릭 잠금'
-          }</p>
+            this.mode === 'stash' ? '클릭 보관하기' : this.mode === 'sell' ? '클릭 끼기 · 오른클릭 팔기' : this.mode === 'smith' ? '클릭 모루에 올리기' : '클릭 끼기'
+          } · 창 밖으로 끌면 버리기 · Shift+클릭 잠금</p>
         </div>
       </div>`
     ;(this.el.querySelector('.inv-x') as HTMLButtonElement).onclick = () => this.toggle(false)
@@ -311,41 +349,46 @@ export class Inventory {
       this.render()
       return true
     }
+    const equip = (i: number) => {
+      if (canWield(me, me.bag[i])) this.send(CMD_EQUIP, i)
+      else this.flash(`${CHARACTERS[me.char].name} 은(는) ${WEAPONS[WEAPON_IDS[me.bag[i].wt]]?.name ?? '이 무기'} 을(를) 쓸 수 없다`)
+    }
     this.el.querySelectorAll<HTMLElement>('[data-bag]').forEach((cell) => {
       const i = Number(cell.dataset.bag)
-      cell.onclick = (e) => {
+      // 클릭 · 오른클릭이 같다: 끼기 · 보관함이 열려 있으면 보관함으로 · 대장장이면 모루로. Shift 는 잠금 (실수로 팔거나 버리지 않게)
+      const use = (e: MouseEvent) => {
         if (!me.bag[i] || clickSuppressed() || stale(i)) return
-        // Shift+클릭 = 잠금 토글 (실수로 팔거나 버리지 않게 — "전부 팔기" 의 짝). 보관함이 열려 있으면 클릭은 보관함으로 · 대장장이면 모루로
-        if (this.mode === 'smith' && !(e as MouseEvent).shiftKey) this.onSmith?.(me.bag[i].uid)
-        else this.send((e as MouseEvent).shiftKey ? CMD_LOCK : this.mode === 'stash' ? CMD_STASH_PUT : CMD_EQUIP, i)
-        this.lastKey = ''
         this.tip.hide()
+        if (e.shiftKey) this.send(CMD_LOCK, i)
+        else if (this.mode === 'smith') this.onSmith?.(me.bag[i].uid)
+        else if (this.mode === 'stash') this.send(CMD_STASH_PUT, i)
+        else equip(i)
+        this.lastKey = ''
       }
+      cell.onclick = use
       cell.oncontextmenu = (e) => {
         e.preventDefault()
+        if (this.mode !== 'sell' || e.shiftKey) return use(e)
+        // 상인 곁: 팔기
         this.tip.hide()
         const it = me.bag[i]
         if (!it || stale(i)) return
-        // 보관함 곁: 보관함으로 · 상인 곁: 팔기 · 그 밖: 버리기 (보관함 · 상인 곁에서는 버리지 않는다)
-        if (this.mode === 'stash') return this.send(CMD_STASH_PUT, i)
-        if (this.mode === 'sell') {
-          if (it.lk) return this.flash('잠근 것은 팔 수 없다 — Shift+클릭으로 풀기')
-          if (it.rarity >= 3 && this.sellArm !== it.uid) {
-            this.sellArm = it.uid
-            return this.flash(`한 번 더 오른클릭하면 팝니다 — ${itemName(it)}`)
-          }
-          this.sellArm = -1
-          return this.send(CMD_SELL, i)
+        if (it.lk) return this.flash('잠근 것은 팔 수 없다 — Shift+클릭으로 풀기')
+        if (it.rarity >= 3 && this.sellArm !== it.uid) {
+          this.sellArm = it.uid
+          return this.flash(`한 번 더 오른클릭하면 팝니다 — ${itemName(it)}`)
         }
-        if (!it.lk) this.send(CMD_DROP, i)
+        this.sellArm = -1
+        this.send(CMD_SELL, i)
       }
-      // 끌어다 놓기: 보관함 칸 → 보관 · 장비 칸 → 끼기 · 상인 창 → 팔기 · 대장장이 창 → 모루에
+      // 끌어다 놓기: 보관함 칸 → 보관 · 장비 칸 → 끼기 · 상인 창 → 팔기 · 대장장이 창 → 모루에 · 땅 → 물어보고 버리기
       makeDraggable(cell, () => (me.bag[i] ? { from: 'bag', index: i, icon: itemIconUrl(me.bag[i]), slot: me.bag[i].slot } : null), (s, t) => {
         this.tip.hide()
         if (stale(s.index)) return
-        const d = t.dataset.drop
-        if (d === 'stash') this.send(CMD_STASH_PUT, s.index)
-        else if (d === 'eq') this.send(CMD_EQUIP, s.index)
+        const d = t?.dataset.drop
+        if (!t) this.askDrop(me.bag[s.index])
+        else if (d === 'stash') this.send(CMD_STASH_PUT, s.index)
+        else if (d === 'eq') equip(s.index)
         else if (d === 'smith' && me.bag[s.index]) this.onSmith?.(me.bag[s.index].uid)
         else if (d === 'sell') {
           const it = me.bag[s.index]
@@ -364,18 +407,20 @@ export class Inventory {
         if (me.equip[i] && me.bag.length >= me.bagMax) this.flash('가방이 가득 찼다 — 벗으려면 빈 칸이 필요하다')
         else if (me.equip[i]) this.send(CMD_UNEQUIP, i)
       }
-      cell.onclick = () => {
-        if (clickSuppressed()) return
-        // 대장장이 창이 열려 있으면 낀 것을 모루에 (벗지 않는다)
-        if (this.mode === 'smith' && me.equip[i]) this.onSmith?.(me.equip[i]!.uid)
+      cell.onclick = cell.oncontextmenu = (e) => {
+        if (!me.equip[i] || clickSuppressed()) return
+        // Shift 는 잠금 — 잠근 것은 더 좋은 것을 주워도 저절로 바뀌지 않는다. 대장장이 창이 열려 있으면 낀 것을 모루에 (벗지 않는다)
+        if (e.shiftKey) this.send(CMD_LOCK, 100 + i)
+        else if (this.mode === 'smith') this.onSmith?.(me.equip[i]!.uid)
         else unequip()
         this.tip.hide()
       }
-      // 장비 칸도 끌 수 있다: 대장장이 창 → 모루에 · 가방 → 벗기 (2026-10-24 사용자: "끼고 있는 템 또는 가방의 템 하나를 끌고 와서")
+      // 장비 칸도 끌 수 있다: 대장장이 창 → 모루에 · 가방 → 벗기 · 땅 → 물어보고 버리기 (2026-10-24 사용자: "끼고 있는 템 또는 가방의 템 하나를 끌고 와서")
       makeDraggable(cell, () => (me.equip[i] ? { from: 'eq', index: i, icon: itemIconUrl(me.equip[i]!) } : null), (s, t) => {
         this.tip.hide()
-        const d = t.dataset.drop
-        if (d === 'smith' && me.equip[s.index]) this.onSmith?.(me.equip[s.index]!.uid)
+        const d = t?.dataset.drop
+        if (!t && me.equip[s.index]) this.askDrop(me.equip[s.index]!)
+        else if (d === 'smith' && me.equip[s.index]) this.onSmith?.(me.equip[s.index]!.uid)
         else if (d === 'bag') unequip()
         this.lastKey = ''
       })
@@ -386,6 +431,8 @@ export class Inventory {
 
   dispose(): void {
     clearInterval(this.timer)
+    window.removeEventListener('mouseup', this.onUp, true)
+    this.closeAsk()
     this.el.remove()
     this.tip.dispose()
   }

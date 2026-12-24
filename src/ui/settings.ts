@@ -227,7 +227,7 @@ export function settingsHtml(o: SettingsOpts = {}): string {
   return (
     `<div class="settings${kb && kbOpen ? ' kbwide' : ''}"><div class="sg-main">` +
     `<div class="autopick"><div class="aph"><b>자동 줍기</b><span>${state}</span></div><div class="apr">${btns}</div>` +
-    `<p class="apn">밟으면 내 아이템을 줍습니다. 끈 등급 · 남이 버린 아이템은 ${keyLabel('use')} 로 줍습니다.</p></div>` +
+    `<p class="apn">끈 등급이라도 지금 낀 것보다 좋으면 주워서 바로 낍니다. 나머지는 ${keyLabel('use')} 로 줍습니다.</p></div>` +
     onoff('소리', !soundMuted()) +
     volRowsHtml() +
     (o.keys === false ? '' : onoff('조작 안내', keysShown(), '보기', '숨기기')) +

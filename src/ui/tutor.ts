@@ -34,7 +34,7 @@ export class Tutor {
   private startX = NaN
   private startY = NaN
   private fireT = 0
-  private bag0 = -1
+  private found0 = -1
 
   constructor(parent: HTMLElement) {
     try {
@@ -105,8 +105,8 @@ export class Tutor {
     if (this.fireT > 1.2 || p.kills >= 3) this.finish('shoot')
     if ((p.cd[0] ?? 0) > 0 || (p.cd[1] ?? 0) > 0) this.finish('skill')
     if (p.dashTimer > 0) this.finish('dash')
-    if (this.bag0 < 0) this.bag0 = p.bag.length
-    if (p.bag.length > this.bag0) this.finish('loot')
+    if (this.found0 < 0) this.found0 = p.found
+    if (p.found > this.found0) this.finish('loot')
     if (v.bagOpen) this.finish('bag')
     if (p.portalCast > 0) this.finish('portal')
     // ---- 지금 보일 것 (차례대로, 그 자리에서 할 수 있는 첫 단계)
@@ -133,8 +133,8 @@ export class Tutor {
       shoot: `마우스로 조준 · <b class="kc">왼쪽 버튼</b>을 꾹 — 쏘기 (재장전 없음) · <b>머리</b>를 겨눠 조준선이 금색이면 치명타`,
       skill: `${`<b class="kc">${skillKeyLabel(0)}</b><b class="kc">${skillKeyLabel(1)}</b>`} 스킬 · <b class="kc">${skillKeyLabel(2)}</b> 궁극기 — 집중(오른쪽 파란 구슬)을 쓴다`,
       dash: `${k('dash')} 구르기 — 구르는 동안 맞지 않는다 (두 번까지 모아 둔다)`,
-      loot: `떨어진 것 곁에서 ${k('use')} — 줍기 · 빛기둥이 높을수록 좋은 것`,
-      bag: `${k('bag')} 가방 — 왼클릭 끼기 · 마우스를 올리면 지금 것과 견준다`,
+      loot: `떨어진 것 곁에서 ${k('use')} — 줍기 · 지금 것보다 좋으면 지나가기만 해도 줍고 낀다`,
+      bag: `${k('bag')} 가방 — 클릭 끼기 · 창 밖으로 끌면 버리기 · 마우스를 올리면 지금 것과 견준다`,
       portal: `${k('portal')} 타운 포털 — 마을에 갔다가 그 자리로 돌아온다 (팔기 · 고치기)`,
     }
     this.show(next, html[next])

@@ -113,6 +113,47 @@ async function openGame(skin) {
     check(tip.l >= 0 && tip.t >= 0 && tip.r <= tip.w && tip.b <= tip.h, `설명 풍선이 화면 안에 있다 (${Math.round(tip.l)},${Math.round(tip.t)} ~ ${Math.round(tip.r)},${Math.round(tip.b)})`)
     check(!tip.overlap, `설명 풍선이 마우스를 올린 칸을 덮지 않는다 (칸 ${tip.cell})`)
   }
+  // 오른클릭은 끼기 · 땅에 끌어다 놓으면 물어보고 버리기 (2026-12-24)
+  const mine = () => page.evaluate(() => {
+    const p = window.__bd.state().players[window.__bd.me()]
+    return { bag: p.bag.map((b) => b.uid), eq: p.equip.map((b) => b?.uid ?? 0) }
+  })
+  const helm = (await page.evaluate(() => window.__bd.state().players[window.__bd.me()].bag.findIndex((b) => b.slot === 1)))
+  const was = await mine()
+  await page.locator('.inv .cell').nth(helm).click({ button: 'right' })
+  await page.waitForTimeout(500)
+  const put = await mine()
+  check(put.eq[1] === was.bag[helm] && put.bag.length === was.bag.length - (was.eq[1] ? 0 : 1), '가방 칸을 오른클릭하면 바로 낀다 (버려지지 않는다)')
+  const toGround = async (sel) => {
+    const c = await page.locator(sel).boundingBox()
+    await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(500, 420, { steps: 6 })
+    const cue = await page.evaluate(() => !!document.querySelector('.drag-ghost.out'))
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    return cue
+  }
+  check(await toGround('.inv [data-bag="0"]'), '땅 위로 끌면 "버리기" 표가 뜬다')
+  check((await mine()).bag.length === put.bag.length && (await page.locator('.inv-ask').isVisible()), '땅에 놓으면 버리기 전에 묻는다')
+  await page.locator('.inv-ask [data-no]').click()
+  check((await mine()).bag.length === put.bag.length && (await page.locator('.inv-ask').count()) === 0, '취소하면 그대로다')
+  await toGround('.inv [data-bag="0"]')
+  await page.keyboard.press('Escape')
+  check((await page.locator('.inv-ask').count()) === 0 && (await page.locator('.inv').isVisible()), 'Esc 는 묻는 창만 닫는다')
+  await toGround('.inv [data-bag="0"]')
+  await page.locator('.inv-ask [data-yes]').click()
+  await page.waitForTimeout(500)
+  const gone = await mine()
+  check(gone.bag.length === put.bag.length - 1 && !gone.bag.includes(put.bag[0]), '버리기를 누르면 그 아이템만 버린다')
+  await toGround('.inv [data-eq="1"]')
+  await page.locator('.inv-ask [data-yes]').click()
+  await page.waitForTimeout(500)
+  check((await mine()).eq[1] === 0, '끼고 있는 것도 끌어다 버릴 수 있다')
+  await page.locator('.inv [data-bag="1"]').click({ modifiers: ['Shift'] })
+  await page.waitForTimeout(400)
+  await toGround('.inv [data-bag="1"]')
+  check((await page.locator('.inv-ask').count()) === 0 && (await page.locator('.inv-note').isVisible()), '잠근 것은 버릴 수 없다고 알린다')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(300)
 

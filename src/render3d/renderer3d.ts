@@ -37,7 +37,7 @@ registerText(BOSS_INTRO, 'queen', '벌집 궁전의 여왕벌 — 꿀단지를 �
 registerText(BOSS_INTRO, 'warden', '규칙을 지키는 진행요원 반장 — 반칙하면 바로 탈락이다')
 registerText(BOSS_INTRO, 'lord', '마지막 게임의 주최자 — 파티 드래곤이 기다린다')
 import { ACTS, AREAS, NPC_NAMES, QUESTS, RIFT_TEXT, RIFT_TICKS, actBossQuest, actPackKinds, areaDef, areaLayout, areaLevel, areaPath, elderMarks, gateTarget, isRift, isTown, questGuide, townNpcs, WAYPOINTS, wpBit } from '../core/world'
-import { gateOpen, townPortalSpot } from '../core/sim'
+import { betterItem, gateOpen, townPortalSpot } from '../core/sim'
 import { SPRITE_NEAR, SpriteFx } from './spritefx'
 import { allyGood } from '../core/palette'
 import { dmgNumbersOn, shakeScale } from '../ui/settings'
@@ -74,7 +74,7 @@ import { freeScene, sceneParts } from './free'
 import { DARK_VIEW_TILES, DON_DARK, DON_SHAKE } from '../core/donate'
 import { type Skin, bt, isBright, registerText, skinMap, withSkin } from '../game/skin'
 import type { Tomb } from '../game/stream'
-import { Item, RARITY_COLORS, RARITY_NAMES, SLOT_ARMOR, SLOT_HELM, SLOT_RING, SLOT_WEAPON, WEAPON_IDS, itemColor, itemName, meatOf } from '../core/items'
+import { ATTR_NAMES, Item, RARITY_COLORS, RARITY_NAMES, SLOT_ARMOR, SLOT_HELM, SLOT_RING, SLOT_WEAPON, WEAPON_IDS, itemColor, itemName, meatOf } from '../core/items'
 import { drawFlashBar, drawGhostBar, hpGhost } from '../render/hpGhost'
 
 export { VIEW_W, VIEW_H }
@@ -2286,13 +2286,16 @@ export class Renderer3D {
           // 자동 줍기를 하려는데 가방이 가득 — 5초에 한 번만 알린다
           if (e.p !== localPlayer || performance.now() - this.bagWarnAt < 5000) break
           this.bagWarnAt = performance.now()
-          this.hud.notice('가방이 가득 찼습니다 — 마을에서 팔거나 보관하세요 (I 가방)', '#ffb0a0')
+          this.hud.notice(`가방이 가득 찼습니다 — 마을에서 팔거나 보관하세요 (${keyLabel('bag')} 가방)`, '#ffb0a0')
           break
         }
         case 'pickup': {
           if (e.p !== localPlayer) break
-          const it = state.players[e.p].bag.find((b) => b.uid === e.uid)
-          if (it) this.hud.notice(`${it.set !== undefined ? '세트 ' : it.rarity > 0 ? RARITY_NAMES[it.rarity] + ' ' : ''}${itemName(it)} 획득`, itemColor(it))
+          const me = state.players[e.p]
+          const it = [...me.equip, ...me.bag].find((b) => b?.uid === e.uid)
+          // 더 좋은데 끼지 않은 것(무기 종류가 다름 · 같은 등급 · 끼고 있는 것을 잠금)은 ▲ 로 알린다
+          const tail = e.worn ? '장착' : it && betterItem(me, it) ? `획득 ▲ 지금 것보다 좋습니다 (${keyLabel('bag')} 가방)` : '획득'
+          if (it) this.hud.notice(`${it.set !== undefined ? '세트 ' : it.rarity > 0 ? RARITY_NAMES[it.rarity] + ' ' : ''}${itemName(it)} ${tail}`, itemColor(it))
           break
         }
         case 'chain': {
@@ -2396,7 +2399,7 @@ export class Renderer3D {
         case 'mastery': {
           const p = state.players[e.p]
           if (!p) break
-          if (e.p === localPlayer) this.hud.notice(`숙련 ${e.level} — 숙련 점수 +1 (${keyLabel('attr')})`, '#d8b8ff')
+          if (e.p === localPlayer) this.hud.notice(`숙련 ${e.level} — 능력치가 올랐다 (${keyLabel('attr')})`, '#d8b8ff')
           this.spawnRing(p.x * U, p.y * U, 0.3, 2.6, 0.8, 0xb47aff)
           for (let k = 0; k < 16; k++) {
             const a = (k / 16) * Math.PI * 2
@@ -2464,14 +2467,14 @@ export class Renderer3D {
           const p = state.players[e.p]
           if (!p) break
           if (this.vis[e.p]) this.vis[e.p].joyT = 1.8
-          if (e.p === localPlayer) this.hud.notice(`레벨 ${e.level} — 능력치 포인트 +3 · 스킬 포인트 +1 (C · K)`, '#ffd86a')
+          if (e.p === localPlayer) this.hud.notice(`레벨 ${e.level} — ${e.attr.map((v, i) => (v > 0 ? `${ATTR_NAMES[i]} +${v} · ` : '')).join('')}스킬 포인트 +1 (${keyLabel('skills')})`, '#ffd86a')
           this.spawnRing(p.x * U, p.y * U, 0.3, 3, 0.8, 0xffd86a)
           this.spawnImpact(p.x * U, 1.2, p.y * U, 0xffd86a, 4)
           for (let k = 0; k < 24; k++) {
             const a = (k / 24) * Math.PI * 2
             this.spawnGlow(p.x * U, 0.4, p.y * U, Math.cos(a) * 0.06, 0.14 + Math.random() * 0.06, Math.sin(a) * 0.06, 1.1, k % 2 ? 0xffd86a : 0xfff3c0, 0.8)
           }
-          this.hud.notice(e.p === localPlayer ? `레벨 ${e.level}!` : `${nm[e.p]} 레벨 ${e.level}`, '#ffd86a')
+          if (e.p !== localPlayer) this.hud.notice(`${nm[e.p]} 레벨 ${e.level}`, '#ffd86a')
           break
         }
         case 'aoe':
@@ -5307,7 +5310,7 @@ export class Renderer3D {
       // 모형 꼭대기(0.8)의 화면 자리에서 이름표 반 높이만큼 더 올린다 (가까울수록 모형이 커지는 만큼 저절로 더 올라간다)
       const s = this.worldToScreen(d.x * U, 0.8, d.y * U)
       if (s.x < -40 || s.y < -20 || s.x > VIEW_W + 40 || s.y > VIEW_H + 20) continue
-      const name = itemName(d.item)
+      const name = `${betterItem(me, d.item) ? '▲ ' : ''}${itemName(d.item)}`
       // 12 → 16px (펼치기 중 17px) · 바탕은 HUD 칸과 같은 결 (dropLabelPanel — 2026-10-17 사용자: "아이템 이름 칸이 퀄리티가 유독 낮다")
       ctx.font = `700 ${held ? 17 : 16}px "IBM Plex Sans KR", sans-serif`
       const w = ctx.measureText(name).width + (held ? 24 : 20)

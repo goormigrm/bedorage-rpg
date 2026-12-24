@@ -107,7 +107,8 @@ function cast(char: CharacterId, node: number, b: { r?: number; m3?: number; m5?
     m.elite = i === 0 ? 1 : 0
     return m
   })
-  for (const q of s.players) q.hp = Math.round(q.maxHp * 0.3)
+  // 5% — 능력치(정신)가 저절로 오르면서 5랭크 치유가 30% 에서 가득 차 변형의 차이가 잘렸다 (2026-12-24)
+  for (const q of s.players) q.hp = Math.round(q.maxHp * 0.05)
   p.cd = [0, 0, 0, 0, 0]
   p.focus = 100
   tweak?.(s)

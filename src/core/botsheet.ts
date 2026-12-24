@@ -10,9 +10,9 @@ import { ATTR_REC, CHARACTERS, CharacterId } from './characters'
 import { WEAPONS } from './weapons'
 import {
   AFFIXES, Item, LEVEL_CAP, MASTERY_CAP, SLOT_AMULET, SLOT_ARMOR, SLOT_COUNT, SLOT_HELM, SLOT_RING, SLOT_WEAPON, ST_CDR, ST_CRIT, ST_DMG, ST_DR, ST_HP, ST_RATE, ST_SPEED, Sheet, WEAPON_IDS,
-  attrFree, emptySheet, masteryFree, rollItem,
+  attrFree, emptySheet, rollItem,
 } from './items'
-import { CMD_ATTR, CMD_SKILL_UP } from './input'
+import { CMD_SKILL_UP } from './input'
 import { makeRng } from './rng'
 import { Build, MAX_RANK, ULT_NODE, defaultBuild, freePoints, sanitizeBuild, spentPoints } from './skills'
 import { QUESTS, questPoints } from './world'
@@ -64,7 +64,7 @@ function masteryOf(mlv: number): number[] {
   return mst
 }
 
-/** 능력치: 캐릭터 추천대로 6:4 (사람이 C 창에서 "추천대로" 를 누른 셈 — sim.ts autoAttr 과 같다) */
+/** 능력치: 캐릭터마다 정한 둘에 6:4 (sim.ts autoAttr 과 같다) */
 function attrOf(char: CharacterId, level: number): number[] {
   const [a, b] = ATTR_REC[char]
   const out = [0, 0, 0, 0]
@@ -97,17 +97,12 @@ export function botSheet(char: CharacterId, level: number, ilvl: number, seed: n
 }
 
 /**
- * 게임 중 봇 자리가 쓸 명령 하나 (없으면 null) — 레벨이 오르면 포인트를 스스로 쓴다: 능력치는 추천대로(CMD_ATTR 10) ·
- * 스킬은 판을 시작할 때와 같은 차례로(CMD_SKILL_UP — botSkillNext) · 숙련은 고르게(CMD_ATTR 11). 명령으로 보내 모두의 sim 이 같게 (session botFor)
+ * 게임 중 봇 자리가 쓸 명령 하나 (없으면 null) — 레벨이 오르면 스킬 포인트를 판을 시작할 때와 같은 차례로 쓴다(botSkillNext).
+ * 명령으로 보내 모두의 sim 이 같게 (session botFor). 능력치 · 숙련은 sim 이 저절로 올린다
  */
-export function botSpendCmd(p: { level: number; attr: number[]; build: Build; spBonus: number; mlv: number; mst: number[] }): { cmd: number; arg: number } | null {
-  if (attrFree(p.level, p.attr) > 0) return { cmd: CMD_ATTR, arg: 10 }
-  if (freePoints(p.level, p.build, p.spBonus) > 0) {
-    const n = botSkillNext(p.build)
-    if (n >= 0) return { cmd: CMD_SKILL_UP, arg: n }
-  }
-  if (masteryFree(p.mlv, p.mst) > 0) return { cmd: CMD_ATTR, arg: 11 }
-  return null
+export function botSpendCmd(p: { level: number; build: Build; spBonus: number }): { cmd: number; arg: number } | null {
+  const n = freePoints(p.level, p.build, p.spBonus) > 0 ? botSkillNext(p.build) : -1
+  return n >= 0 ? { cmd: CMD_SKILL_UP, arg: n } : null
 }
 
 /** "레벨 맞춤" 의 장비 한 벌: 모두 같은 희귀 Lv30 — 옵션도 똑같이 굴린 정도의 85% (무기 종류만 제 것) */

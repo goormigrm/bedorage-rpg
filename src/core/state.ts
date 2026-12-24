@@ -712,18 +712,17 @@ export type SimEvent =
   | { type: 'chain'; x: number; y: number; x2: number; y2: number }
   /** 전리품이 떨어짐 (owner 에게만 보인다) */
   | { type: 'loot'; owner: number; x: number; y: number; rarity: number }
-  /** 주웠다 */
-  | { type: 'pickup'; p: number; rarity: number; uid: number }
+  /** 주웠다 (worn = 끼고 있던 것보다 좋아 바로 꼈다) */
+  | { type: 'pickup'; p: number; rarity: number; uid: number; worn: boolean }
   /** 자동 줍기를 하려는데 가방이 가득 (2초에 한 번) */
   | { type: 'bagFull'; p: number }
-  /** 능력치를 올렸다 · 되돌렸다 (C 창) */
-  | { type: 'attr'; p: number }
   /** 시련: 열었다 · 수호자가 나왔다 · 끝났다(ok = 제한 시간 안) · 숙련 점수를 얻었다 */
   | { type: 'riftOpen'; p: number; stage: number }
   | { type: 'riftBoss'; x: number; y: number }
   | { type: 'riftDone'; stage: number; ok: boolean; t: number }
   | { type: 'mastery'; p: number; level: number }
-  | { type: 'levelup'; p: number; level: number }
+  /** 레벨이 올랐다 (attr = 저절로 오른 능력치 넷) */
+  | { type: 'levelup'; p: number; level: number; attr: number[] }
   /** 장비를 바꿨다 */
   | { type: 'equip'; p: number; slot: number }
   /** 스킬 범위 효과가 터짐 (렌더 링·소리) */

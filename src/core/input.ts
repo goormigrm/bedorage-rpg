@@ -61,7 +61,7 @@ export interface Input {
 export const CMD_EQUIP = 1
 /** 장비 arg 칸을 벗어 가방에 */
 export const CMD_UNEQUIP = 2
-/** 가방 arg 칸을 바닥에 버린다 (모두에게 보인다 — 선물) */
+/** 가방 arg 칸(100 이상 = 100 + 장비 칸)을 바닥에 버린다 (모두에게 보인다 — 선물) */
 export const CMD_DROP = 3
 /** 웨이포인트로 이동: arg = 가려는 지역 번호 (웨이포인트 곁에 서 있고, 그곳이 열려 있어야 한다) · WP_TO_LEADER 면 방장 곁으로 */
 export const CMD_WAYPOINT = 4
@@ -91,15 +91,14 @@ export const CMD_QUEST = 17
 export const CMD_AUTOPICK = 18
 /** 대장장이 강화: arg = 가방 칸, 또는 100 + 장비 칸. 같은 부위 · 같은 등급을 (단계 + 1)개 녹인다 (CMD_REROLL 은 없앴다) */
 export const CMD_UPGRADE = 19
-/** 능력치 (C 창): arg 0~3 = 그 능력치에 1점 · 10 = 추천대로 모두 분배 · 99 = 되돌리기(마을에서만) */
-export const CMD_ATTR = 20
+// 20 은 비었다 (능력치를 손으로 찍던 명령 — 2026-12-24 저절로 오르게 바꾸며 없앴다)
 /** 대장장이 **전설 벼리기**: arg = 만들 부위(장비 칸). 가방 · 보관함의 희귀 다섯을 녹인다 (2026-09-20 요청) */
 export const CMD_FORGE = 21 // 64 이상 = 세트 바꾸기 (items.ts FORGE_SET)
 /** 정렬: arg 0 = 가방 · 1 = 보관함 (등급 높은 것부터) */
 export const CMD_SORT = 22
 /** 상인에게 **한꺼번에 팔기**: arg 0 = 잡템(일반 · 마법)만 · 1 = 잠그지 않은 것 전부 */
 export const CMD_SELL_ALL = 23
-/** 잠금 토글: arg = 가방 칸 (잠그면 팔기 · 버리기 · 재료에서 빠진다) */
+/** 잠금 토글: arg = 가방 칸, 또는 100 + 장비 칸 (잠그면 팔기 · 버리기 · 재료에서 빠지고, 끼고 있는 것이면 저절로 바뀌지 않는다) */
 export const CMD_LOCK = 24
 /**
  * 후원 이벤트 (2026-09-23 — 치지직 후원 · core/donate.ts): arg 아래 네 비트 = 이벤트 번호, 위 네 비트 = 후원 번호.

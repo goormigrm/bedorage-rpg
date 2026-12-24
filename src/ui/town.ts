@@ -16,7 +16,7 @@ import {
 } from '../core/items'
 import { tierOf } from '../core/monsters'
 import { GameState, PlayerState } from '../core/state'
-import { ItemTip, cellHtml, itemHtml } from './inventory'
+import { ItemTip, cellHtml, cmpMark, itemHtml } from './inventory'
 import { WEAPONS } from '../core/weapons'
 import { WEAPON_IDS, SLOT_WEAPON } from '../core/items'
 import { keyLabel } from '../game/keymap'
@@ -103,7 +103,7 @@ function esc(t: string): string {
  * `short` 면 옵션을 둘까지만 적고 나머지는 "외 N" 으로 줄인다 — 보관함처럼 두 칸을 나란히 놓는 창에서
  * 설명이 길면 줄이 들쭉날쭉해져 어디까지가 가방이고 어디부터가 보관함인지 흐려진다 (2026-09-20 제보).
  */
-function row(it: Item, right: string, data: string, disabled = false, short = false): string {
+function row(it: Item, me: PlayerState, right: string, data: string, disabled = false, short = false): string {
   const affs = []
   for (let k = 0; k < it.aff.length; k += 2) affs.push(affixText(it.aff[k], affixValue(it, k)))
   const leg = it.rarity >= 3 && it.leg !== undefined && LEGENDS[it.leg] ? `✦ ${LEGENDS[it.leg].name}` : ''
@@ -118,7 +118,7 @@ function row(it: Item, right: string, data: string, disabled = false, short = fa
   }
   const up = it.up ? `<b class="tp-up">+${it.up}</b>` : ''
   return `<button class="tp-row${short ? ' short' : ''}" ${data} ${disabled ? 'disabled' : ''}>
-    <span class="tp-n" style="color:${itemColor(it)}"><i class="ic" style="background-image:url(${itemIconUrl(it)})"></i>${esc(itemName(it))}${up}<small>${it.set !== undefined ? '세트' : RARITY_NAMES[it.rarity]} ${SLOT_NAMES[it.slot]} · 레벨 ${it.ilvl}</small></span>
+    <span class="tp-n" style="color:${itemColor(it)}"><i class="ic" style="background-image:url(${itemIconUrl(it)})"></i>${cmpMark(it, me)}${esc(itemName(it))}${up}<small>${it.set !== undefined ? '세트' : RARITY_NAMES[it.rarity]} ${SLOT_NAMES[it.slot]} · 레벨 ${it.ilvl}</small></span>
     <span class="tp-a">${text}</span>
     <span class="tp-g">${right}</span></button>`
 }
@@ -169,6 +169,8 @@ export class TownPanel {
   private tab: 'buy' | 'sell' = 'sell'
   /** "전부 팔기" 를 한 번 눌렀다 (한 번 더 눌러야 실제로 판다 — 실수 방지) */
   private sellArmed = false
+  /** 팔기 목록에서 한 번 누른 전설 이상 (두 번째에 판다 — 가방 창의 오른클릭 팔기와 같게) */
+  private sellArm = -1
   /** 대장장이 모루에 올린 아이템 uid (-1 = 없음 — 가방 · 장비 칸에서 끌어다 놓는다) */
   private smithUid = -1
   /** 벼리기에서 고른 재료 (1 마법 · 2 희귀 · 3 전설 · FORGE_SET 세트 조각) · 세트 조각이면 받을 세트 */
@@ -265,6 +267,7 @@ export class TownPanel {
       if (npc === 'merchant') this.tab = 'sell'
     }
     this.sellArmed = false
+    this.sellArm = -1
     this.lastForge = null
     this.lastGamble = null
     this.tip.hide()
@@ -311,9 +314,9 @@ export class TownPanel {
         this.tab === 'buy'
           ? s.shop.map((it) => {
               const price = Math.round(shopPrice(it, tierOf(s.tier)) * questDiscount(me.quests))
-              return row(it, `${price} 골드`, `data-cmd="${CMD_BUY}" data-arg="${it.uid & 255}"`, me.gold < price || me.bag.length >= me.bagMax)
+              return row(it, me, `${price} 골드`, `data-cmd="${CMD_BUY}" data-arg="${it.uid & 255}"`, me.gold < price || me.bag.length >= me.bagMax)
             }).join('') || '<p class="tp-empty">다 팔렸다. 다음 게임에 새로 들어온다.</p>'
-          : me.bag.map((it, i) => row(it, it.lk ? '🔒 잠금' : `+${itemValue(it)} 골드`, it.lk ? '' : `data-cmd="${CMD_SELL}" data-arg="${i}"`, !!it.lk)).join('') || '<p class="tp-empty">가방이 비었다.</p>'
+          : me.bag.map((it, i) => row(it, me, it.lk ? '🔒 잠금' : `${this.sellArm === it.uid ? '한 번 더 — ' : ''}+${itemValue(it)} 골드`, it.lk ? '' : `data-cmd="${CMD_SELL}" data-arg="${i}"`, !!it.lk)).join('') || '<p class="tp-empty">가방이 비었다.</p>'
       // 가방이 가득 차면 살 수 없다(sim 이 조용히 거른다) — 까닭을 적는다 (2026-10-08)
       const fullNote = this.tab === 'buy' && me.bag.length >= me.bagMax ? '<p class="tp-note warn">가방이 가득 찼다 — 팔거나 보관하면 살 수 있다</p>' : ''
       // 한꺼번에 팔기 (2026-09-20 요청). 잠근 것은 빠진다 — 가방 창에서 Shift+클릭으로 잠근다
@@ -709,7 +712,15 @@ export class TownPanel {
     this.el.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach((b) => {
       b.onclick = () => {
         this.sellArmed = false
-        this.send(Number(b.dataset.cmd), Number(b.dataset.arg))
+        const cmd = Number(b.dataset.cmd)
+        const it = cmd === CMD_SELL ? this.me().bag[Number(b.dataset.arg)] : undefined
+        if (it && it.rarity >= 3 && this.sellArm !== it.uid) {
+          this.sellArm = it.uid
+          this.render()
+          return
+        }
+        this.sellArm = -1
+        this.send(cmd, Number(b.dataset.arg))
       }
     })
   }
@@ -740,7 +751,7 @@ export class TownPanel {
         if (cmd === CMD_STASH_TAKE)
           makeDraggable(cell, () => (get() ? { from: 'stash', index: i, icon: itemIconUrl(get()!) } : null), (s, t) => {
             this.tip.hide()
-            if (t.dataset.drop === 'bag' || t.dataset.drop === 'eq') this.send(CMD_STASH_TAKE, s.index)
+            if (t?.dataset.drop === 'bag' || t?.dataset.drop === 'eq') this.send(CMD_STASH_TAKE, s.index)
           })
       })
     }
