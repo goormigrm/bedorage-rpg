@@ -24,11 +24,20 @@ export type Stats = {
 
 export const emptyStats = (): Stats => ({ kills: 0, elites: 0, goblins: 0, bosses: 0, deaths: 0, legends: 0, mythics: 0, gold: 0, revives: 0 })
 
+/**
+ * 받은 값을 유한한 수로 (0 · 수가 아닌 것은 or). `Number(v) || or` 로는 JSON 의 1e999 가 Infinity 로 남아(골드 · 경험치 — 다시 보내면 null 이 돼
+ * 사람마다 다른 판이 된다) 막지 못했고, 묶음({"toString":1})은 수로 바꾸다 예외가 났다 (2026-12-24)
+ */
+export const num = (v: unknown, or = 0): number => {
+  const n = typeof v === 'object' ? 0 : Number(v)
+  return Number.isFinite(n) && n !== 0 ? n : or
+}
+
 /** 받은 기록을 말이 되게 (세이브를 손댔거나 예전 세이브) */
 export function sanitizeStats(o: unknown): Stats {
   const s = emptyStats()
   const r = (o ?? {}) as Partial<Record<keyof Stats, unknown>>
-  for (const k of Object.keys(s) as (keyof Stats)[]) s[k] = Math.max(0, Math.floor(Number(r[k]) || 0))
+  for (const k of Object.keys(s) as (keyof Stats)[]) s[k] = Math.max(0, Math.floor(num(r[k])))
   s.bosses &= 0xfff
   return s
 }

@@ -8,7 +8,7 @@
 import { CharacterId, CHARACTERS } from '../core/characters'
 import { Sheet, emptySheet, sanitizeSheet } from '../core/items'
 import { PlayerState } from '../core/state'
-import { bossBit } from '../core/stats'
+import { bossBit, num } from '../core/stats'
 import { questPoints } from '../core/world'
 
 /** 세이브 칸 수 */
@@ -118,8 +118,7 @@ export async function restoreFromMirror(): Promise<boolean> {
     const json = await mirrorGet(key)
     if (!json) continue
     try {
-      const d = JSON.parse(json) as SaveData
-      if (!d || d.v !== 1 || typeof d.chars !== 'object') continue
+      if (!isSave(JSON.parse(json))) continue
       localStorage.setItem(key, json)
       restored = true
     } catch {
@@ -134,7 +133,7 @@ export async function restoreFromMirror(): Promise<boolean> {
  * 사이트 데이터를 지우면 localStorage · IndexedDB 가 같이 지워진다 — 파일만 남는다
  */
 export function backupNag(now = Date.now()): string | null {
-  const grown = allSlots().map((n) => loadSave(n)).some((d) => Object.values(d.chars).some((c) => (c?.level ?? 1) >= 5))
+  const grown = allSlots().map((n) => loadSave(n)).some((d) => Object.values(d.chars).some((c) => num(c?.level, 1) >= 5))
   if (!grown) return null
   let last = 0
   try {
@@ -159,13 +158,17 @@ interface SaveData {
   updated: number
 }
 
+/** 이 글이 세이브인가. chars 가 목록([])이면 적어도 JSON 에 안 남아 저장이 조용히 사라지고, null 이면 읽는 곳마다 예외였다 (2026-12-24) */
+const isSave = (d: SaveData | null): d is SaveData => d?.v === 1 && !!d.chars && typeof d.chars === 'object' && !Array.isArray(d.chars)
+/** 있는 캐릭터의 이름인가 ('constructor' 처럼 모든 객체가 가진 이름은 아니다) */
+const isChar = (id: unknown): id is CharacterId => typeof id === 'string' && Object.hasOwn(CHARACTERS, id)
+
 function read(key: string): SaveData | null {
   try {
     const raw = localStorage.getItem(key)
     if (!raw) return null
     const d = JSON.parse(raw) as SaveData
-    if (!d || d.v !== 1 || typeof d.chars !== 'object') return null
-    return d
+    return isSave(d) ? d : null
   } catch {
     return null
   }
@@ -251,16 +254,16 @@ function summaryOf(d: SaveData): SlotSummary | null {
   let level = 0
   let count = 0
   for (const [id, sh] of Object.entries(d.chars) as [CharacterId, Sheet | undefined][]) {
-    if (!sh || !(id in CHARACTERS)) continue
-    const lv = sh.level ?? 1
-    if (lv <= 1 && (sh.xp ?? 0) <= 0) continue
+    if (!sh || !isChar(id)) continue
+    const lv = num(sh.level, 1)
+    if (lv <= 1 && num(sh.xp) <= 0) continue
     count++
     if (lv > level) {
       level = lv
       top = id
     }
   }
-  return top ? { top: CHARACTERS[top].name, level, count, char: d.last && d.last in CHARACTERS ? d.last : top, updated: d.updated || 0 } : null
+  return top ? { top: CHARACTERS[top].name, level, count, char: isChar(d.last) ? d.last : top, updated: num(d.updated) } : null
 }
 
 /** 세이브 칸을 비운다 (캐릭터 열둘 · 보관함 — 다시 1레벨부터). 바로 앞 세이브는 되살리기(restoreOld)로 돌아온다 */
@@ -293,7 +296,7 @@ export function commitSheet(p: PlayerState, tier = 0, played?: { act: number; se
   const d = loadSave(slot)
   d.last = p.char
   d.updated = Date.now()
-  const prev = d.chars[p.char]
+  const prev = d.chars[p.char] && sanitizeSheet(d.chars[p.char])
   const tq = (prev?.tq ?? []).slice()
   const twps = (prev?.twps ?? []).slice()
   if (tier > 0) {
@@ -358,13 +361,14 @@ export function exportSave(): void {
 /** 받은 한 칸을 검사해서 말이 되는 것만 (캐릭터가 하나도 없으면 null) */
 function cleanData(raw: Partial<SaveData> | null | undefined): SaveData | null {
   if (!raw || typeof raw !== 'object' || typeof raw.chars !== 'object' || raw.chars === null) return null
-  const d: SaveData = { v: 1, chars: {}, last: raw.last, updated: Number(raw.updated) || Date.now() }
+  const d: SaveData = { v: 1, chars: {}, last: raw.last, updated: num(raw.updated, Date.now()) }
   for (const [id, sh] of Object.entries(raw.chars)) {
-    if (!(id in CHARACTERS)) continue
-    d.chars[id as CharacterId] = sanitizeSheet(sh)
-    delete d.chars[id as CharacterId]!.stash
-    delete d.chars[id as CharacterId]!.stashMax
+    if (!isChar(id)) continue
+    d.chars[id] = sanitizeSheet(sh)
+    delete d.chars[id]!.stash
+    delete d.chars[id]!.stashMax
   }
+  if (Object.keys(d.chars).length === 0) return null
   const shared = sanitizeSheet({ stash: raw.stash, stashMax: raw.stashMax })
   d.stash = shared.stash
   d.stashMax = shared.stashMax

@@ -5,7 +5,7 @@
 //  ③ **주운 뒤 버리면 모두에게 보인다** — 친구에게 주는 방법
 // 아이템은 숫자만으로 된 작은 객체다(상태·해시·세이브가 가볍게). 생성은 sim 의 rng 로만(결정론).
 
-import { Stats, sanitizeStats } from './stats'
+import { Stats, num, sanitizeStats } from './stats'
 import { Rng, rand, randInt } from './rng'
 import { WEAPONS, WeaponId, familyOf } from './weapons'
 
@@ -788,7 +788,7 @@ export function emptySheet(): Sheet {
 
 /** 늘린 칸 수를 단계에 맞춰 자른다 (세이브를 손댔거나 예전 세이브라도 말이 되게) */
 function clampSteps(v: unknown, base: number, step: number, max: number): number {
-  const n = Math.floor((Math.max(base, Math.min(max, Math.floor(Number(v) || base))) - base) / step)
+  const n = Math.floor((Math.max(base, Math.min(max, Math.floor(num(v, base)))) - base) / step)
   return base + n * step
 }
 
@@ -810,35 +810,35 @@ export function sanitizeSheet(s: unknown): Sheet {
     if (!Number.isInteger(x.slot) || !Number.isInteger(x.rarity) || !Number.isInteger(x.ilvl) || (x.wt !== undefined && !Number.isInteger(x.wt))) return false
     return Number.isInteger(x.uid) && x.slot >= 0 && x.slot < SLOT_COUNT && x.rarity >= 0 && x.rarity <= RARITY_MYTHIC && (x.up === undefined || (Number.isInteger(x.up) && x.up >= 0 && x.up <= UPGRADE_MAX)) && (x.bt === undefined || (Number.isInteger(x.bt) && x.bt >= -1 && x.bt < 8)) && x.ilvl >= 1 && x.ilvl <= 60 && Array.isArray(x.aff) && x.aff.length <= 12 && okAff(x.aff)
   }
-  e.level = Math.max(1, Math.min(LEVEL_CAP, Math.floor(Number(o.level) || 1)))
-  e.xp = Math.max(0, Math.floor(Number(o.xp) || 0))
-  e.gold = Math.max(0, Math.floor(Number(o.gold) || 0))
+  e.level = Math.max(1, Math.min(LEVEL_CAP, Math.floor(num(o.level, 1))))
+  e.xp = Math.max(0, Math.floor(num(o.xp)))
+  e.gold = Math.max(0, Math.floor(num(o.gold)))
   if (Array.isArray(o.equip)) for (let i = 0; i < SLOT_COUNT; i++) e.equip[i] = okItem(o.equip[i]) && o.equip[i]!.slot === i ? o.equip[i]! : null
   // 칸 수를 먼저 정해야 가방 · 보관함을 그만큼만 남긴다
   e.bagMax = clampSteps(o.bagMax, BAG_SIZE, BAG_STEP, BAG_MAX)
   e.stashMax = clampSteps(o.stashMax, STASH_SIZE, STASH_STEP, STASH_MAX)
   if (Array.isArray(o.bag)) e.bag = o.bag.filter(okItem).slice(0, e.bagMax)
   // 웨이포인트는 19개(보스 방 넷을 뒤에 붙였다) — 예전 16비트(0xffff)로 잘라 거미 둥지 · 관리인의 방 · 심연의 옥좌가 저장 때마다 지워졌다 (2026-09-24)
-  e.wps = Math.max(0, Math.floor(Number(o.wps) || 0)) & 0x3fffffff
-  if (Array.isArray(o.playSec)) e.playSec = o.playSec.slice(0, 8).map((v) => Math.max(0, Math.floor(Number(v) || 0)))
-  if (Array.isArray(o.twps)) e.twps = o.twps.slice(0, 3).map((v) => Math.max(0, Math.floor(Number(v) || 0)) & 0x3fffffff)
-  if (Array.isArray(o.tq)) e.tq = o.tq.slice(0, 3).map((q) => (Array.isArray(q) ? q.slice(0, 32).map((v) => Math.max(0, Math.min(3, Math.floor(Number(v) || 0)))) : []))
-  e.potMax = Math.max(4, Math.min(8, Math.floor(Number(o.potMax) || 4)))
-  e.gpity = Math.max(0, Math.min(GAMBLE_PITY, Math.floor(Number(o.gpity) || 0)))
+  e.wps = Math.max(0, Math.floor(num(o.wps))) & 0x3fffffff
+  if (Array.isArray(o.playSec)) e.playSec = o.playSec.slice(0, 8).map((v) => Math.max(0, Math.floor(num(v))))
+  if (Array.isArray(o.twps)) e.twps = o.twps.slice(0, 3).map((v) => Math.max(0, Math.floor(num(v))) & 0x3fffffff)
+  if (Array.isArray(o.tq)) e.tq = o.tq.slice(0, 3).map((q) => (Array.isArray(q) ? q.slice(0, 32).map((v) => Math.max(0, Math.min(3, Math.floor(num(v))))) : []))
+  e.potMax = Math.max(4, Math.min(8, Math.floor(num(o.potMax, 4))))
+  e.gpity = Math.max(0, Math.min(GAMBLE_PITY, Math.floor(num(o.gpity))))
   e.stats = sanitizeStats(o.stats)
   e.stash = Array.isArray(o.stash) ? o.stash.filter(okItem).slice(0, e.stashMax) : []
   // 빌드는 sim 이 sanitizeBuild 로 한 번 더 본다 (여기서는 모양만)
   if (o.build && typeof o.build === 'object') e.build = o.build
-  e.quests = Array.from({ length: 32 }, (_, i) => Math.max(0, Math.min(3, Math.floor(Number(o.quests?.[i]) || 0))))
+  e.quests = Array.from({ length: 32 }, (_, i) => Math.max(0, Math.min(3, Math.floor(num(o.quests?.[i])))))
   // 능력치: 네 칸 · 음수 없음 · 레벨이 준 포인트보다 많으면 모두 되돌린다
-  const at = Array.from({ length: 4 }, (_, i) => Math.max(0, Math.floor(Number(o.attr?.[i]) || 0)))
+  const at = Array.from({ length: 4 }, (_, i) => Math.max(0, Math.floor(num(o.attr?.[i]))))
   e.attr = attrFree(e.level, at) >= 0 ? at : [0, 0, 0, 0]
   // 숙련: 만렙만 · 줄마다 상한 · 쓴 점이 숙련 레벨보다 많으면 모두 되돌린다
-  e.mlv = e.level >= LEVEL_CAP ? Math.max(0, Math.min(MASTERY_CAP * 4, Math.floor(Number(o.mlv) || 0))) : 0
-  e.mxp = e.mlv < MASTERY_CAP * 4 && e.level >= LEVEL_CAP ? Math.max(0, Math.min(MASTERY_XP - 1, Math.floor(Number(o.mxp) || 0))) : 0
-  const ms = Array.from({ length: 4 }, (_, i) => Math.max(0, Math.min(MASTERY_CAP, Math.floor(Number(o.mst?.[i]) || 0))))
+  e.mlv = e.level >= LEVEL_CAP ? Math.max(0, Math.min(MASTERY_CAP * 4, Math.floor(num(o.mlv)))) : 0
+  e.mxp = e.mlv < MASTERY_CAP * 4 && e.level >= LEVEL_CAP ? Math.max(0, Math.min(MASTERY_XP - 1, Math.floor(num(o.mxp)))) : 0
+  const ms = Array.from({ length: 4 }, (_, i) => Math.max(0, Math.min(MASTERY_CAP, Math.floor(num(o.mst?.[i])))))
   e.mst = masteryFree(e.mlv, ms) >= 0 ? ms : [0, 0, 0, 0]
-  e.rift = Math.max(0, Math.min(60, Math.floor(Number(o.rift) || 0)))
+  e.rift = Math.max(0, Math.min(60, Math.floor(num(o.rift))))
   // 소켓 · 룬(v1.7.0 — 2026-10-17 사용자가 뺐다)의 흔적: 아이템의 소켓(so) · 박은 룬(rn)을 지운다 (룬 주머니는 위에서 옮기지 않아 저절로 빠진다)
   for (const it of [...e.equip, ...e.bag, ...(e.stash ?? [])]) if (it) for (const k of ['so', 'rn']) delete (it as Record<string, unknown>)[k]
   return e
