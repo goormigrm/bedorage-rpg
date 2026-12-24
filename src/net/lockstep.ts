@@ -16,6 +16,8 @@ const SEAT_BOT = 0xff
 const SEAT_RELAY = 0xfe
 /** 남의 입력은 이만큼(10초) 남겨 둔다 — 리싱크용. 방장은 내 것만큼(KEEP_MINE): 난입한 사람이 판을 받고 여는 동안(느린 PC 는 10초가 넘는다) 의 것을 되받아 줘야 한다 */
 const KEEP_OTHERS = 600
+/** 내 틱보다 이만큼(1분) 넘게 앞선 입력은 버린다 — 지난 입력은 30초치만 남으니 그 사이가 비어 어차피 못 쓴다 */
+const AHEAD_MAX = 3600
 /** 나간 사람 자리에 봇이 다시 앉으면 이만큼(0.7초)은 가만히 있는다 — 호스트가 첫 봇 입력을 만들어 모두에게 닿을 때까지 아무도 기다리지 않게 */
 const BOT_SETTLE = 40
 /** 내 입력은 이만큼(30초) 남겨 둔다 — 늦게 붙는 피어에게 몰아 보내기 위해 */
@@ -270,6 +272,8 @@ export class Lockstep {
     const latest = v.getUint32(off)
     const count = v.getUint8(off + 4)
     if (buf.byteLength < off + 5 + count * INPUT_BYTES) return
+    // 터무니없이 앞선 틱을 받아 두면 "아직 온다" 로 알아 그 사람이 말없이 사라져도 영영 비우지 못한다 (session watchSilent)
+    if (latest > Math.max(this.latestLocal, this.startTick) + AHEAD_MAX) return
     if (mark !== SEAT_BOT) {
       this.heard[idx] = true
       if (latest > this.latestOf[idx]) this.latestOf[idx] = latest

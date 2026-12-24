@@ -259,6 +259,9 @@ function parse(raw: unknown): unknown {
   }
 }
 
+/** 받은 칸을 글로 (글 · 수만 — 묶음은 글로 바꾸다 예외가 날 수 있다) */
+const txt = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v) : '')
+
 /** 채팅 글의 이모티콘 표시({:d_12:})를 뗀다 — 말풍선에는 글만 */
 export function stripEmotes(s: string): string {
   return s.replace(/\{:[^:}]{1,40}:\}/g, '').replace(/\s+/g, ' ').trim()
@@ -284,7 +287,7 @@ function openSocket(io: (typeof import('socket.io-client'))['default'], url: str
     if (!ev) return
     if (ev.type === 'connected' && ev.data?.sessionKey) void subscribeAll(s, ev.data.sessionKey)
     else if (ev.type === 'subscribed') {
-      subscribed.add((ev.data?.eventType ?? '').toUpperCase())
+      subscribed.add(txt(ev.data?.eventType).toUpperCase())
       reconnectDelay = 5000
       const what = [subscribed.has('CHAT') ? '채팅' : '', subscribed.has('DONATION') ? '후원' : ''].filter(Boolean).join(' · ')
       stream.setStatus('on', `${what} 받는 중${subFail ? ` · ${subFail}` : ''}`)
@@ -293,19 +296,20 @@ function openSocket(io: (typeof import('socket.io-client'))['default'], url: str
   s.on('CHAT', (raw) => {
     const c = parse(raw) as { senderChannelId?: string; profile?: { nickname?: string }; content?: string; userRoleCode?: string } | null
     if (!c) return
-    const text = stripEmotes(String(c.content ?? ''))
+    const text = stripEmotes(txt(c.content))
     if (!text) return
-    const nick = String(c.profile?.nickname ?? '').trim() || '시청자'
-    if (dupe(`c|${c.senderChannelId ?? nick}|${text}`)) return
+    const nick = txt(c.profile?.nickname).trim() || '시청자'
+    if (dupe(`c|${txt(c.senderChannelId) || nick}|${text}`)) return
     stream.chat({ nick, text })
   })
   s.on('DONATION', (raw) => {
     const d = parse(raw) as { donatorNickname?: string; donatorChannelId?: string; payAmount?: string | number; donationText?: string } | null
     if (!d) return
-    const amount = Number(String(d.payAmount ?? '').replace(/,/g, '')) || 0
-    const nick = String(d.donatorNickname ?? '').trim() || '익명의 후원자'
-    const text = stripEmotes(String(d.donationText ?? ''))
-    if (dupe(`d|${d.donatorChannelId ?? nick}|${amount}|${text}`)) return
+    const paid = Number(txt(d.payAmount).replace(/,/g, ''))
+    const amount = paid > 0 && Number.isFinite(paid) ? paid : 0
+    const nick = txt(d.donatorNickname).trim() || '익명의 후원자'
+    const text = stripEmotes(txt(d.donationText))
+    if (dupe(`d|${txt(d.donatorChannelId) || nick}|${amount}|${text}`)) return
     stream.donation({ nick, amount, text })
   })
   // 옛 소켓의 처리기는 무시한다 — connect() 가 옛 소켓을 끊을 때 그 'disconnect' 가 바로 불려 다시 붙기를 또 걸었다

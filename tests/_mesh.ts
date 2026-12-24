@@ -217,7 +217,7 @@ export class Player {
     else this.ls.drop(p)
   }
   private ctl(m: CtlMessage, from: string) {
-    if (m.t === 'inputsPlease') this.ls.resendTo(from, m.from)
+    if (m.t === 'inputsPlease') this.ls.resendTo(from, Number(m.from) || 0)
     else if (m.t === 'chat') this.chat.push(`${from}:${m.text}`)
     else if (this.idx.get(from) !== 0) return
     else if (m.t === 'drop') {

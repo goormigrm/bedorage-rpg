@@ -6,8 +6,9 @@
 // 게임 로직은 모른다. 메시지와 피어 이벤트만 다룬다.
 
 import { joinRoom, selfId, type Room } from 'trystero'
+import { CHARACTERS } from '../core/characters'
 import { MAX_PLAYERS } from '../core/state'
-import type { Sheet } from '../core/items'
+import { sanitizeSheet, type Sheet } from '../core/items'
 import { Ticker } from '../game/ticker'
 import { RELAY_URLS, relayCast, withRelaySockets } from './relay'
 import { selfClosingRtc } from './rtc'
@@ -102,9 +103,14 @@ export const hereGap = (online: number): number => Math.max(20_000, online * 100
 /** 목록에 두는 방 수 (모르는 사람이 가짜 방을 쏟아부어도) */
 const ROOMS_MAX = 200
 
-/** 받은 방 정보 — 모르는 사람이 보낸 것이므로 화면에 쓰는 글자는 여기서 거른다. 이상하면 null */
+/**
+ * 받은 방 정보 — 모르는 사람이 보낸 것이므로 화면에 쓰는 글자는 여기서 거른다. 이상하면 null.
+ * 형도 본다 (2026-12-24): code 가 수(1234)인 방 하나면 목록 차례 매기기가 매초 예외로 끝나 **모두의 방 목록이 멈췄다** · 묶음({…})은 글로 바꾸다 예외가 난다
+ */
 export function cleanRoom(r: RoomAnnounce, from: string): RoomInfo | null {
-  if (typeof r !== 'object' || !/^[A-Z0-9]{4,12}$/.test(String(r.code)) || !/^\w{1,24}$/.test(String(r.hostChar))) return null
+  const fits = (v: unknown, re: RegExp) => typeof v === 'string' && re.test(v)
+  if (!r || typeof r !== 'object' || !fits(r.code, /^[A-Z0-9]{4,12}$/) || !fits(r.hostChar, /^\w{1,24}$/) || (r.ver !== undefined && typeof r.ver !== 'string')) return null
+  if (Object.values(r).some((v) => v !== null && typeof v === 'object')) return null
   if (!['open', 'full', 'playing', 'closed'].includes(r.state)) return null
   return { ...r, hostName: cleanLine(r.hostName, LOBBY_NICK_MAX), map: cleanLine(r.map, 40), seenAt: performance.now(), peerId: from }
 }
@@ -395,6 +401,9 @@ const STUCK_MAX = 1000
  * 나머지는 방장과만 주고받는 말이라 넘길 까닭이 없다 — 판을 바꾸는 말(drop · resync …)은 방장이 제 이름으로 보낸 것만 듣는다
  */
 const RELAYED = new Set<CtlMessage['t']>(['chat', 'emote', 'mark', 'mchat', 'mname', 'donate'])
+/** 묶음이 올 수 있는 칸 — 다른 칸에 온 묶음({"toString":1})은 받는 쪽이 글 · 수로 바꾸는 순간 예외가 난다 */
+const NESTED = new Set(['sheet', 'members', 'players', 'state', 'cfg', 'ids', 'm'])
+const sane = (m: unknown): boolean => !!m && typeof m === 'object' && Object.entries(m).every(([k, v]) => v === null || typeof v !== 'object' || NESTED.has(k))
 /** 의심한 연결을 다시 믿기까지: 1초마다 보아 이만큼 내리 입력이 왔을 때 */
 const TRUST_AFTER = 5
 const NOBODY: readonly string[] = []
@@ -508,7 +517,9 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
       ch.binaryType = 'arraybuffer'
       ch.onmessage = (e) => {
         fastHeard.add(id)
-        const buf = new Uint8Array(e.data as ArrayBuffer)
+        // 글 · 수로 만들면 그만큼 큰 메모리를 잡는다
+        if (!(e.data instanceof ArrayBuffer)) return
+        const buf = new Uint8Array(e.data)
         if (NET_SIM && Math.random() * 100 < NET_SIM.loss) return
         lastIn.set(id, performance.now())
         simLater(id, false, () => {
@@ -678,24 +689,33 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
     report()
     for (const cb of [...leaveCbs]) cb(id)
   })
+  // 방 코드를 아는 사람은 누구나 붙는다 — 이상한 글이 예외("오류 보고" 단추)나 멈춤이 되지 않게 여기서 거른다 (2026-12-24 tests/netfuzz.test.ts)
   onCtlRaw((m, from) =>
     simLater(from, true, () => {
+      if (!sane(m)) return
       if (m.t === 'ping') {
         link.sendCtl({ t: 'pong', s: m.s }, from)
-        if (from === hostId) far = Math.min(2000, Math.max(0, Number(m.far) || 0))
+        if (from === hostId) far = typeof m.far === 'number' ? Math.min(2000, Math.max(0, m.far)) : 0
         return
       }
       if (m.t === 'pong') {
-        rtts.set(from, Math.round(performance.now() - m.s))
+        // NaN 이 하나 들어가면 입력 지연도 NaN 이 돼 내 입력이 안 나가고 방 전체가 멈춘다
+        const ms = typeof m.s === 'number' ? Math.round(performance.now() - m.s) : -1
+        if (ms >= 0 && ms < 60_000) rtts.set(from, ms)
         return
+      }
+      if (m.t === 'hello' || m.t === 'joinAsk') {
+        // 없는 캐릭터가 그대로 앉으면 그 틱에 모두의 판이 예외로 끝난다. 버리지 않고 고쳐 넘긴다 — 판 번호가 다른 사람에게는 까닭을 답해야 한다
+        m = { ...m, char: typeof m.char === 'string' && Object.hasOwn(CHARACTERS, m.char) ? m.char : 'cheolmyeon', name: typeof m.name === 'string' ? m.name : '', sheet: m.sheet ? sanitizeSheet(m.sheet) : undefined }
       }
       stats.ctlRecv++
       if (m.t === 'mesh') return onMesh(from, m.ids)
       // 대기실: 방 정보를 보내는 사람이 방장이다 (ui/lobby.ts 와 같은 규칙) · 게임에서는 세션이 0번 자리로 정한다
-      if (m.t === 'room' && role === 'guest') link.setHost(from)
+      // 이미 방장을 알면 바꾸지 않는다 — 다른 손님이 게임 중에 'room' 을 보내 되받기를 가로챘다
+      if (m.t === 'room' && role === 'guest' && !hostId) link.setHost(from)
       if (m.t === 'fwd') {
         // 되받은 말은 방장이 보낸 것만 — 보낸 사람 이름은 방장이 연결을 보고 적었다
-        if (role !== 'guest' || from !== hostId || typeof m.from !== 'string' || !RELAYED.has((m.m as CtlMessage)?.t)) return
+        if (role !== 'guest' || from !== hostId || typeof m.from !== 'string' || !sane(m.m) || !RELAYED.has((m.m as CtlMessage).t)) return
         for (const cb of [...ctlCbs]) cb(m.m as CtlMessage, m.from)
         return
       }
@@ -710,10 +730,11 @@ export function openRoom(code: string, role: 'host' | 'guest'): RoomLink {
   )
   onInRaw((buf, from) =>
     simLater(from, true, () => {
+      if (!(buf instanceof Uint8Array)) return
       stats.inRecv++
-      stats.inRecvBytes += (buf as Uint8Array).byteLength
+      stats.inRecvBytes += buf.byteLength
       lastIn.set(from, performance.now())
-      for (const cb of [...inCbs]) cb(buf as Uint8Array, from)
+      for (const cb of [...inCbs]) cb(buf, from)
     }),
   )
   const pingTimer = setInterval(() => {
