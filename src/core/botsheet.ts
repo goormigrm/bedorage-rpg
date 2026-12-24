@@ -17,11 +17,19 @@ import { makeRng } from './rng'
 import { Build, MAX_RANK, ULT_NODE, defaultBuild, freePoints, sanitizeBuild, spentPoints } from './skills'
 import { QUESTS, questPoints } from './world'
 
+/** 이 캐릭터가 낄 무기 종류: 든 것이 제 계열이면 그것, 아니면 기본 무기 */
+function ownWt(char: CharacterId, held: Item | null | undefined): number {
+  const base = CHARACTERS[char].weapon
+  return held && WEAPONS[WEAPON_IDS[held.wt]]?.family === WEAPONS[base].family ? held.wt : WEAPON_IDS.indexOf(base)
+}
+
 /** 그 레벨짜리 한 벌 (마법 등급 이상 — 사람도 이쯤이면 주워 갈아입는다) · 게임 중 봇 · 용병이 처지면 다시 굴린다(sim gainXp) */
 export function gear(char: CharacterId, level: number, seed: number): (Item | null)[] {
   const rng = makeRng(seed * 131 + level * 7)
   const out: (Item | null)[] = []
   for (let slot = 0; slot < SLOT_COUNT; slot++) out.push(rollItem(rng, 900000 + slot, level, CHARACTERS[char].weapon, 'elite', 0, 1, slot))
+  // 스마트 루트의 15% 는 남의 무기라, 못 끼는 무기를 낀 봇이 나왔다 — 제 기본 무기로 (쏘는 것 · 능력치는 원래도 기본 무기와 같다 · 2026-12-24)
+  out[SLOT_WEAPON]!.wt = ownWt(char, out[SLOT_WEAPON])
   return out
 }
 
@@ -137,9 +145,7 @@ export function evenSheet(s: Sheet | undefined, char: CharacterId): Sheet {
     if (b.r[n] >= 3 && !b.m3[n]) b.m3[n] = 1
     if (b.r[n] >= MAX_RANK && !b.m5[n]) b.m5[n] = 1
   }
-  const base = CHARACTERS[char].weapon
-  const held = own.equip[SLOT_WEAPON]
-  const wt = held && WEAPONS[WEAPON_IDS[held.wt]]?.family === WEAPONS[base].family ? held.wt : WEAPON_IDS.indexOf(base)
+  const wt = ownWt(char, own.equip[SLOT_WEAPON])
   const equip = EVEN_KIT.map(
     (k): Item => ({
       uid: 900000 + k.slot,

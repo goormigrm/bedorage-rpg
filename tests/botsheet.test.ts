@@ -5,8 +5,10 @@ import { botSheet, botSpendCmd, gearLevelOf } from '../src/core/botsheet'
 import { createState, gainXp, step } from '../src/core/sim'
 import { ACTS, buildAreaMap } from '../src/core/world'
 import type { Input } from '../src/core/input'
-import { Item, MASTERY_CAP, MASTERY_XP, SLOT_COUNT, SLOT_WEAPON, attrFree, masteryFree, xpNeed } from '../src/core/items'
+import { Item, MASTERY_CAP, MASTERY_XP, SLOT_COUNT, SLOT_WEAPON, WEAPON_IDS, attrFree, masteryFree, xpNeed } from '../src/core/items'
 import { freePoints } from '../src/core/skills'
+import { CHARACTERS, PLAYABLE } from '../src/core/characters'
+import { WEAPONS } from '../src/core/weapons'
 
 describe('봇 기록 (방장에 맞춘 한 벌)', () => {
   it('모든 칸에 그 레벨짜리 장비를 낀다 (마법 등급 이상)', () => {
@@ -19,6 +21,14 @@ describe('봇 기록 (방장에 맞춘 한 벌)', () => {
     }
     // 제 무기를 든다
     expect(s.equip[SLOT_WEAPON]!.wt).toBeGreaterThanOrEqual(0)
+  })
+
+  it('열두 캐릭터 모두 제 계열 무기만 낀다 (2026-12-24 — 열에 하나 남의 무기를 끼고 있었다)', () => {
+    for (const char of PLAYABLE)
+      for (let seed = 0; seed < 40; seed++) {
+        const id = WEAPON_IDS[botSheet(char, 20, 20, seed).equip[SLOT_WEAPON]!.wt]
+        expect(WEAPONS[id].family, `${char} ${id}`).toBe(WEAPONS[CHARACTERS[char].weapon].family)
+      }
   })
 
   it('스킬 포인트와 능력치를 남김없이 찍는다', () => {
