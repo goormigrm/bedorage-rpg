@@ -19,6 +19,7 @@
 **자세**(`character3d.ts` `hold` · `addArm`): 무기마다 손 자리는 `weapon3d.ts` `Look.grip` · `fore`(길이 몇 % · 높이). 쉴 때의 기울기는 `MELEE_REST` · `rig.rest` — 휘두를 때 그만큼 되돌린다.
 **얼굴**: `tools/art` 차례는 `char.py` → `charmesh.py --pack` → `face.py` → `ui.py face/<이름> · story/… --pack`. **사진은 눈으로 보고 말로만 옮긴다 — 사진 · 실제 이름을 그림 모델에 넣거나 저장소에 두지 않는다.** 새로 생긴 칸: `chars.json` 의 `back`(정면 그림이 안 닿는 뒤통수 · 목의 얼룩을 색으로 지운다) · `eyes`. 모형을 다시 만들면 손 색(`characters.ts` `skin`)도 얼굴 그림에 맞춰 다시 잰다. 갸름한 얼굴은 글만으로는 안 나온다(계란이 통통해진다) → 목이 들어간 `uwon_52` · `juwoojae_53` 을 `art.py img --ref` 로 물려 몸을 빌린다. 팔이 자꾸 생기면 그림에서 지우고 모형을 만든다. 머리카락은 두툼한 덩어리로(가는 가닥은 3D 에 구멍이 난다). 그림을 다 뽑으면 ComfyUI 를 끈다(메모리 14GB).
 얼굴을 바꾸면 분위기 고르기 그림 `public/mood/*.jpg`(`promo.mjs duo` → 잘라 넣기)과 소개 사진 · 영상도 다시.
+**소개 영상 도구**(`tools/trailer.js` · `splitcap.mjs`): 맵이 커지고 모드 · 시점이 맵마다 정해진 뒤로 녹화가 조용히 어긋나 있었다 — 기다림은 늘 지금 렌더러(`sess.renderer`)로 재고, 기다린 뒤 `lastTick` 을 가상 시계로 되돌리고, 괴물 수(`alive`)는 곁만 세고, 마우스는 가두지 않는다. 뜬 뒤에는 `ffmpeg … fps=1,tile` 로 전 구간을 눈으로 볼 것(끝 코드 0 이어도 그림이 틀릴 수 있다).
 **시험**: `tests/objmarks.test.ts` · `tests/rigbudget.test.ts`(손 자리).
 **안 본 것**: 얼굴이 닮았는지는 사용자 눈으로 · 진짜 네 집 연결 · 진짜 저사양 노트북으로 이 판.
 
@@ -161,7 +162,7 @@
 - 분위기 고르기 창의 그림 `public/mood/{bright,dark}.jpg` 도 `duo` 사진에서 잘랐다(1920×1080 의 270,180 ~ 1710,990 → 960×540). 캐릭터를 바꾸면 같이 다시.
 - 지켜보는 서버(5173)로 찍으면 파일이 바뀔 때 페이지가 새로 고쳐져 깨진다.
 
-**소개 영상** — `SPLIT_URL=http://localhost:5174/bedorage-rpg/?shot=1 node tools/splitcap.mjs`(4인 화면 · 메모리 10GB 남짓) → `PORT=5174 MODE=patch24 REL=4 node tools/patchvideo.mjs` → `docs/img/release-2026-12-23/`. 끝 장면과 모음 장면은 `promo.mjs` 가 만든 `.frames/cells/{hero_end,grid}.jpg` 를 쓴다(사진을 먼저 만든다).
+**소개 영상** — `SPLIT_URL=http://localhost:5174/bedorage-rpg/?shot=1 node tools/splitcap.mjs`(4인 화면 · 메모리 10GB 남짓) → `PORT=5174 MODE=patch24 REL=4 node tools/patchvideo.mjs` → `docs/img/release-2026-12-25/`. 끝 장면과 모음 장면은 `promo.mjs` 가 만든 `.frames/cells/{hero_end,grid}.jpg` 를 쓴다(사진을 먼저 만든다).
 - 3인칭 장면은 `place(9)`(둘레 9칸이 트인 자리)로 옮기고 시작한다. 좁은 자리면 괴물이 안 나와 서 있거나 생울타리에 카메라가 당겨져 캐릭터가 안 보인다. 녹화 뒤에는 `ffmpeg -vf fps=1` 로 장면마다 눈으로 본다.
 
 **시험**: `vitest` 90 파일 569개. `uitest` 는 CPU 로 그려 덮개가 오래 떠 있다 — 덮개가 걷힌 뒤에 누르게 `uncovered()` 로 기다린다(덮개 동안의 G 는 게임이 받지 않는다).

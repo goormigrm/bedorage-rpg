@@ -507,7 +507,11 @@ function spawn(kinds, n, r0 = 4, r1 = 11) {
     made++
   }
 }
-const alive = () => st().monsters.filter((m) => m.hp > 0).length
+/** 곁(24칸)의 산 괴물 수 — 맵이 커진 뒤(2026-12-24) 지역 전체가 늘 300마리 안팎이라, 모두 세면 더 부르지 않아 싸움이 끊겼다 */
+const alive = () => {
+  const p = st().players[0]
+  return st().monsters.filter((m) => m.hp > 0 && Math.hypot(m.x - p.x, m.y - p.y) < 24 * T).length
+}
 /**
  * 막 보스에게 지금 곧 이 차례(phase)의 패턴을 쓰게 한다 (영상 길이 안에 패턴 여럿을 보이려고 — 2026-09-24).
  * 패턴 차례는 monsters.ts BOSS_PLANS.order[단계] 의 번호
@@ -1413,6 +1417,7 @@ function patch24Scenes() {
       at(0, () => goto(3, 'bright'))
       at(1.2, () => {
         place()
+        inp().fps = false
         equipWeapon('smg')
         quarter(3, 26, 0.8)
         for (let k = 0; k < 4; k++) M.stream.fakeChat(false)
@@ -3072,6 +3077,8 @@ export async function start(opts = {}) {
     return log
   }
   const sess = S()
+  // 창 없는 크롬은 가둔 마우스를 가끔 스스로 놓는다 — 게임은 Esc 로 알고 메뉴를 열어 끝까지 덮였다 (2026-12-25). 영상에서는 가두지 않는다
+  sess.input.lockPointer = () => {}
   // 1080 게임 화면 · HUD 작게 (2026-09-24 사용자: "소개 영상에서 HUD 크기를 작게, 1080 해상도로 된 게임 화면을 캡쳐") —
   // 전에는 미리보기 창 크기(1280 안팎)로 그린 화면을 1920×1080 으로 늘려 HUD 가 크고 3D 가 흐릿했다.
   // 창(미리보기의 크기 흉내)을 1920×1080 으로 두고 · 화면 배율 1 · HUD '작게'(논리 2258×1270 을 0.85 배로 보임) · 화질 높게
@@ -3205,6 +3212,8 @@ export async function start(opts = {}) {
       perFrame?.()
       if (!holding) pullBots()
       if (ov.canon) forceCanon()
+      // 준비를 기다리는 동안 진짜 시계로 돈 판이 가상 시계를 앞질러 있으면 되돌린다 — 안 그러면 따라잡을 때까지 판이 멈춘 채 담겼다 (2026-12-25)
+      if (sess.lastTick > vt - 1000 / FPS) sess.lastTick = vt - 1000 / FPS
       sess.tick()
       god()
       // 영상에서는 화면 흔들림 · 당김을 끈다 (2026-09-23 사용자: "치지직 장면의 화면 흔들림 — 너무 정신없다")
@@ -3220,13 +3229,14 @@ export async function start(opts = {}) {
       // 준비가 덜 된 장은 담지 않는다 (2026-10-09 사용자: "2편 3막 보스 처음이 그냥 검은 화면 · 파티 드래곤이 큰 크기가 아니라 작은 크기"):
       // 새 지역 셰이더(areaCompiling — 그동안 3D 를 그리지 않고 어둡다)와 괴물 모델(비동기 컴파일 — 그동안 작은 도형 괴물)은 **진짜 시간**으로
       // 준비되는데, 가상 시계는 순식간에 흘러 그 사이 장이 그대로 담겼다 → 준비가 끝날 때까지 가상 시계를 멈추고 기다린 뒤 그 장을 다시 그린다
-      const R = sess.renderer
+      // 다른 모드의 지역에 들어서면 준비가 끝날 때 렌더러가 새것으로 바뀐다 — 늘 지금 것을 본다 (옛것만 보면 40초를 헛기다리고 그 뒤 장면이 통째로 비었다, 2026-12-25)
+      let R = sess.renderer
       // 첫 준비(prepareStart — 판을 열 때 셰이더 전부)도: 끝나기 전에는 3D 를 그리지 않는다(창이 가려져 있으면 수십 초)
       // 1인칭으로 바꾸는 준비(fpsPrep — 그동안은 쿼터뷰로 그린다)도 기다린다
       // 지역 덮개(covering — v1.10.7 부터 빛 수마다 데우기가 끝날 때까지 몇 초 쥔다)도: 그동안 장을 담지 않으면 가상 시계만 흘러 장면이 통째로 지나갔다
       // (2026-10-24 패치 영상이 32초로 잘렸다) → 가상 시계를 멈춘 채 화면만 그려(데우기는 그리기 안에서 돈다) 걷힐 때까지 기다린다
       // 한 번 40초를 넘긴 준비는 그 뒤로 기다리지 않는다 — 끝나지 않는 준비가 하나 있으면 장마다 40초씩 쌓여 녹화가 30분 넘게 멈췄다 (2026-10-25 두 번)
-      const waits = { ready: () => !R.ready, covering: () => !!R.covering, fpsPrep: () => R.fpsPrep === 'busy', models: () => (R.monsterView?.models ?? []).some((mk) => mk && mk.asked && !mk.shown) }
+      const waits = { ready: () => !R.ready, covering: () => !!R.covering, skin: () => !!sess.skinJob, fpsPrep: () => R.fpsPrep === 'busy', models: () => (R.monsterView?.models ?? []).some((mk) => mk && mk.asked && !mk.shown) }
       const unready = () => Object.entries(waits).some(([k, f]) => !gaveUp.has(k) && f())
       if (unready()) {
         const w0 = realNow()
@@ -3240,6 +3250,7 @@ export async function start(opts = {}) {
         performance.now = realNow
         while (unready() && realNow() - w0 < 40000) {
           sess.frame(vt)
+          R = sess.renderer
           cancelAnimationFrame(sess.raf)
           clearTimeout(sess.raf)
           await new Promise((r) => setTimeout(r, 16))
@@ -3255,6 +3266,7 @@ export async function start(opts = {}) {
         prepWait.ms += realNow() - w0
         sess.last = Math.min(sess.last, vt)
         sess.frame(vt)
+        R = sess.renderer
       }
       // 지역에 들어설 때의 어둠(페이드)도 담지 않는다 — 게임은 흐르고 영상만 멈춘다
       const areaFade = (R.fade?.t ?? 0) > 0.01
@@ -3361,7 +3373,7 @@ export async function start(opts = {}) {
   }
   const au = await encodeAudio(abuf)
   // 저장 폴더: 패치 영상은 그날 폴더 · start({ dir: 'release-<날짜>' }) 면 그 폴더 (예전 공지에 붙은 같은 이름 영상을 덮지 않게)
-  const saveDir = opts.outDir ?? (P24 ? (REL === 4 ? 'release-2026-12-23' : REL ? 'release-2026-11-03' : TPPV ? 'patch-2026-10-25' : P24_DIR) : NOTES ? NOTES_DIR : opts.dir)
+  const saveDir = opts.outDir ?? (P24 ? (REL === 4 ? 'release-2026-12-25' : REL ? 'release-2026-11-03' : TPPV ? 'patch-2026-10-25' : P24_DIR) : NOTES ? NOTES_DIR : opts.dir)
   const mux = (e) => muxWebM({ width: e.w, height: e.h, video: e.chunks, audio: au.chunks, opusHead: au.head, durationMs: dur * 1000, codec: e.codec?.startsWith('vp09') ? 'V_VP9' : 'V_VP8' })
   // 게시판용: 38 MB 안에서 가장 큰 것 — 같은 크기대면 1080 을 먼저 (모두 넘으면 가장 작은 것)
   const lows = encs.filter((e) => e.low).map((e) => { const file = mux(e); return { e, file, size: file.byteLength ?? file.size } })

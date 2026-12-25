@@ -97,12 +97,13 @@ try {
   // 시작 덮개가 떠 있는 동안의 요청은 게임이 받지 않는다 → 바뀔 때까지 다시
   for (const p of people) {
     for (let k = 0; k < 40; k++) {
-      const ok = await p.page.evaluate((want) => {
-        window.__session.moodOf = () => ({ skin: want ? 'bright' : 'dark', fps: false }) // 맵마다 무작위 대신 자리마다 한 모드 (2026-12-24)
+      const ok = await p.page.evaluate(({ want, fps }) => {
+        window.__session.moodOf = () => ({ skin: want ? 'bright' : 'dark', fps }) // 맵마다 무작위 대신 자리마다 한 모드 · 한 시점 (2026-12-24)
+        window.__session.input.lockPointer = () => {} // 창 없는 크롬은 가둔 마우스를 스스로 놓아 메뉴가 열린다
         if (!!document.querySelector('.skin-bright') === want) return true
         if (!window.__session.skinJob) window.__session.switchSkin() // 준비 중에 다시 부르면 그만둔다
         return false
-      }, p.skin === 'bright')
+      }, { want: p.skin === 'bright', fps: p.view === 'fps' })
       if (ok) break
       await sleep(500)
     }
@@ -140,7 +141,7 @@ try {
   const areas = await Promise.all(people.map((p) => p.page.evaluate(() => window.__session.state.players.map((q) => q.area).join(','))))
   log('들판', areas.join(' | '))
 
-  // ---- 싸우기: 모두 같은 규칙 — 가장 가까운 괴물(11칸)을 쏘고 · 스킬을 가끔 · 방장은 괴물이 없으면 앞으로(다음 출구 3칸 앞까지) · 나머지는 방장 곁에
+  // ---- 싸우기: 모두 같은 규칙 — 가장 가까운 괴물(11칸)을 쏘고 · 스킬을 가끔 · 방장은 괴물이 없으면 길을 따라 앞으로 · 나머지는 방장 곁에
   for (const [i, p] of people.entries()) {
     await p.page.evaluate(async ({ i, lead }) => {
       const S = window.__session
@@ -151,8 +152,7 @@ try {
       const T = 32
       const s0 = inp.sample.bind(inp)
       const me0 = S.state.players[S.cfg.localPlayer]
-      const l = world.areaLayout(me0.area, S.mapOf(me0.area))
-      const goal = l.exits.find((e) => e.to !== world.ACTS[0].town) ?? l.exits[0]
+      let way = world.aheadAngle(me0.area, S.mapOf(me0.area), me0.x, me0.y)
       let k = 0
       inp.sample = (...a) => {
         const base = s0(...a)
@@ -174,13 +174,10 @@ try {
         let ty = me.y
         if (lead) {
           if (!best || bd > 6 * T) {
-            const dx = goal.x - me.x
-            const dy = goal.y - me.y
-            const d = Math.hypot(dx, dy)
-            if (d > 4 * T) {
-              tx = me.x + (dx / d) * 40
-              ty = me.y + (dy / d) * 40
-            }
+            // 길을 따라 (맵이 길로 이어진 뒤로는 출구 쪽으로 곧장 걸으면 울타리에 막혀 넷이 서 있기만 했다)
+            if (k % 10 === 1) way = world.aheadAngle(me.area, S.mapOf(me.area), me.x, me.y)
+            tx = me.x + Math.cos(way) * 40
+            ty = me.y + Math.sin(way) * 40
           }
         } else {
           const L = s.players[0]
