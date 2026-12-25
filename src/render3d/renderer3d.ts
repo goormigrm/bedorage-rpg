@@ -8,7 +8,8 @@ import { inZone, zoneEscape } from '../core/bosszone'
 import { angleToRad } from '../core/fixedmath'
 import { GameMap, SANDBAG_HP, TILE, TILE_CRATE, TILE_FLOOR, TILE_SANDBAG, TILE_WALL, rayBlocked } from '../core/map'
 import { flowAhead, flowField, flowPath } from '../core/flow'
-import { CURSE_WAVES, DASH_GRACE, DASH_TICKS, GameState, MS_WINDUP, OBJ_CHEST, OBJ_CURSED, OBJ_GOLDCHEST, OBJ_SECRET, OBJ_SHRINE, OBJ_URN, SHRINE_NAMES, PLAYER_RADIUS, Monster, PlayerState, REVIVE_TICKS, SimEvent, ZONE_ACID, ZONE_FUSE, ZONE_BURN, ZONE_ECHO, ZONE_TRAP, ZONE_VORTEX, ZONE_WARN, ZS_CIRCLE, ZS_CONE, ZS_LINE, ZS_RING, Zone, isEnemy, isTeamMatch } from '../core/state'
+import { LABEL_SEE, OBJ_COL, drawObjMark, objShown } from './objmarks'
+import { Bullet, CURSE_WAVES, DASH_GRACE, DASH_TICKS, GameState, MS_WINDUP, OBJ_CHEST, OBJ_CURSED, OBJ_GOLDCHEST, OBJ_SECRET, OBJ_SHRINE, OBJ_URN, SHRINE_NAMES, PLAYER_RADIUS, Monster, PlayerState, REVIVE_TICKS, SimEvent, ZONE_ACID, ZONE_FUSE, ZONE_BURN, ZONE_ECHO, ZONE_TRAP, ZONE_VORTEX, ZONE_WARN, ZS_CIRCLE, ZS_CONE, ZS_LINE, ZS_RING, Zone, isEnemy, isTeamMatch } from '../core/state'
 import { FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_PARTYDR, FX_RATE, FX_SNIPE, FX_WHIRL, SkillId, skillShout } from '../core/skills'
 import { ACID, BOSS_PATS, EA_SHIELD, LORD, MONSTER_LIST, MonsterDef, PAT, QUEEN, affixNames, bodyR, fromBehind, isBossLike, isGiant, shieldUp } from '../core/monsters'
 
@@ -89,6 +90,8 @@ const FOLLOW_DIST = 18.5
 /** 기준 세로 시야각. 화면이 넓어지면 resize() 가 이 값을 줄여 보이는 면적을 유지한다 */
 const BASE_FOV = 40
 const GUN_H = 0.95
+/** 탄 줄기가 총구에서 판정이 가는 길로 모이는 거리 (칸) */
+const MUZZLE_JOIN = 6
 /** 조준: 보이는 몸(발 ~ 머리 꼭대기)의 위 이만큼이 머리 — 여기를 겨누면 치명타 (쿼터뷰 · 3인칭 같은 값) */
 const HEAD_ZONE = 0.34
 /** 탄 묶음 칸 수 (탄 한 발 = 셋까지 — 300발) */
@@ -425,6 +428,8 @@ export class Renderer3D {
    */
   private shotInst!: THREE.InstancedMesh
   private readonly shotObj = new THREE.Object3D()
+  private readonly shotHead = new THREE.Vector3()
+  private readonly shotTail = new THREE.Vector3()
   private readonly bulletPrev = new Map<number, { x: number; y: number }>()
   /** 탄 꼬리 (덕코프식 트레이서 — 총구에서 탄까지 가늘고 긴 빛줄): 탄마다 바닥과 나란한 판 하나 */
   /** 명중·벽 섬광 (카메라를 보는 스프라이트, 커지며 사라진다) */
@@ -810,7 +815,7 @@ export class Renderer3D {
     this.shotInst.frustumCulled = false
     // 연기 · 빛 알갱이(5 · 6)보다는 먼저 — 묶음은 깊이 정렬이 원점 기준이라 순서를 못박는다
     this.shotInst.renderOrder = 4
-    this.shotObj.rotation.order = 'YXZ'
+    this.shotObj.rotation.order = 'YZX'
     this.scene.add(this.shotInst)
     this.glow = new SpriteFx(900, true)
     this.puff = new SpriteFx(360, false)
@@ -1017,6 +1022,7 @@ export class Renderer3D {
     this.portalMeshes.clear()
     for (const g of this.objMeshes.values()) this.drop(g)
     this.objMeshes.clear()
+    this.bulletFrom.clear() // 새 판은 탄 번호를 1부터 다시 센다
     this.scene.remove(this.world.group)
     this.scene.remove(this.vision.group)
     const old = [this.world, this.vision]
@@ -2139,7 +2145,6 @@ export class Renderer3D {
         }
         case 'fire': {
           const w = WEAPONS[e.weapon]
-          const rig = this.rigs[e.p]
           const v = this.vis[e.p]
           v.fireT = 0.35
           if (w.melee) {
@@ -2158,13 +2163,15 @@ export class Renderer3D {
           if (state.mode === 'arena' && localPlayer >= 0 && state.players[localPlayer].char === 'dangun' && this.hidden[e.p] && state.players[e.p].team !== state.players[localPlayer].team) {
             this.pings.push({ x: e.x * U, z: e.y * U, life: 1.2, max: 1.2 })
           }
-          const tip = new THREE.Vector3()
-          rig.gunTip.getWorldPosition(tip)
+          const tip = this.muzzleOf(e.p, new THREE.Vector3())
+          // 정조준(1인칭)은 총구가 눈앞이라 불꽃 · 연기를 그만큼 작게
+          const near = this.fpsFirst && e.p === this.fpsPlayer
+          const nk = near ? 0.3 : 1
           const big = w.family === 'sniper' || w.boom !== undefined
-          this.spawnFlash(tip, big ? 2.6 : w.pellets > 1 ? 1.6 : 1, (e.aim / 1024) * Math.PI * 2)
-          if (!this.hidden[e.p]) this.quarks.burst('muzzle', tip.x, tip.y, tip.z, big ? 8 : w.pellets > 1 ? 6 : 3, { dir: (e.aim / 1024) * Math.PI * 2 })
+          this.spawnFlash(tip, (big ? 2.6 : w.pellets > 1 ? 1.6 : 1) * nk, (e.aim / 1024) * Math.PI * 2)
+          if (!this.hidden[e.p] && !near) this.quarks.burst('muzzle', tip.x, tip.y, tip.z, big ? 8 : w.pellets > 1 ? 6 : 3, { dir: (e.aim / 1024) * Math.PI * 2 })
           // 총구 연기 한 줄기 (내 총만 — 2026-10-08 퀄리티 2차 1단계)
-          if (e.p === localPlayer && !w.melee && w.id !== 'flamer') this.spawnPuff(tip.x, tip.y, tip.z, 0, 0.008, 0, 0.55, 0xb8b0a0, big ? 0.3 : 0.17, big ? 0.35 : 0.22)
+          if (e.p === localPlayer && !w.melee && w.id !== 'flamer') this.spawnPuff(tip.x, tip.y, tip.z, 0, 0.008 * nk, 0, 0.55, 0xb8b0a0, (big ? 0.3 : 0.17) * nk, near ? 0.15 : big ? 0.35 : 0.22)
           v.vsx -= big ? 0.3 : 0.12
           v.vsy += big ? 0.2 : 0.08
           v.gunKick = Math.max(v.gunKick, big ? 1 : w.pellets > 1 ? 0.85 : w.family === 'smg' || w.family === 'mg' ? 0.4 : 0.6)
@@ -2192,8 +2199,8 @@ export class Renderer3D {
               this.flashes.push({ light, life: big ? 0.08 : 0.05 })
             }
           }
-          // 탄피 (2026-10-08 손맛): 총 옆으로 튀어 바닥에 굴러간다 — 산탄은 붉은 껍데기, 나머지는 놋쇠. 화염방사기 · 쇠뇌 · 발사기는 없다
-          if (!this.hidden[e.p] && !w.boom && w.id !== 'flamer' && w.id !== 'crossbow' && (e.p === localPlayer || Math.random() < 0.4)) {
+          // 탄피 (2026-10-08 손맛): 총 옆으로 튀어 바닥에 굴러간다 — 산탄은 붉은 껍데기, 나머지는 놋쇠. 화염방사기 · 쇠뇌 · 발사기는 없다. 정조준 중에는 눈앞이라 화면을 가려 뺀다
+          if (!this.hidden[e.p] && !near && !w.boom && w.id !== 'flamer' && w.id !== 'crossbow' && (e.p === localPlayer || Math.random() < 0.4)) {
             const rad = angleToRad(e.aim)
             const side = rad - Math.PI / 2
             const sp = 0.035 + Math.random() * 0.025
@@ -2934,6 +2941,8 @@ export class Renderer3D {
   /** 명중·벽·막음 섬광: 카메라를 보는 빛무리가 커지면서 사라진다 */
   private spawnImpact(x: number, y: number, z: number, color: number, size: number): void {
     if (this.impacts.length >= IMPACT_MAX) this.endImpact(0)
+    // 정조준: 코앞에서 맞으면 번쩍임이 화면을 덮는다 — 가까울수록 작게
+    if (this.fpsFirst) size *= Math.min(1, 0.2 + this.tmpV3.set(x, y, z).distanceTo(this.camera.position) * 0.16)
     let sprite = this.impactPool.pop()
     if (!sprite) sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
     const mat = sprite.material
@@ -3789,26 +3798,8 @@ export class Renderer3D {
     }
     ctx.fillStyle = '#ffa53a'
     ctx.fill()
-    // 아직 안 쓴 제단(보라 마름모) · 저주받은 상자(보라 네모) · 금빛 상자(금 네모) — 몰려가다 지나치지 않게. 숨은 보물은 찾는 재미라 뺀다
-    for (const o of curr.objects) {
-      if (o.used || (o.kind !== OBJ_SHRINE && o.kind !== OBJ_CURSED && o.kind !== OBJ_GOLDCHEST)) continue
-      const ox = o.x / TILE
-      const oy = o.y / TILE
-      const r = 3.4 * rp
-      ctx.fillStyle = o.kind === OBJ_GOLDCHEST ? '#ffd84a' : o.kind === OBJ_CURSED ? '#b47aff' : '#e8d8ff'
-      ctx.strokeStyle = '#1a1208'
-      ctx.lineWidth = 1 * rp
-      ctx.beginPath()
-      if (o.kind === OBJ_SHRINE) {
-        ctx.moveTo(ox, oy - r * 1.25)
-        ctx.lineTo(ox + r, oy)
-        ctx.lineTo(ox, oy + r * 1.25)
-        ctx.lineTo(ox - r, oy)
-        ctx.closePath()
-      } else ctx.rect(ox - r, oy - r * 0.8, r * 2, r * 1.6)
-      ctx.fill()
-      ctx.stroke()
-    }
+    // 아직 안 연 상자 · 안 쓴 제단 — 몰려가다 지나치지 않게 (objmarks)
+    for (const o of curr.objects) if (objShown(o, center)) drawObjMark(ctx, o.kind, o.x / TILE, o.y / TILE, 6 * rp, rot)
     for (const m of curr.monsters) {
       if (m.hp <= 0 || (this.hiddenM.has(m.id) && lp >= 0)) continue
       if (MONSTER_LIST[m.kind].attack === 'flee') {
@@ -4428,6 +4419,7 @@ export class Renderer3D {
         place(n.x, n.y, NPC_NAMES[n.id], c)
       }
     }
+    for (const o of curr.objects) if (objShown(o, me)) drawObjMark(ctx, o.kind, o.x / TILE, o.y / TILE, 9 * rp, rot)
     // 사람들 (나는 노랑 · 동료는 파랑). 내 것은 테두리와 바라보는 방향까지 — 넓은 지도에서 점 하나는 잘 안 보인다
     for (let i = 0; i < curr.players.length; i++) {
       const p = curr.players[i]
@@ -4848,7 +4840,7 @@ export class Renderer3D {
       // 위에서 내려다보는 카메라라 총을 내리는 것만으로는 잘 안 보인다 → 총을 몸 앞으로 끌어당기고(팔 y 회전),
       // 몸을 살짝 웅크리며(달걀 눌림), 고개를 숙여 총을 본다
       rig.arms.rotation.x += down * 1.0 + tap
-      v.reloadSwing = -down * 0.7
+      v.reloadSwing = down * 0.45
       rig.body.scale.set(1 + down * 0.06, 1 - down * 0.14, 1 + down * 0.06)
       rig.head.rotation.x = down * 0.35
     } else {
@@ -4889,11 +4881,14 @@ export class Renderer3D {
       const e = k < 0.55 ? 1 - Math.pow(1 - k / 0.55, 3) : 1
       const back = k > 0.72 ? (k - 0.72) / 0.28 : 0
       const A = (((wd.meleeArc ?? 150) / 1024) * Math.PI * 2) * 1.05
-      rig.arms.rotation.y = (-A + 2 * A * e) * (1 - back)
-      rig.arms.rotation.x += (-0.95 + 1.5 * e) * (1 - back)
+      rig.arms.rotation.y = (rig.rest[1] - A + 2 * A * e) * (1 - back)
+      rig.arms.rotation.x += (rig.rest[0] - 0.95 + 1.5 * e) * (1 - back)
       rig.arms.rotation.z = (0.45 - 0.9 * e) * (1 - back)
     } else {
-      rig.arms.rotation.y = v.swing > 0 ? Math.sin(v.swing * Math.PI) * 1.5 : v.reloadSwing
+      const sw = v.swing > 0 ? Math.sin(v.swing * Math.PI) : 0
+      rig.arms.rotation.y = sw > 0 ? sw * (1.5 + rig.rest[1]) : v.reloadSwing
+      // 쉴 때 세워 든 날을 휘두르는 동안 눕힌다
+      rig.arms.rotation.x += rig.rest[0] * sw
       rig.arms.rotation.z = 0
     }
     rig.arms.position.y = armsBaseY(rig)
@@ -5040,30 +5035,33 @@ export class Renderer3D {
           l.userData.orb = orb
           g!.add(l)
         }
+        const pillar = (night: number, day: number, r: number, h: number): THREE.Mesh => {
+          // ☀ 는 바탕이 밝아 같은 세기로는 묻힌다 → 더 높고 진하게
+          const m = beam(bright ? day : night, bright, r, bright ? h * 1.5 : h)
+          if (bright) (m.material as THREE.ShaderMaterial).uniforms.uA.value = 2.6
+          m.userData.orb = true
+          return m
+        }
         if (o.kind === OBJ_CURSED) {
           // 저주받은 상자 (2026-10-08 D4): 쇠사슬 궤짝 + 둘레를 도는 보랏빛 룬 고리 (물결 중에는 빨라지고 붉어진다)
           const ring = runeRing(0xb47aff, 0xf0e0ff, bright, 1.35)
           ring.userData.curseRing = true
-          g.add(chest(`${sk}cursed`), ring)
+          g.add(chest(`${sk}cursed`), ring, pillar(OBJ_COL[OBJ_CURSED], 0x8a3ae0, 0.4, 3.4))
           glow(0x9a5aff, 4, 3.5, 0.9, true)
         } else if (o.kind === OBJ_SECRET) {
-          // 숨은 보물 (2026-10-08 D4): 금화 더미 + 반짝임 — 가까이 가야 보인다
+          // 숨은 보물 (2026-10-08 D4): 금화 더미 + 반짝임 — 어느 정도 다가가야 드러난다 (objShown)
           const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xfff3c0 }))
           spark.position.y = 0.6
-          spark.userData.orb = true
-          g.add(kitMesh(`${sk}hoard`), spark)
+          spark.userData.orb = spark.userData.spin = true
+          g.add(kitMesh(`${sk}hoard`), spark, pillar(OBJ_COL[OBJ_SECRET], 0xd0a020, 0.3, 3))
         } else if (o.kind === OBJ_CHEST || o.kind === OBJ_GOLDCHEST) {
           const gold = o.kind === OBJ_GOLDCHEST
           g.add(chest(gold ? `${sk}goldc` : bright ? 'b_chest' : 'd_chest'))
-          if (gold) {
-            glow(0xffc84a, 4, 3, 0.8)
-            g.add(beam(bright ? 0xe09a10 : 0xffc84a, bright, 0.5, 2.6))
-          } else if (!bright) {
-            // 밤에는 안 연 상자가 돌무더기에 묻힌다 — 열면 꺼지는 금빛 고리
-            const ring = runeRing(0xffa03a, 0xffe0b0, bright, 0.95)
-            ring.userData.orb = true
-            g.add(ring)
-          }
+          if (gold) glow(0xffc84a, 4, 3, 0.8)
+          // 안 연 상자는 바닥 고리와 빛기둥 — 어두운 곳 · 풀숲 · 돌무더기 사이에서도 눈에 띈다. 열면 꺼진다
+          const ring = runeRing(gold ? 0xffc84a : 0xffa03a, 0xffe0b0, bright, gold ? 1.2 : 1.05)
+          ring.userData.orb = true
+          g.add(ring, gold ? pillar(0xffc84a, 0xe09a10, 0.5, 4.2) : pillar(OBJ_COL[OBJ_CHEST], 0xe07a10, 0.36, 3))
         } else if (o.kind === OBJ_URN) {
           g.add(kitMesh(`${sk}urn1`))
         } else {
@@ -5081,8 +5079,8 @@ export class Renderer3D {
         this.scene.add(g)
         this.objMeshes.set(o.id, g)
       }
-      // 숨은 보물은 5칸 안에 들어서야 보인다 (열린 뒤에는 금화가 흩어지니 치운다)
-      if (o.kind === OBJ_SECRET) g.visible = !o.used && !!me && Math.hypot(o.x - me.x, o.y - me.y) < 5 * 32
+      // 숨은 보물은 다가가야 드러난다 (열린 뒤에는 금화가 흩어지니 치운다)
+      if (o.kind === OBJ_SECRET) g.visible = objShown(o, me)
       if (o.used) {
         for (const c of g.children) {
           for (const l of c.children) if (l.userData.lid) l.rotation.x = Math.max(-1.75, l.rotation.x - 0.12)
@@ -5098,7 +5096,7 @@ export class Renderer3D {
           u.uA.value = busy ? 0.8 + 0.2 * Math.sin(this.t * 9) : 0.8
         }
       } else if (o.kind === OBJ_SECRET) {
-        for (const c of g.children) if (c.userData.orb) {
+        for (const c of g.children) if (c.userData.spin) {
           c.rotation.y = this.t * 3
           c.scale.setScalar(0.7 + 0.5 * Math.abs(Math.sin(this.t * 4 + o.id)))
         }
@@ -5215,11 +5213,12 @@ export class Renderer3D {
       }
     }
     for (const o of curr.objects ?? []) {
-      if (o.used || o.kind === OBJ_URN || Math.hypot(o.x - me.x, o.y - me.y) > 5 * 32) continue
+      const far = Math.hypot(o.x - me.x, o.y - me.y) / TILE
+      if (!objShown(o, me) || far > (o.kind === OBJ_SHRINE ? 5 : LABEL_SEE)) continue
       if (o.kind === OBJ_CURSED && o.v > 0) continue
       const name = o.kind === OBJ_SHRINE ? SHRINE_NAMES[o.v] : o.kind === OBJ_GOLDCHEST ? '금빛 상자' : o.kind === OBJ_CURSED ? bt('저주받은 상자') : o.kind === OBJ_SECRET ? '숨은 보물' : '상자'
       const col = o.kind === OBJ_GOLDCHEST || o.kind === OBJ_SECRET ? '#ffd86a' : o.kind === OBJ_SHRINE ? '#d8c8ff' : o.kind === OBJ_CURSED ? '#c88aff' : '#d8cfbf'
-      label(o.x, o.y, `${name} · ${F}`, col, o.kind === OBJ_SHRINE ? 1.85 : o.kind === OBJ_CURSED ? 1.4 : o.kind === OBJ_SECRET ? 0.8 : 1.3)
+      label(o.x, o.y, far > 5 ? name : `${name} · ${F}`, col, o.kind === OBJ_SHRINE ? 1.85 : o.kind === OBJ_CURSED ? 1.4 : o.kind === OBJ_SECRET ? 0.8 : 1.3)
     }
     if (l.wp) label(l.wp.x, l.wp.y, `웨이포인트 · ${F}`, '#9ac8ff')
     if (isTown(curr.curArea)) {
@@ -5901,7 +5900,7 @@ export class Renderer3D {
    * 몬스터 머리 위 체력 바 (최근 3초 안에 맞은 것만) + 궁수 조준선(예고 동안 붉은 선 — 피할 때라는 신호)
    */
   /** 1인칭 손에 든 무기 (뷰모델 — 2026-10-24): 내 몸은 숨기니 무기만 카메라 오른쪽 아래에. 근접 무기는 세워 들고 휘두른다 */
-  private viewGun: { id: string; group: THREE.Group } | null = null
+  private viewGun: { id: string; group: THREE.Group; tip: THREE.Object3D } | null = null
   private flipY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
   private dropViewGun(): void {
     if (!this.viewGun) return
@@ -5925,13 +5924,13 @@ export class Renderer3D {
     const vid = `${p.weapon}:${meat}:${p.equip?.[0]?.rarity ?? 0}`
     if (this.viewGun?.id !== vid) {
       this.dropViewGun()
-      const group = buildGun(w, 0.42, meat, p.equip?.[0]?.rarity ?? 0).group
+      const { group, tip } = buildGun(w, 0.42, meat, p.equip?.[0]?.rarity ?? 0)
       group.traverse((o) => (o.castShadow = o.receiveShadow = false))
       // 몸에 들린 크기 그대로면 눈앞에서 화면 아래를 다 가렸다. 0.6 → 0.3 · 자리도 절반(화면에 보이는 크기 · 자리는 같다):
       // 앞 0.46 + 총 길이가 몸 반지름(0.44칸)을 넘어 벽에 붙으면 총구가 벽 속에 박혔다 (2026-10-25 검토)
       group.scale.setScalar(w.melee ? 0.21 : 0.3)
       this.scene.add(group)
-      this.viewGun = { id: vid, group }
+      this.viewGun = { id: vid, group, tip }
     }
     const g = this.viewGun!.group
     g.visible = true
@@ -6637,6 +6636,38 @@ export class Renderer3D {
     }
   }
 
+  /** 이 사람의 총구 (정조준하는 나는 눈앞에 든 총의 총구) */
+  private muzzleOf(i: number, out: THREE.Vector3): THREE.Vector3 {
+    const v = this.fpsFirst && i === this.fpsPlayer ? this.viewGun : null
+    return (v?.group.visible ? v.tip : this.rigs[i].gunTip).getWorldPosition(out)
+  }
+  /** 탄마다 처음 본 때의 총구: 판정이 가는 길(몸 가운데에서 곧게)에서 총구가 벗어난 만큼 · 총구가 길의 몇 칸째인가 · rise = 정조준한 시선의 [눈높이, 기울기] */
+  private bulletFrom = new Map<number, { x: number; y: number; z: number; s0: number; rise: [number, number] | null }>()
+  private bulletMuzzle(b: Bullet, dx: number, dz: number): { x: number; y: number; z: number; s0: number; rise: [number, number] | null } {
+    let f = this.bulletFrom.get(b.id)
+    if (f) return f
+    f = { x: 0, y: 0, z: 0, s0: 0, rise: null }
+    if (this.rigs[b.owner]) {
+      const m = this.muzzleOf(b.owner, this.tmpV3)
+      const mx = m.x - b.ox * U
+      const mz = m.z - b.oy * U
+      const s0 = mx * dx + mz * dz
+      const off = Math.abs(mx * dz - mz * dx)
+      // 둘레로 뿌리는 기술처럼 총구 쪽으로 나가지 않는 탄은 몸 가운데에서
+      if (s0 > 0 && off < Math.max(0.6, s0) && off < 1.2) f = { x: mx - dx * s0, y: m.y - GUN_H, z: mz - dz * s0, s0, rise: null }
+      if (this.fpsFirst && b.owner === this.fpsPlayer) {
+        const d = this.camera.getWorldDirection(this.tmpV3)
+        f.rise = [this.camera.position.y, d.y / Math.max(0.2, Math.hypot(d.x, d.z))]
+      }
+    }
+    this.bulletFrom.set(b.id, f)
+    return f
+  }
+
+  /**
+   * 탄 줄기 (2026-12-25 사용자: "총에서 총알이 나가는 게 아니라 배에서 나가는 걸로 보여"): 판정은 몸 가운데에서 곧게 나가지만
+   * 그림은 총구에서 나와 MUZZLE_JOIN 칸에 걸쳐 그 길로 모인다. 정조준하면 시선(화면 가운데)을 따라 오르내린다
+   */
   private updateBullets(prev: GameState, curr: GameState, alpha: number): void {
     // 지난 틱 자리는 탄 객체를 그대로 가리킨다 (프레임마다 탄 수만큼 새 객체를 만들지 않는다)
     const prevById = this.bulletPrev
@@ -6645,6 +6676,8 @@ export class Renderer3D {
     const inst = this.shotInst
     const o = this.shotObj
     const C = this.streakCols
+    const head = this.shotHead
+    const tail = this.shotTail
     let n = 0
     for (const b of curr.bullets) {
       if (n + 3 > SHOT_INST) break
@@ -6660,37 +6693,44 @@ export class Renderer3D {
       const rail = w.id === 'railgun'
       const bolt = w.id === 'crossbow'
       const col = rail ? C.rail : bolt ? C.bolt : w.boom ? C.boom : w.id === 'flamer' ? C.flame : sn ? C.sniper : w.pellets > 1 ? C.shotgun : C.default
-      const len = bolt ? 0.95 : w.boom ? 0.45 : speed * U * (rail ? 4.6 : sn ? 3.4 : w.pellets > 1 ? 1.3 : 2.1)
-      const wid = rail ? 0.2 : bolt ? 0.07 : sn ? 0.14 : w.boom ? 0.34 : w.id === 'flamer' ? 0.3 : 0.1
-      const ry = -Math.atan2(dz, dx)
       const flown = Math.hypot(x - b.ox * U, z - b.oy * U)
-      // 꼬리: 총구에서 날아온 만큼(저격 9칸 · 산탄 1.2칸 · 나머지 4.5칸까지) 가늘고 옅은 빛줄 — 머리 쪽이 진하다
-      let tl = Math.min(flown, sn ? 9 : w.pellets > 1 ? 1.2 : 4.5)
-      // 1인칭(정조준): 내 총알의 눈앞 1.5칸은 비운다 — 눈 바로 아래 높이의 띠가 화면 구석에서 길게 뻗어 보였다 (2026-10-24 패치 영상)
-      const mine = this.fpsFirst && b.owner === this.fpsPlayer
-      if (mine) tl = Math.min(tl, flown - 1.5)
+      const from = this.bulletMuzzle(b, dx, dz)
+      if (flown <= from.s0 + 0.02) continue // 아직 총열 안
+      // 정조준하는 내 탄은 눈앞에서 나간다 — 멀어지는 만큼만 굵게
+      const thin = from.rise ? Math.min(1, 0.12 + flown * 0.16) : 1
+      const len = bolt ? 0.95 : w.boom ? 0.45 : speed * U * (rail ? 4.6 : sn ? 3.4 : w.pellets > 1 ? 1.3 : 2.1)
+      const wid = (rail ? 0.2 : bolt ? 0.07 : sn ? 0.14 : w.boom ? 0.34 : w.id === 'flamer' ? 0.3 : 0.1) * thin
+      const at = (s: number, out: THREE.Vector3): THREE.Vector3 => {
+        const k = Math.max(0, 1 - (s - from.s0) / MUZZLE_JOIN)
+        const y = from.rise ? Math.max(0.5, Math.min(1.7, from.rise[0] + from.rise[1] * s)) - GUN_H : 0
+        return out.set(x - dx * (flown - s) + from.x * k, GUN_H + from.y * k + y * (1 - k), z - dz * (flown - s) + from.z * k)
+      }
+      at(flown, head)
+      const lay = (back: number, wide: number, both: boolean, c: THREE.Color): void => {
+        at(Math.max(from.s0, flown - back), tail)
+        const L = head.distanceTo(tail)
+        o.position.addVectors(head, tail).multiplyScalar(0.5)
+        const ry = -Math.atan2(head.z - tail.z, head.x - tail.x)
+        const rz = Math.atan2(head.y - tail.y, Math.hypot(head.x - tail.x, head.z - tail.z))
+        // 바닥과 나란한 판 + 세로 판을 겹쳐 어느 각도에서도 보인다
+        o.scale.set(L, wide, wide)
+        for (const rx of both ? [-Math.PI / 2, 0] : [-Math.PI / 2]) {
+          o.rotation.set(rx, ry, rz)
+          o.updateMatrix()
+          inst.setMatrixAt(n, o.matrix)
+          inst.setColorAt(n++, c)
+        }
+      }
+      // 꼬리: 총구에서 날아온 만큼(저격 9칸 · 산탄 1.2칸 · 나머지 4.5칸까지) 가늘고 옅은 빛줄 — 머리 쪽이 진하다.
       // ☀ 는 보통 섞기라 나중에 적은 것이 위에 온다 — 꼬리를 먼저, 머리를 나중에. 다른 탄의 꼬리가 머리를 덮어도 티가 안 나게 ☀ 꼬리는 그 탄의 색
-      if (tl > len && !bolt) {
-        o.position.set(x - dx * tl * 0.5, GUN_H - 0.01, z - dz * tl * 0.5)
-        o.scale.set(tl, sn ? 0.055 : 0.04, 1)
-        o.rotation.set(-Math.PI / 2, ry, 0)
-        o.updateMatrix()
-        inst.setMatrixAt(n, o.matrix)
-        inst.setColorAt(n++, C.tracer ?? col)
-      }
-      if (!mine || flown > 1.5) {
-        // 머리(밝은 끝)가 탄 위치, 꼬리는 뒤로. 바닥과 나란한 판 + 세로 판을 겹쳐 어느 각도에서도 보인다
-        o.position.set(x - dx * len * 0.5, GUN_H, z - dz * len * 0.5)
-        o.scale.set(len, wid, wid)
-        o.rotation.set(-Math.PI / 2, ry, 0)
-        o.updateMatrix()
-        inst.setMatrixAt(n, o.matrix)
-        inst.setColorAt(n++, col)
-        o.rotation.set(0, ry, 0)
-        o.updateMatrix()
-        inst.setMatrixAt(n, o.matrix)
-        inst.setColorAt(n++, col)
-      }
+      const tl = Math.min(flown - from.s0, sn ? 9 : w.pellets > 1 ? 1.2 : 4.5)
+      if (tl > len && !bolt) lay(tl, (sn ? 0.055 : 0.04) * thin, false, C.tracer ?? col)
+      lay(len, wid, true, col)
+    }
+    // 사라진 탄의 총구 기록은 가끔 한꺼번에 비운다
+    if (this.bulletFrom.size > curr.bullets.length + 200) {
+      const live = new Set(curr.bullets.map((b) => b.id))
+      for (const id of this.bulletFrom.keys()) if (!live.has(id)) this.bulletFrom.delete(id)
     }
     inst.count = n
     inst.visible = n > 0

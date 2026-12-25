@@ -7,7 +7,7 @@ import { CharacterDef, Look } from '../core/characters'
 import { WEAPONS, WeaponDef } from '../core/weapons'
 import { ToonFx, bodyMat } from './toon'
 import { Bake, V3, at, ball, hoop, limb } from './bake'
-import { buildGun } from './weapon3d'
+import { Gun, buildGun } from './weapon3d'
 import { CHAR_SIZE } from './hd/charSizes'
 import { Face, charFace, charPart } from './hd/charBody'
 
@@ -18,6 +18,9 @@ const XRAY_OPACITY = 0.7
 const LEG_H = 0.14
 /** 손에 든 총의 배율 */
 const GUN_HOLD = 1.4
+/** 근접 무기를 들고 서 있을 때 날을 세우고(위로) 바깥으로 벌린 각 — 휘두를 때는 렌더러가 이만큼 되돌린다 (rig.rest) */
+const MELEE_REST: [number, number] = [0.62, 0.4]
+const GUN_REST: [number, number] = [0, 0]
 
 /** 계란 캐릭터 재질: 툰 명암 + 먹선 (2026-10-08 G8) + 림 빛 (2026-11-12 — 위에서 받는 빛의 밝은 테 · 둥근 몸에 입체가 생긴다) */
 const RIG_FX: ToonFx = { rim: 0.6 }
@@ -56,6 +59,8 @@ export interface CharacterRig {
   legL: THREE.Mesh
   legR: THREE.Mesh
   gunTip: THREE.Object3D
+  /** 쉬는 자세에서 무기를 세운 각 · 벌린 각 (근접만) */
+  rest: [number, number]
   def: CharacterDef
   weapon: WeaponDef
   /** 고기 악기의 고기 (items.ts MEATS 번호 — 철면란) */
@@ -171,56 +176,85 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
   xray.visible = false
   egg.add(xray)
 
-  // ---- 팔 + 무기 (옆구리에서 앞으로, 하나의 그룹) ----
+  // ---- 팔 + 무기 (어깨에서 앞으로, 하나의 그룹) ----
   const arms = new THREE.Group()
-  // 팔은 얼굴 아래(옷깃 높이)에서 앞으로 — 총이 입을 가리지 않게
-  const armY = -shape.half * 0.3
-  arms.position.set(0, centerY + armY, shape.at(armY) * shape.front * 0.5)
+  // 어깨는 얼굴 아래(옷깃 높이) — 목이 잘록한 몸은 어깨가 있는 데까지 내린다
+  let armY = -shape.half * 0.2
+  const chest = shape.at(-shape.half * 0.6)
+  while (shape.at(armY) < chest * 0.85 && armY > -shape.half * 0.55) armY -= shape.half * 0.05
+  const ARMS_Z = 0.1
+  arms.position.set(0, centerY + armY, ARMS_Z)
   body.add(arms)
-  const armLen = R * 0.9
-  const armR = R * 0.15
-  const gs = Math.max(0.8, R / 0.42)
-  /**
-   * 두 팔을 메시 하나로 (2026-11-12): 전에는 두 팔이 나란히 앞으로 뻗은 막대였다 — 팔꿈치를 옆으로 벌려(뒤 · 위에서 보인다)
-   * 오른손은 손잡이를, 왼손은 총열 덮개를 받친다. 겉옷이 있으면 긴소매 + 흰 소매 끝, 없으면 반소매 + 맨 팔
-   */
-  const mkArms = (melee: boolean): THREE.Mesh => {
-    const b = new Bake()
-    const rs = shape.at(armY) * 0.9
-    const long = L.coat !== undefined || L.hood !== undefined
-    for (const side of [-1, 1]) {
-      const S = V3(side * rs, 0, -R * 0.15)
-      const E = V3(side * (rs + R * 0.1), -R * 0.2, R * 0.24)
-      const rear = side < 0
-      const H = melee
-        ? V3(side * R * 0.07, -0.015, armLen * 0.55 + (rear ? 0.0 : 0.075))
-        : rear
-          ? V3(-0.012, -0.02 - 0.085 * GUN_HOLD * gs, armLen * 0.55 + 0.01)
-          : V3(0.035, -0.02 - 0.045 * GUN_HOLD * gs, armLen * 0.55 + R * 0.52)
-      b.add(ball(armR * 1.25, S.x, S.y, S.z, 1, 1, 1, 10, 8), cloth)
-      b.add(limb(S, E, armR * 1.15, armR, 10), cloth)
-      b.add(ball(armR * 1.02, E.x, E.y, E.z, 1, 1, 1, 10, 8), long ? cloth : L.skin)
-      const W = E.clone().lerp(H, 0.8)
-      b.add(limb(E, W, armR, armR * 0.86, 10), long ? cloth : L.skin)
-      if (long) b.add(limb(W, E.clone().lerp(H, 0.9), armR * 0.98, armR * 0.98, 8), L.coat !== undefined ? L.shirt : cloth, () => (L.coat !== undefined ? 0 : -0.2))
-      else b.add(at(new THREE.TorusGeometry(armR * 1.02, armR * 0.2, 5, 10), E.x, E.y, E.z, 0, side * 0.9, 0), cloth, () => -0.2)
-      // 손: 벙어리 손 + 엄지
-      b.add(ball(armR * 1.3, H.x, H.y, H.z, 1, 0.9, 1.1, 10, 8), L.skin)
-      b.add(ball(armR * 0.6, H.x - side * armR * 0.9, H.y + armR * 0.55, H.z + armR * 0.3, 1, 1, 1, 8, 6), L.skin)
+  const armR = R * 0.155
+  const rs = shape.at(armY)
+  /** 어깨 높이의 몸 겉면: 옆으로 x 인 자리의 앞쪽 z (팔 그룹 좌표) */
+  const skinZ = (x: number): number => Math.sqrt(Math.max(0, rs * rs - x * x)) * shape.front - ARMS_Z
+  const long = L.coat !== undefined || L.hood !== undefined
+  /** 팔 하나: 어깨 S → 팔꿈치(바깥 아래로 굽힌다) → 손 H. grip = 손잡이를 쥔 손(손가락이 앞을 감는다) · 아니면 밑에서 받친 손(손가락이 위로 감긴다) */
+  const addArm = (b: Bake, side: number, S: THREE.Vector3, H: THREE.Vector3, grip: boolean): void => {
+    const d = H.clone().sub(S)
+    const half = Math.max(R * 0.42, (d.length() / 2) * 1.12)
+    const pole = V3(side * 0.75, -1, -0.1)
+    pole.addScaledVector(d, -pole.dot(d) / d.lengthSq()).normalize()
+    const E = S.clone().add(H).multiplyScalar(0.5).addScaledVector(pole, Math.sqrt(half * half - d.lengthSq() / 4))
+    const skin = long ? cloth : L.skin
+    b.add(ball(armR * 1.25, S.x, S.y, S.z, 1, 1, 1, 12, 8), cloth)
+    b.add(limb(S, E, armR * 1.2, armR, 10), cloth)
+    b.add(ball(armR, E.x, E.y, E.z, 1, 1, 1, 10, 8), cloth)
+    // 반소매는 팔꿈치를 덮고 끝난다
+    if (!long) b.add(limb(E, E.clone().lerp(H, 0.22), armR * 1.06, armR * 1.16, 12), cloth, () => -0.08)
+    const W = E.clone().lerp(H, 0.78)
+    b.add(limb(E, W, armR, armR * 0.84, 10), skin)
+    if (long) b.add(limb(E.clone().lerp(H, 0.7), W, armR * 1.0, armR * 1.0, 10), L.coat !== undefined ? L.shirt : cloth, () => (L.coat !== undefined ? 0 : -0.2))
+    // 손: 손바닥 + 무기를 감아쥔 손가락 셋 + 엄지
+    const r = armR * 1.12
+    b.add(limb(W, H, armR * 0.8, r * 0.8, 8), L.skin)
+    b.add(ball(r, H.x + side * r * 0.3, H.y - (grip ? 0 : r * 0.35), H.z, 0.85, grip ? 1.1 : 0.8, 1, 12, 8), L.skin)
+    const fr = r * 0.34
+    const bone = (p: THREE.Vector3, q: THREE.Vector3): void => {
+      b.add(limb(p, q, fr, fr * 0.92, 6), L.skin, () => -0.06)
+      b.add(ball(fr, q.x, q.y, q.z, 1, 1, 1, 6, 5), L.skin, () => -0.06)
     }
+    for (const i of [-1, 0, 1]) {
+      const o = (v: THREE.Vector3): THREE.Vector3 => v.multiplyScalar(r).add(H)
+      if (grip) {
+        const y = i * 0.62 - 0.1
+        const k = o(V3(side * 0.35, y, 0.95))
+        bone(o(V3(side * 0.85, y, 0.3)), k)
+        bone(k, o(V3(-side * 0.6, y, 0.8)))
+      } else {
+        const z = i * 0.66
+        const k = o(V3(-side * 0.85, -0.25, z))
+        bone(o(V3(-side * 0.1, -0.85, z)), k)
+        bone(k, o(V3(-side * 0.85, 0.5, z)))
+      }
+    }
+    const t = grip ? [V3(side * 0.6, 0.85, -0.4), V3(-side * 0.35, 0.95, 0.35)] : [V3(side * 0.95, -0.2, -0.3), V3(side * 0.9, 0.6, 0.15)]
+    bone(t[0].multiplyScalar(r).add(H), t[1].multiplyScalar(r).add(H))
+  }
+  /**
+   * 무기를 몸에 맞춰 쥔다 (2026-12-25 — 전에는 총이 배 앞에 떠 있고 두 손은 총 밑의 공이었다): 총은 개머리판을 오른쪽 어깨 앞에 대고
+   * 오른손은 손잡이 · 왼손은 총열 덮개를 받친다. 근접 무기는 오른쪽 앞에서 날을 세워 든다. 두 팔은 메시 하나 — 무기마다 손 자리가 달라 다시 짠다
+   */
+  const hold = (w: WeaponDef, g: Gun): THREE.Mesh => {
+    const melee = !!w.melee
+    const k = melee ? 1 : GUN_HOLD
+    const x = -rs * (melee ? 0.7 : 0.86)
+    g.group.scale.setScalar(k)
+    g.group.rotation.set(melee ? -MELEE_REST[0] : 0, melee ? -MELEE_REST[1] : 0.05, 0)
+    g.group.position.set(x, melee ? -R * 0.3 : R * 0.04, melee ? skinZ(x) + R * 0.42 : Math.max(skinZ(x) - R * 0.3 - g.back * k, skinZ(x) + R * 0.2))
+    g.group.updateMatrix()
+    const b = new Bake()
+    addArm(b, -1, V3(-rs * 0.93, 0, -ARMS_Z), g.grip.clone().applyMatrix4(g.group.matrix), true)
+    const SL = V3(rs * 0.8, 0, skinZ(rs * 0.8) - R * 0.06)
+    addArm(b, 1, SL, g.fore ? g.fore.clone().applyMatrix4(g.group.matrix) : V3(rs * 0.72, -R * 0.42, skinZ(rs * 0.72) + R * 0.3), melee || !g.fore)
+    arms.add(g.group)
     return b.mesh(rigM)
   }
   const weapon = WEAPONS[def.weapon]
-  let armsMesh = mkArms(!!weapon.melee)
-  arms.add(armsMesh)
-  // 총은 몸에 비해 작아 모양이 안 보였다 — 손에 든 총만 키운다 (근접 무기는 이미 크다 · 1인칭 손 총은 따로 · 2026-10-24)
-  const hold = (w: WeaponDef, gg: THREE.Group) => {
-    gg.position.set(0.02, -0.02, armLen * 0.55)
-    if (!w.melee) gg.scale.setScalar(GUN_HOLD)
-    arms.add(gg)
-  }
   let gun = buildGun(weapon, R)
-  hold(weapon, gun.group)
+  let armsMesh = hold(weapon, gun)
+  arms.add(armsMesh)
 
   // ---- 투구 · 갑옷 등급 장식 (끼면 겉모습에 드러난다) ----
   let gear: THREE.Group | null = null
@@ -239,7 +273,7 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
     )
   }
   const rig: CharacterRig = {
-    root, body, head, arms, legL, legR, gunTip: gun.tip, def, weapon, meat: 0, rarity: 0, height, centerY, xray,
+    root, body, head, arms, legL, legR, gunTip: gun.tip, rest: weapon.melee ? MELEE_REST : GUN_REST, def, weapon, meat: 0, rarity: 0, height, centerY, xray,
     stride: Math.max(0.7, Math.min(1.55, legStretch)),
     flashMats,
     setFlash(k: number, tint = 0xffffff) {
@@ -251,20 +285,17 @@ export function buildCharacter(def: CharacterDef): CharacterRig {
       arms.remove(gun.group)
       dropGroup(gun.group)
       gun = buildGun(w, R, meat, rarity)
-      hold(w, gun.group)
-      if (!!w.melee !== !!rig.weapon.melee) {
-        // 근접 ↔ 총: 손 자리가 다르다
-        arms.remove(armsMesh)
-        const oldArms = armsMesh.geometry
-        laterDispose(() => oldArms.dispose())
-        armsMesh = mkArms(!!w.melee)
-        arms.add(armsMesh)
-        if (xray.visible) markStencil(armsMesh)
-      }
+      arms.remove(armsMesh)
+      const oldArms = armsMesh.geometry
+      laterDispose(() => oldArms.dispose())
+      armsMesh = hold(w, gun)
+      arms.add(armsMesh)
+      if (xray.visible) markStencil(armsMesh)
       if (xray.visible) markStencil(gun.group)
       // 쓰러져 흐려지는 중에 바뀐 무기도 같은 짙기로
       if (rigM.opacity < 1) setRigOpacity(rig, rigM.opacity)
       rig.gunTip = gun.tip
+      rig.rest = w.melee ? MELEE_REST : GUN_REST
       rig.weapon = w
       rig.meat = meat
       rig.rarity = rarity

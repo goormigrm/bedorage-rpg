@@ -21,28 +21,32 @@ interface Look {
   hit?: number
   /** 옆으로 눕히는 각 (판 · 악기의 앞면이 위를 보게) */
   roll?: number
+  /** 오른손 자리 [z%, 높이] — 손잡이 */
+  grip: [number, number]
+  /** 왼손 자리 [z%, 높이] — 총열 덮개 · 긴 자루. 없으면 한 손 무기 */
+  fore?: [number, number]
 }
 const FLAT = Math.PI / 2
 const LOOK: Record<WeaponDef['id'], Look> = {
-  rifle: { kit: 'w_rifle', z: [-43, 99], y: 1.2 },
-  crossbow: { kit: 'w_crossbow', z: [-39, 99], y: 1 },
-  smg: { kit: 'w_smg', z: [-38, 88], y: 1 },
-  flamer: { kit: 'w_flamer', z: [-22, 88], y: 0 },
-  shotgun: { kit: 'w_shotgun', z: [-46, 94], y: 2 },
-  doublebarrel: { kit: 'w_doublebarrel', z: [-46, 96], y: 1.4 },
-  sniper: { kit: 'w_sniper', z: [-48, 107], y: 1 },
-  railgun: { kit: 'w_railgun', z: [-39, 97], y: 1 },
-  mg: { kit: 'w_mg', z: [-40, 98], y: 1 },
-  launcher: { kit: 'w_launcher', z: [-36, 87], y: 1 },
+  rifle: { kit: 'w_rifle', z: [-43, 99], y: 1.2, grip: [1, -6], fore: [42, -1.5] },
+  crossbow: { kit: 'w_crossbow', z: [-39, 99], y: 1, grip: [-4, -1.5], fore: [36, -3.5] },
+  smg: { kit: 'w_smg', z: [-38, 88], y: 1, grip: [7, -6], fore: [52, -1] },
+  flamer: { kit: 'w_flamer', z: [-22, 88], y: 0, grip: [-9, -8], fore: [33, -4] },
+  shotgun: { kit: 'w_shotgun', z: [-46, 94], y: 2, grip: [-4, -2], fore: [42, -1.5] },
+  doublebarrel: { kit: 'w_doublebarrel', z: [-46, 96], y: 1.4, grip: [-7, -1.5], fore: [36, -2.5] },
+  sniper: { kit: 'w_sniper', z: [-48, 107], y: 1, grip: [-5, -3], fore: [40, -2.5] },
+  railgun: { kit: 'w_railgun', z: [-39, 97], y: 1, grip: [-16, -3.5], fore: [44, -3] },
+  mg: { kit: 'w_mg', z: [-40, 98], y: 1, grip: [-7, -5], fore: [50, -2.5] },
+  launcher: { kit: 'w_launcher', z: [-36, 87], y: 1, grip: [1, -9], fore: [50, -2.5] },
   // 물러난 계열 (옛 세이브의 아이템)
-  pistol: { kit: 'w_smg', z: [-20, 66], y: 2.6 },
-  revolver: { kit: 'w_smg', z: [-20, 74], y: 2 },
-  pan: { kit: 'w_pan', z: [-6, 116], y: 1.2, hit: 70, roll: FLAT },
-  wok: { kit: 'w_wok', z: [-6, 152], y: 1.2, hit: 100, roll: FLAT },
-  violin: { kit: 'w_violin', z: [-28, 180], y: 1, hit: 115, roll: FLAT },
-  cello: { kit: 'w_violin', z: [-38, 245], y: 1, hit: 155, roll: FLAT },
-  rapier: { kit: 'w_rapier', z: [-22, 224], y: 1 },
-  katana: { kit: 'w_katana', z: [-24, 248], y: 1 },
+  pistol: { kit: 'w_smg', z: [-20, 66], y: 2.6, grip: [11, -3], fore: [42, 1] },
+  revolver: { kit: 'w_smg', z: [-20, 74], y: 2, grip: [14, -3], fore: [46, 0.5] },
+  pan: { kit: 'w_pan', z: [-6, 116], y: 1.2, hit: 70, roll: FLAT, grip: [14, 1] },
+  wok: { kit: 'w_wok', z: [-6, 152], y: 1.2, hit: 100, roll: FLAT, grip: [12, 1], fore: [32, 1] },
+  violin: { kit: 'w_violin', z: [-28, 180], y: 1, hit: 115, roll: FLAT, grip: [2, 0], fore: [22, 0] },
+  cello: { kit: 'w_violin', z: [-38, 245], y: 1, hit: 155, roll: FLAT, grip: [2, 0], fore: [30, 0] },
+  rapier: { kit: 'w_rapier', z: [-22, 224], y: 1, grip: [-6, 0] },
+  katana: { kit: 'w_katana', z: [-24, 248], y: 1, grip: [-10, 0], fore: [16, 0] },
 }
 /** 고기 악기의 고기 (items.ts MEATS 순서): 소고기 · 닭고기 · 오리고기 */
 const MEAT = ['w_violin', 'w_violin_c', 'w_violin_d']
@@ -89,8 +93,18 @@ export function itemMesh(kit: string, rarity: number): THREE.Mesh {
   return m
 }
 
+export interface Gun {
+  group: THREE.Group
+  /** 총구 (근접 = 때리는 자리) */
+  tip: THREE.Object3D
+  /** 오른손 · 왼손 자리와 개머리판 끝(z) — 무기 좌표 */
+  grip: THREE.Vector3
+  fore?: THREE.Vector3
+  back: number
+}
+
 /** rarity = 낀 무기 아이템의 등급(없으면 0 — 장식 없음). 도형 · 그림은 같이 쓴다(userData.sharedGeo — 지우지 않는다) · 재질만 무기마다 */
-export function buildGun(w: WeaponDef, R: number, meat = 0, rarity = 0): { group: THREE.Group; tip: THREE.Object3D } {
+export function buildGun(w: WeaponDef, R: number, meat = 0, rarity = 0): Gun {
   const s = Math.max(0.8, R / 0.42)
   const L = (0.26 + w.length / 120) * s
   const u = 0.01 * s
@@ -114,5 +128,6 @@ export function buildGun(w: WeaponDef, R: number, meat = 0, rarity = 0): { group
   const tip = new THREE.Object3D()
   tip.position.set(0, look.y * u, ((look.hit ?? look.z[1]) / 100) * L + 0.02)
   group.add(mesh, tip)
-  return { group, tip }
+  const hand = ([z, y]: [number, number]): THREE.Vector3 => new THREE.Vector3(0, y * u, (z / 100) * L)
+  return { group, tip, grip: hand(look.grip), fore: look.fore && hand(look.fore), back: (look.z[0] / 100) * L }
 }

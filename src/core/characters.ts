@@ -13,9 +13,7 @@ export interface Look {
   sideColor?: number
   /** 정수리 장식: 'star' = 흰 별 (철면수심 마스코트) */
   crown?: 'star'
-  glasses: 'none' | 'rect' | 'round' | 'sunglasses'
-  /** 선글라스 렌즈 색 */
-  lensColor?: number
+  glasses: 'none' | 'rect' | 'round'
   beard: 'none' | 'stubble' | 'goatee' | 'full' | 'mustache'
   /** 모자 챙·라벨 색 (extra: 'cap' 일 때) */
   capBand?: number
@@ -56,12 +54,6 @@ export interface Look {
   hood?: number
   /** 바지 색 (기본 남색) */
   pants?: number
-  /** 모자 앞 핀 색 (extra: 'cap') */
-  capPin?: number
-  /** 동물 아바타. cat = 고양이 귀·주둥이·수염 (옥냥이) */
-  animal?: 'cat'
-  /** 동물 털 색 (귀 바깥). 없으면 skin */
-  furColor?: number
   /** 가로 폭 배율 (기본 1). 낮을수록 마른 몸 */
   slim?: number
   /**
@@ -132,7 +124,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     bodyColor: 0xff5a36, accentColor: 0x1e1e1e,
     look: {
       // 철면수심 공식 마스코트: 빨간 얼굴, 삐죽삐죽한 검은 머리 + 정수리 흰 별, 회색 옆머리, 반쯤 감은 눈, 쭉 내민 입술, 큰 귀
-      skin: 0xd6432b, hair: 'spiky', hairColor: 0x161413, sideColor: 0x9c9c9c, crown: 'star',
+      skin: 0xc9503f, hair: 'spiky', hairColor: 0x161413, sideColor: 0x9c9c9c, crown: 'star',
       glasses: 'none', beard: 'none', eyes: 'lidded', brows: 'arched', mouth: 'pout', earScale: 1.9,
       faceShape: 'jowl', nose: 'wide', lipColor: 0xb8342a,
       shirt: 0x1e1e1e, headScale: 1.2, bodyScale: 1.35, tall: 0.82, extra: 'none',
@@ -146,21 +138,21 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     bodyColor: 0xf5c542, accentColor: 0x7a1a2e,
     look: {
       // 침착맨 유튜브 배너/아바타 캐릭터: 노란 얼굴, 자주색 야구모자 + 흰 챙 + "침착" 라벨, 굵은 눈썹, 콧수염 + 점박이 수염, 빨간 입술, 흰 티
-      skin: 0xf2a41e, hair: 'short', hairColor: 0x161413, glasses: 'none', beard: 'mustache',
+      skin: 0xebd079, hair: 'short', hairColor: 0x161413, glasses: 'none', beard: 'mustache',
       eyes: 'sharp', brows: 'thick', mouth: 'thick', lipColor: 0xc0392b, shirt: 0xe9e9e2,
       headScale: 1.0, bodyScale: 1.0, tall: 1.23, extra: 'cap', capBand: 0xf4f4f0, capText: '침착', earScale: 1.2,
     },
   },
   dangun: {
-    id: 'dangun', name: '단군란', basedOn: '단군', tagline: '무대 위의 게임 캐스터. 물방울 재킷과 동그란 안경, 마이크는 놓지 않는다.',
+    id: 'dangun', name: '단군란', basedOn: '단군', tagline: '무대 위의 게임 캐스터. 물방울 재킷에 부스스한 앞머리, 무심한 얼굴로 마이크는 놓지 않는다.',
     prominence: 3, role: 'dps',
     // 2026-09-20 사용자: 권총 계열을 없애고 SMG 로 (재장전이 없어 권총과 SMG 가 같게 느껴진다). 소음기는 캐릭터 특성으로 남는다
     maxHp: 200, speed: 3.6, weapon: 'smg', dashCooldown: 35,
     passiveName: '중계', passiveDesc: '가장 빠른 발.\n안 보이는 곳에서 누가 쏘면 그 자리가 잠깐 표시돼, 미리 피하거나 덮칠 수 있습니다.\n소음기 SMG: 발소리가 안 나고 총소리도 거의 안 들려 무리를 깨우지 않고 다가갑니다.',
     bodyColor: 0x7ee0a0, accentColor: 0x2f56b8,
     look: {
-      skin: 0xf1c8a4, hair: 'bowl', hairColor: 0x161413, glasses: 'sunglasses', lensColor: 0x2d5bd6, beard: 'none',
-      eyes: 'normal', brows: 'normal', mouth: 'sing', shirt: 0xf6f6f2, coat: 0x2f56b8, coatDots: 0xffffff, bowTie: 0xf6f6f2,
+      skin: 0xf0ccb1, hair: 'bowl', hairColor: 0x161413, glasses: 'none', beard: 'none',
+      eyes: 'calm', brows: 'thick', mouth: 'flat', shirt: 0xf6f6f2, coat: 0x2f56b8, coatDots: 0xffffff, bowTie: 0xf6f6f2,
       headScale: 1.0, bodyScale: 0.85, tall: 0.93, extra: 'mic',
     },
   },
@@ -175,7 +167,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     look: {
       // 실제 사진 기준: 검은 짧은 머리 + 옆으로 넘긴 앞머리, 얇은 검은 사각 안경, 이 드러나는 웃음, 턱 수염 자국,
       // 남색 V넥 스크럽(안에 검은 티) + 노란 명찰. 둥글고 넉넉한 얼굴
-      skin: 0xf1caa6, hair: 'fringe', hairColor: 0x161413, glasses: 'rect', beard: 'stubble',
+      skin: 0xf6b17c, hair: 'fringe', hairColor: 0x161413, glasses: 'rect', beard: 'stubble',
       eyes: 'happy', brows: 'normal', mouth: 'grin', shirt: 0x2b3c86, neck: 'v', undershirt: 0x1c1c1c, badge: 0xf2d16b,
       headScale: 1.45, bodyScale: 1.3, tall: 0.82, extra: 'none', earScale: 1.1,
     },
@@ -187,7 +179,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     passiveName: '빛남', passiveDesc: '너무 빛나서 가까이 온 상대는 눈이 부셔 더 아프게 맞습니다.\n그 빛으로 곁의 동료를 치유하는 힐러. SMG를 들고 붙을수록 강합니다.',
     bodyColor: 0xc48cff, accentColor: 0x243a5e,
     look: {
-      skin: 0xf0c49c, hair: 'none', hairColor: 0x2a2320, glasses: 'none', beard: 'goatee',
+      skin: 0xe7baa3, hair: 'none', hairColor: 0x2a2320, glasses: 'none', beard: 'goatee',
       eyes: 'squint', brows: 'normal', mouth: 'thick', shirt: 0x243a5e,
       headScale: 1.05, bodyScale: 1.1, tall: 0.96, extra: 'none',
     },
@@ -201,14 +193,14 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     bodyColor: 0xffb08a, accentColor: 0x2f4a7d,
     look: {
       // 사진: 이마를 덮는 검은 앞머리, 맑은 피부, 남색 정장 + 흰 셔츠 + 남색 패턴 넥타이
-      skin: 0xf9dfc9, hair: 'fringe', hairColor: 0x120f0e, glasses: 'none', beard: 'none',
+      skin: 0xe6c3a8, hair: 'fringe', hairColor: 0x120f0e, glasses: 'none', beard: 'none',
       eyes: 'calm', brows: 'normal', mouth: 'smile',
       shirt: 0xf4f4f0, coat: 0x1b2438, tie: 0x2f4a7d,
       pants: 0x1b2438, headScale: 0.95, bodyScale: 0.95, slim: 0.9, tall: 1.21, extra: 'none',
     },
   },
   giyeol: {
-    id: 'giyeol', name: '기열란', basedOn: '기열킹', tagline: '뇌절의 왕. 입을 크게 벌리고 달려든다.',
+    id: 'giyeol', name: '기열란', basedOn: '기열킹', tagline: '뇌절의 왕. 검은 정장에 빨간 넥타이, 억울한 얼굴로 달려든다.',
     // 2026-09-19 사용자: 탱커 → 딜러. 고함의 도발 · 피해 감소를 빼고, 던전 고함이 뇌절을 쌓는다(skills.ts)
     prominence: 7, role: 'dps',
     // 2026-09-05 SMG → 소총. 연속 명중 패시브인데 SMG 는 애초에 잘 안 맞아 특성과 어긋났다
@@ -218,9 +210,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     passiveName: '뇌절', passiveDesc: '연달아 맞힐수록 한 발 한 발이 점점 아파집니다. 빗나가면 조금 식습니다.\n시끄러운 딜러 — 고함으로 밀쳐 내며 맞힌 만큼 뇌절을 단숨에 쌓고 몰아칩니다.',
     bodyColor: 0xff5f5f, accentColor: 0xd42b2b,
     look: {
-      // 사진: 갈색 짧은 머리, 크게 벌린 입, 검은 정장 + 흰 셔츠 + 빨간 넥타이
-      skin: 0xf6cfae, hair: 'short', hairColor: 0x4a3524, glasses: 'none', beard: 'none',
-      eyes: 'happy', brows: 'thick', mouth: 'shout',
+      // 사진: 눈썹까지 내린 숱 많은 검은 앞머리, 하얗고 긴 얼굴, 도톰한 입술, 억울한 듯 순한 표정, 검은 정장 + 흰 셔츠 + 빨간 넥타이 (2026-12-25 다시 만듦)
+      skin: 0xf3ddcb, hair: 'fringe', hairColor: 0x14100e, glasses: 'none', beard: 'none',
+      eyes: 'calm', brows: 'normal', mouth: 'smile',
       shirt: 0xf4f4f0, coat: 0x17171a, tie: 0xd42b2b,
       pants: 0x17171a, headScale: 1.05, bodyScale: 1.05, tall: 1.24, extra: 'none',
     },
@@ -237,24 +229,24 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     look: {
       // 사진: 노랗게 물들인 버섯머리(바가지), 통통한 볼, 가늘게 뜬 눈, 옅은 미소, 하늘색 후드티
       // 2026-09-20 "키는 작지만 뚱뚱하고 귀여운" 쪽으로 — 가로 폭을 키웠다(slim 1.14)
-      skin: 0xf6d6ba, hair: 'bowl', hairColor: 0xe6c568, glasses: 'none', beard: 'none',
+      skin: 0xfad5b8, hair: 'bowl', hairColor: 0xe6c568, glasses: 'none', beard: 'none',
       eyes: 'squint', brows: 'normal', mouth: 'smile',
       shirt: 0x8fb4d9, hood: 0x7fa4c9,
       pants: 0x3b4a63, headScale: 1.15, bodyScale: 1.12, slim: 1.14, tall: 0.79, extra: 'none',
     },
   },
   oknyang: {
-    id: 'oknyang', name: '옥냥란', basedOn: '옥냥이', tagline: '주황 고양이. 눈을 감고 웃지만 저격은 정확하다.',
+    id: 'oknyang', name: '옥냥란', basedOn: '옥냥이', tagline: '바가지 앞머리에 동그란 안경, 하얀 헤드셋. 순하게 웃지만 저격은 정확하다.',
     prominence: 9, role: 'dps',
     maxHp: 200, speed: 3.0, weapon: 'sniper', dashCooldown: 55,
     passiveName: '냉정', passiveDesc: '정조준(우클릭)하면서도 평소처럼 걷습니다.\n저격총: 멀리서 크게 한 발 — 탄이 하나를 더 꿰뚫고 멀리 밀칩니다.',
     bodyColor: 0xf5854a, accentColor: 0xf0a83c,
     look: {
-      // 아바타: 주황 고양이, 흰 얼굴 무늬, 감은 눈 웃음, 혀 내민 큰 입, 노란 후드
-      skin: 0xf5854a, animal: 'cat', furColor: 0xdd6428, hair: 'none', hairColor: 0xdd6428,
-      glasses: 'none', beard: 'none', eyes: 'happy', brows: 'none', mouth: 'grin',
-      shirt: 0xf0a83c, hood: 0xe09526,
-      pants: 0xc07a1e, headScale: 1.12, bodyScale: 1.0, tall: 0.96, earScale: 1, extra: 'none',
+      // 사진 (2026-12-25 사용자: "고양이가 아닌 실제 인물의 얼굴로"): 눈썹까지 덮는 바가지 앞머리, 동그란 안경, 하얀 헤드셋, 통통한 볼, 순한 웃음. 노란 후드는 아바타 그대로
+      skin: 0xfde4cd, hair: 'bowl', hairColor: 0x14100e,
+      glasses: 'round', beard: 'none', eyes: 'calm', brows: 'normal', mouth: 'grin',
+      shirt: 0xe2a344, hood: 0xe2a344,
+      pants: 0x2c3242, headScale: 1.12, bodyScale: 1.0, tall: 0.96, earScale: 1, extra: 'none',
     },
   },
   tongdak: {
@@ -265,7 +257,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     bodyColor: 0xff8fa3, accentColor: 0xd83c4a,
     look: {
       // 사진: 검은 단발, 옅은 미소, 빨강·하늘 굵은 줄무늬 스웨터
-      skin: 0xf9e2ce, hair: 'bob', hairColor: 0x14100e, glasses: 'none', beard: 'none',
+      skin: 0xf4bfab, hair: 'bob', hairColor: 0x14100e, glasses: 'none', beard: 'none',
       eyes: 'happy', brows: 'normal', mouth: 'smile',
       shirt: 0xd83c4a, stripe: 0x8fc7e8,
       pants: 0x22242c, headScale: 1.0, bodyScale: 1.0, tall: 0.94, extra: 'none',
@@ -281,14 +273,14 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     bodyColor: 0xe8e2d4, accentColor: 0x1c1c1f,
     look: {
       // 사진: 검은 가죽 라이더 재킷 + 크림 셔츠 + 진청 데님. 아주 마르고 길다
-      skin: 0xf7dcc4, hair: 'fringe', hairColor: 0x14100e, glasses: 'none', beard: 'none',
+      skin: 0xebc0a3, hair: 'fringe', hairColor: 0x14100e, glasses: 'none', beard: 'none',
       eyes: 'sharp', brows: 'normal', mouth: 'flat',
       shirt: 0xefe7d6, coat: 0x1c1c1f,
       pants: 0x27354f, headScale: 0.9, bodyScale: 0.8, slim: 0.78, tall: 1.62, extra: 'none',
     },
   },
   seungwoo: {
-    id: 'seungwoo', name: '승빠란', basedOn: '승우아빠', tagline: '검은 모자에 파란 앞치마. 후라이팬으로 총알을 막고 후려친다.',
+    id: 'seungwoo', name: '승빠란', basedOn: '승우아빠', tagline: '앞을 세운 짧은 머리에 검은 줄무늬 앞치마. 후라이팬으로 총알을 막고 후려친다.',
     prominence: 12, role: 'tank',
     // 2026-09-05 체력 260 → 220, 후라이팬 피해 80 → 62 → 55 → 45, 막기 50% → 40% → 25%, 대신 기력 통 100 → 150 (오픈 베타 제보: 숨었다 나타나면 총이 대응을 못 한다)
     maxHp: 220, speed: 3.7, weapon: 'pan', dashCooldown: 20, staminaMax: 150,
@@ -296,12 +288,12 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     skipBotBalance: true, // 봇이 근접 운용을 못 해 표가 실제와 반대로 나온다 → tools/melee.ts 로 본다
     bodyColor: 0x5aa9ff, accentColor: 0x16161a,
     look: {
-      // 사진: 검은 볼캡(작은 빨간 핀), 검은 티, 파란 앞치마, 짧은 머리, 옅은 수염
-      skin: 0xf2cdae, hair: 'buzz', hairColor: 0x171412, glasses: 'none', beard: 'stubble',
-      eyes: 'calm', brows: 'normal', mouth: 'flat',
-      shirt: 0x1a1a1c, apron: 0x2f5c99,
+      // 사용자가 준 채널 그림 (2026-12-25): 앞이 뾰족하게 선 짧은 머리, 갸름한 얼굴 · 큰 귀 · 짙은 눈썹, 이가 보이는 웃음, 수염 없음, 남색 티 + 검은 줄무늬 앞치마
+      skin: 0xf9cba9, hair: 'short', hairColor: 0x171412, glasses: 'none', beard: 'none',
+      eyes: 'calm', brows: 'thick', mouth: 'smile',
+      shirt: 0x1c2036, apron: 0x2b2c2e,
       pants: 0x2a2a30, headScale: 1.05, bodyScale: 1.12, tall: 0.95,
-      extra: 'cap', capBand: 0x16161a, capPin: 0xd63a3a,
+      extra: 'none',
     },
   },
 }

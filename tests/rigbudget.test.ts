@@ -41,6 +41,10 @@ describe('캐릭터 · 무기 메시 수', () => {
         expect(ms.length, `${w.id} ${r}`).toBeLessThanOrEqual(3)
         expect(ms.length).toBeGreaterThan(0)
         expect(b.tip.position.z, w.id).toBeGreaterThan(0.1)
+        // 손 자리 (2026-12-25): 총은 두 손으로 — 오른손은 개머리와 총구 사이, 왼손은 그 앞
+        expect(b.grip.z, w.id).toBeGreaterThanOrEqual(b.back)
+        expect(b.grip.z, w.id).toBeLessThan(b.tip.position.z)
+        if (b.fore && !w.melee) expect(b.fore.z, w.id).toBeGreaterThanOrEqual(b.grip.z)
       }
     }
   })

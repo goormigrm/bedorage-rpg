@@ -57,7 +57,7 @@ export function beam(color: number, solid: boolean, r: number, h: number): THREE
   float f = pow( abs( dot( normalize( vN ), normalize( vV ) ) ), 2.0 );
   float n = vn( vec2( vU.x * 14.0, vU.y * 2.5 - uT * 0.8 ) );
   float al = pow( 1.0 - vU.y, 1.8 ) * f * ( 0.45 + 0.75 * n );
-  gl_FragColor = vec4( uC * mix( 1.4, 1.0, uSolid ), al * uA );
+  gl_FragColor = vec4( uC * mix( 1.4, 1.0, uSolid ), min( 1.0, al * uA ) );
   #include <colorspace_fragment>
 }`,
     }),

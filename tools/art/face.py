@@ -21,7 +21,7 @@ FONT = os.environ.get('KFONT', '/usr/share/fonts/truetype/nanum/NanumGothicBold.
 KEEP = 'Keep everything else exactly the same: same egg body, same hair or hat, same clothes, same colors, same position, same size, same flat lighting, same plain background.'
 BASE = 'This is a flat unlit front view texture of a 3D egg mascot. Clean it up: {} Everything else stays exactly the same: same silhouette, same position, same size, same proportions, same colors, same flat even unlit coloring, plain light gray background, no shading, no shadow.'
 FACE = {
-    'blink': 'Edit this image: the character is blinking, both eyes fully closed as simple gentle curved eyelid lines in skin color. ' + KEEP,
+    'blink': 'Edit this image: the character is blinking, both eyes fully closed as simple gentle curved eyelid lines in skin color. Only the eyelids change: the mouth keeps exactly the same smile and the eyebrows stay the same. ' + KEEP,
     'fire': 'Edit this image: the character has a fierce determined battle expression, eyebrows angled down in a V shape, focused narrowed eyes, clenched teeth showing. ' + KEEP,
     'hurt': 'Edit this image: the character is in pain, eyes squeezed tightly shut in a wince like > <, eyebrows raised in the middle, mouth open in an "ouch" grimace. ' + KEEP,
     'down': 'Edit this image: the character is knocked out, both eyes are bold black X marks, mouth open with the tongue hanging out. ' + KEEP,
@@ -125,6 +125,20 @@ for n in names:
             subprocess.run([sys.executable, f'{HERE}/art.py', 'img', ep, prompt, *[x for r in refs for x in ('--ref', r)], '--seed', str(C[n].get('fseed', 1))], check=True)
         return Image.open(ep).convert('RGB').resize((N, N), Image.LANCZOS)
     big = np.asarray(tex.resize((2048, 2048), Image.LANCZOS), np.float64) / 255
+    # 뒤통수처럼 정면 그림이 닿지 않는 곳의 얼룩: chars.json 의 back = [{y: [아래, 위](키의 비율), from: 얼룩 색, tol: 이만큼 비슷하면, to: 바꿀 색, nz: 앞면까지면 2, dots: 그 자리에 찍을 물방울 색}]
+    for q in C[n].get('back', []):
+        at = back(2048)[0]; y = 1 - (at[..., 1] - S[:, 1].min()) / np.ptp(S[:, 1]); rgb = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
+        m = (at[..., 3] < q.get('nz', 0.6)) & (y > q['y'][0]) & (y < q['y'][1]) & (np.abs(big - rgb(q['from'])).max(-1) < q['tol'])
+        m = gaussian_filter(binary_dilation(m, iterations=2).astype(float), 1.5)[..., None]
+        big = big * (1 - m) + rgb(q['to']) * m
+        if 'dots' in q:  # 옆 · 뒤의 뭉갠 물방울을 고르게 다시: 높이 줄마다 둘레를 나눠 엇갈려 찍는다
+            H = np.ptp(P[:, 1]); X, Y, Z = (at[..., 0] - N / 2) / k, (N / 2 - at[..., 1]) / k, at[..., 2]
+            row = np.round(Y / (0.075 * H)).astype(int); R = np.hypot(X, Z); cnt = np.ones(R.shape)
+            for j in np.unique(row[m[..., 0] > 0.5]): on = (row == j) & (m[..., 0] > 0.5); cnt[on] = max(4, round(2 * np.pi * np.median(R[on]) / (0.1 * H)))
+            t = np.arctan2(X, Z) / (2 * np.pi) * cnt + (row % 2) / 2
+            d = np.hypot((t - np.round(t)) / cnt * 2 * np.pi * R, Y - row * 0.075 * H)
+            s = np.clip((0.018 * H - d) / (0.004 * H) + 0.5, 0, 1)[..., None] * m
+            big = big * (1 - s) + rgb(q['dots']) * s
     save = lambda a, p: Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(p)
     f0 = view(big); save(f0, f'{SRC}/{n}_raw.png')
     e = draw('clean', BASE.format(C[n]['base']), [f'{SRC}/{n}_raw.png']) if 'base' in C[n] else Image.open(f'{SRC}/{n}_raw.png')

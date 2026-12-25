@@ -52,7 +52,7 @@ def fit(im, size, pad=0.04, top=None):
 
 # 이야기 그림의 주인공 넷: 바탕 그림 한 장씩 + 생김새를 글로도 적어야 서로 섞이지 않는다
 CREW = ['cheolmyeon', 'chim', 'dangun', 'oknyang']
-CREW_TEXT = 'these four different egg shaped cartoon characters, each looking exactly like its own reference image: (1) a red egg with tall spiky black hair with one white star, big ears, sleepy eyes and a black shirt, (2) a warm yellow egg with a maroon baseball cap, wavy black hair at the sides, a thin black mustache, stubble and a plain white t-shirt, (3) a peach egg with fluffy messy black hair, big round black glasses and a blue polka dot jacket with a white bow tie, (4) an orange and white cat egg with a black headset, happy closed eyes and a yellow hoodie, all four'
+CREW_TEXT = 'these four different egg shaped cartoon characters, each looking exactly like its own reference image: (1) a red egg with tall spiky black hair with one white star, big ears, sleepy eyes and a black shirt, (2) a warm yellow egg with a maroon baseball cap, wavy black hair at the sides, a thin black mustache, stubble and a plain white t-shirt, (3) a fair skinned egg with a slim face, fluffy messy black hair with thick bangs, narrow sleepy eyes, no glasses and a blue polka dot jacket with a white bow tie, (4) a fair skinned egg with straight black bowl cut bangs, round glasses with a thin dark frame and clear lenses, a white over-ear headset and a golden orange hoodie, all four'
 WHO = {'crew': (CREW, CREW_TEXT), 'npc_elder': (['npc_elder'], 'the egg shaped cartoon grandfather exactly like the reference image, with a round egg body and no neck,'), 'npc_momo': (['npc_momo'], 'the egg shaped cartoon park guide girl exactly like the reference image, with a round egg body and no neck,')}
 
 

@@ -28,11 +28,14 @@
   "keep": "thin black mustache and the dotted chin stubble, do not add glasses, do not add a bigger beard"
  },
  "dangun": {
-  "seed": 32,
-  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, soft full cheeks and light peach skin, short fluffy tousled black hair with choppy uneven bangs like a thick cap, big round black framed glasses with clear pale sky blue lenses, behind them two simple small friendly black dot eyes, soft straight black eyebrows, small round nose, happy open talking smile, cobalt blue show jacket with white polka dots, white shirt, white bow tie",
-  "h": 0.88,
-  "base": "redraw both eyes behind the glasses as friendly smiling eyes with a white eyeball, a big dark brown pupil and a white highlight, make the lenses transparent with only a faint sky blue tint, remove the white marks under the glasses and draw a small round nose and a cheerful open smile with white upper teeth, turn the white shape at the neck into a clean white bow tie with grey fold lines, make the jacket bright cobalt blue with perfectly round clean white polka dots, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
-  "keep": "big round black framed glasses with pale blue lenses"
+  "seed": 201,
+  "p": "tall narrow slender egg shape, smooth one piece egg with no arms, no shoulders, calm adult Korean man, long slim oval face with slim flat cheeks, light warm fair skin, small round ears, voluminous fluffy messy black men's hair with a thick soft wavy bang covering the forehead down to just above the eyebrows, thick soft nearly straight black eyebrows, narrow sleepy single eyelid eyes with dark brown pupils, straight medium nose, full soft natural lips closed in a slight pout, deadpan calm expression, clean shaven, no glasses, cobalt blue show jacket with white polka dots, white shirt, white bow tie",
+  "h": 1.06,
+  "base": "redraw both eyes as clean symmetrical narrow sleepy single eyelid eyes with dark brown pupils looking calmly forward, no glasses; thick soft nearly straight black eyebrows; small straight nose; full soft natural closed lips in a muted peach brown color only slightly darker than the skin, no lipstick, relaxed neutral straight mouth, corners not turned down; one even fair peach beige skin color without any blush; bright cobalt blue jacket with perfectly round clean white polka dots; clean white shirt and white bow tie with grey fold lines; add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
+  "back": [{ "y": [0, 0.37], "from": "#808080", "tol": 9, "to": "#1d3e64", "nz": 0.3, "dots": "#d8d8d8" }],
+  "fseed": 3,
+  "eyes": "narrow sleepy natural eyes",
+  "note": "그림 32 · uwon 52 · juwoojae 53 에서 art.py img --ref 편집 63 → 75 → 82 → 91 → 201(긴 얼굴 · 두툼한 덩어리로 부스스한 앞머리 · 안경 없음. 82 는 머리카락이 가늘어 3D 에 구멍이 났다). 2026-12-25 사용자: 복장은 그대로, 안경 빼고 얼굴 다시"
  },
  "magic": {
   "seed": 31,
@@ -55,10 +58,12 @@
   "base": "redraw both eyes as clean symmetrical long narrow sleepy eyes with clear black pupils, draw a small nose and a quiet gentle closed smile in dark rose, make the skin light warm fair and remove the blush circles from the cheeks completely, add thin lighter lapel seam lines on the navy suit and thin diagonal stripes on the necktie, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible."
  },
  "giyeol": {
-  "seed": 42,
-  "p": "perfectly egg shaped body, one single smooth egg with no arms, no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, masculine young man, small round ears on both sides fully visible, a men's short haircut sitting only on the top of the egg like a cap and ending above the ears, shaggy messy black hair with straight bangs covering the forehead down to the eyebrows, fair skin, eyes laughing shut as small upward crescents, thick short eyebrows, smile lines, huge wide open laughing mouth with big white teeth, black suit jacket, white shirt and bright red necktie wrapped around the lower half of the egg",
+  "seed": 83,
+  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, tall slim egg, slim cheeks, Korean man, small round ears on both sides, a men's medium length haircut sitting on the top of the egg like a cap, thick glossy straight black hair with long full bangs covering the whole forehead down to the eyebrows and covering the top of the ears, very fair pale skin, small narrow single eyelid eyes, thin black eyebrows raised in the middle with an innocent bewildered look, long broad soft nose, full pink lips slightly open in a shy awkward smile, clean shaven, black suit jacket, white shirt and bright red necktie wrapped around the lower half of the egg",
   "h": 1.22,
-  "base": "redraw both eyes as clean happy closed eyes shaped like upward black crescents, make the laughing mouth clean with two even rows of white teeth, make the skin fair instead of orange, add thin grey lapel seam lines on the black suit, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible."
+  "base": "erase the pink blush circles on both cheeks completely so the cheeks are plain even pale skin color; redraw both eyes as clean symmetrical smaller narrow eyes with dark pupils looking forward; both thin black eyebrows raised in the middle in an innocent worried look; full thick soft natural rosy lips, slightly open in a shy awkward half smile, not bright pink; add thin grey lapel seam lines and one button on the black suit; add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
+  "eyes": "small narrow natural eyes",
+  "note": "그림 74 → 83(걱정스러운 눈썹 · 도톰한 입술) 으로 art.py img --ref 편집"
  },
  "pungwol": {
   "seed": 31,
@@ -68,11 +73,13 @@
   "keep": "black gaming headset and yellow eyebrows"
  },
  "oknyang": {
-  "seed": 31,
-  "p": "perfectly egg shaped body, one single smooth egg with no arms, no separate head, no neck and no shoulders, the facial features sit directly on the front of the upper half of the egg, egg shaped bright orange cat, pointed cat ears with fluffy flame shaped fur tufts, big fluffy cream white cheeks and muzzle, two small dark brow marks, eyes closed in happy upward arcs, small pink nose, wide open cheerful laughing mouth with tongue, black over-ear headset with a small microphone, golden yellow hoodie with a thick hood collar and white drawstrings, small curled orange tail at the back",
+  "seed": 83,
+  "p": "perfectly egg shaped body, one single smooth egg with no arms, no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, round egg, friendly young Korean man, a men's bowl cut sitting on the top of the egg like a cap, straight glossy black hair with full thick bangs covering the whole forehead down to the eyebrows, fair skin, soft chubby cheeks, thin round silver wire frame glasses, small narrow gentle smiling eyes behind the glasses, small soft nose, cheerful smile showing white teeth, clean shaven, big white over-ear headset with thick white ear cushions, bright golden orange hoodie with a thick hood collar and white drawstrings wrapped around the lower half of the egg",
   "h": 1.05,
-  "base": "keep the fur vivid saturated orange and the hoodie vivid golden yellow, make the fur edges clean, add three thin white whiskers on each cheek, add soft darker seam lines on the yellow hoodie.",
-  "keep": "cat ears, headset, whiskers and the white muzzle"
+  "base": "make the skin a clean light fair peach color with less red blush; make both eyebrows clean solid black, thin and straight; redraw both eyes behind the glasses as clean symmetrical narrow gentle smiling eyes with dark pupils looking forward; clean dark round glasses frame with clear lenses showing the skin; clean wide cheerful smile with one even row of white teeth and a clear dark brown mouth outline with soft pink lips; add soft darker seam lines on the golden orange hoodie.",
+  "keep": "dark round glasses and white headset", "back": [{ "y": [0.5, 1], "from": "#404040", "tol": 0.17, "to": "#060606" }],
+  "eyes": "small narrow natural eyes",
+  "note": "그림 66 → 83(테가 굵은 안경 · 이가 보이는 웃음) 으로 art.py img --ref 편집"
  },
  "tongdak": {
   "seed": 31,
@@ -87,11 +94,13 @@
   "base": "redraw both eyes as clean symmetrical long narrow calm eyes with clear black pupils, draw a small nose and a small straight deadpan mouth in dark rose, make the skin fair, add thin grey seam lines and clean silver zippers on the black leather jacket, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible."
  },
  "seungwoo": {
-  "seed": 32,
-  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, round egg, light tanned peach skin, plain black baseball cap with a short brim and one small red round pin on top, short black hair showing under the cap at the sides, small narrow friendly eyes with slightly tired eyelids, thick black eyebrows, thin black mustache and short dark stubble dots on the chin, wry lopsided smile, dark navy cooking apron with thin vertical stripes and a front pocket over a black shirt wrapped around the lower half of the egg",
-  "h": 1.0,
-  "base": "redraw both eyes as clean symmetrical narrow friendly eyes with dark brown pupils looking forward and slightly heavy eyelids, keep the thin black mustache above the mouth clearly visible, draw a small wry smile under it, turn the chin beard into light sparse stubble dots, make the apron dark navy with clean thin white vertical pin stripes and a front pocket outline, add a thin grey seam curve on the black cap.",
-  "keep": "black baseball cap, thin black mustache and the dotted chin stubble"
+  "seed": 155,
+  "p": "tall narrow slender egg shape, perfectly smooth one piece egg with no arms, no separate head, no neck and no shoulders, the facial features sit directly on the front of the upper half of the egg, slim cheeks, slim face narrowing down to a pointed chin, slim fit young Korean man in his thirties, big round ears sticking out on both sides fully visible, a men's short haircut sitting on the top of the egg like a cap, very dark brown short hair swept up to a small pointed tuft at the top middle, short uneven choppy fringe high on the forehead so the whole forehead is visible, short sideburns, light peach skin, thick short black eyebrows slanting down toward the nose giving a confident playful look, brown almond shaped eyes, long slim straight nose, confident cheerful open smile showing one row of white upper teeth and a coral pink lower lip, completely clean shaven smooth chin and upper lip, no beard, no mustache, the lower half of the egg is wrapped in a dark navy t-shirt under a black cooking apron with thin white vertical stripes and two wide light grey shoulder straps",
+  "h": 1.18,
+  "back": [{ "y": [0.56, 0.67], "from": "#d9927f", "tol": 0.075, "to": "#f0a880", "nz": 0.75 }],
+  "eyes": "brown almond shaped natural eyes",
+  "base": "redraw both eyes as clean symmetrical almond shaped brown eyes looking forward with a confident playful look; thick short solid black eyebrows slanting slightly down toward the nose; long slim nose; clean confident open smile with one even row of white teeth and a coral lower lip; one even light peach skin color without blush, clean shaven, no beard, no mustache; clean thin white vertical stripes on the black apron; clean light grey shoulder straps; dark navy t-shirt; add a few soft dark brown sheen strands on the dark hair.",
+  "note": "그림 101 ~ 108(글만) → 117 · 125 · 134 · 144 · 151 로 art.py img --ref 편집(갸름한 얼굴 · 앞이 선 머리) → 155 = 151 에서 팔을 지운 것. 2026-12-25 사용자: 뚱뚱해 보이지 않게 · 수염 빼고"
  },
  "npc_merchant": {
   "seed": 1,
