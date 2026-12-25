@@ -19,7 +19,7 @@ import { AREAS, QUESTS, RIFT_TICKS, areaDef, areaLevel, isTown, questGuide } fro
 import { WEAPONS } from '../core/weapons'
 import { LEVEL_CAP, MASTERY_XP, masteryFree, myGoldText, xpNeed, ST_CDR } from '../core/items'
 import { DON_SEAL } from '../core/donate'
-import { drawArt, drawFrame } from './art'
+import { drawArt, drawFrame, weaponArt } from './art'
 import type { RenderOptions } from './hud'
 import { koLines } from '../ui/koBreak'
 import { drawFlashBar, drawGhostBar, hpGhost } from './hpGhost'
@@ -472,7 +472,7 @@ export class D4Hud {
     }
     // 무기 (재장전이 없다 — 2026-09-19): 그림과 이름만
     // 무기 이름은 칸 안에 겹쳐 쓰지 않고 **칸 위**에 적는다 (2026-09-20 — 전에는 그림 위에 글자가 얹혔다)
-    slot(h, slotX(6), by, S, '좌클릭', 0, 0, () => drawArt(c, `weapon/${me.weapon}`, slotX(6) + S / 2, by + S / 2, S - 8))
+    slot(h, slotX(6), by, S, '좌클릭', 0, 0, () => drawArt(c, weaponArt(me.weapon, me.equip?.[0]), slotX(6) + S / 2, by + S / 2, S - 8))
     c.save()
     c.font = `700 9.5px ${SANS}`
     c.textAlign = 'center'

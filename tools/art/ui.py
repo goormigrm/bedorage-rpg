@@ -24,7 +24,7 @@ STYLE = {
     'hud': 'Game user interface element: {}. Highly detailed realistic metal render, soft studio light, plain pure black background, no text.',
 }
 U = json.load(open(f'{HERE}/ui.json')); C = json.load(open(f'{HERE}/chars.json')); K = json.load(open(f'{HERE}/kit.json'))
-W = {n[2:]: n[2:] for n in K if n.startswith('w_') and 'water' not in n and n not in ('w_bow', 'w_shield')} | {'pistol': 'smg', 'revolver': 'smg', 'cello': 'violin'}
+W = {n[2:]: n[2:] for n in K if n.startswith('w_') and 'water' not in n and n not in ('w_bow', 'w_shield')} | {'pistol': 'smg', 'revolver': 'smg'}
 
 SIZE = {'skill': (768, 768), 'place': (1536, 864), 'story': (1536, 864), 'fx': (768, 768), 'ink': (768, 768)}
 

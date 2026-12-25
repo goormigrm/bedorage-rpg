@@ -671,7 +671,7 @@ body { background: var(--bg); }
 .gb-slot .btn { padding: 6px 4px; font-size: 12px; border-radius: 5px; }
 /* 뽑은 것: 칸으로 늘어놓고(마우스를 올리면 설명) 가장 좋은 것만 펼쳐 보여 준다 */
 .gb-out { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-bottom: 6px; }
-.gb-out .cell { height: 44px; }
+.gb-out .cell { height: 54px; }
 .gb-tally { margin: 0 0 6px; font-size: 12.5px; color: #8d8170; }
 .gb-best { border-top: 1px solid rgba(201,162,74,.25); padding-top: 6px; }
 .gb-best .tip-t { font-size: 12px; color: #8d8170; margin-bottom: 3px; }

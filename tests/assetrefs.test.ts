@@ -4,10 +4,11 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CHARACTER_LIST } from '../src/core/characters'
-import { BASE_TYPES, WEAPON_IDS } from '../src/core/items'
+import { BASE_TYPES, Item, MEATS, WEAPON_IDS } from '../src/core/items'
 import { MONSTER_LIST } from '../src/core/monsters'
 import { CHAR_SKILLS, PASSIVES, TREE_ACTIVE } from '../src/core/skills'
 import { AREAS, NPC_NAMES } from '../src/core/world'
+import { weaponArt } from '../src/render/art'
 import { FACES } from '../src/render3d/hd/charBody'
 import { HD } from '../src/render3d/hd/look'
 import { CUTE_SPECS, MODEL_SPECS } from '../src/render3d/monsterModels'
@@ -30,7 +31,7 @@ beforeAll(async () => {
   const places = [...new Set(AREAS.filter(Boolean).map((a) => (a.map === 'archive' ? 'ruins' : a.map))), 'rift']
   const ui = (list: string[]) => list.map((n) => `hd/ui/${n}.webp`)
   asks.얼굴 = ui([...chars, ...npcs.map((n) => `npc_${n}`), 'npc_momo', 'npc_trial_b'].map((n) => `face/${n}`))
-  asks.무기그림 = ui(WEAPON_IDS.map((w) => `weapon/${w}`))
+  asks.무기그림 = ui(WEAPON_IDS.flatMap((w) => MEATS.map((_, uid) => weaponArt(w, { uid } as Item))))
   asks.아이템그림 = ui(BASE_TYPES.flatMap((t, slot) => t.map((_, bt) => `item/${['', 'helm', 'armor', 'ring', 'neck'][slot]}${bt}`)))
   asks.스킬그림 = ui([...Object.values(CHAR_SKILLS).flat(), ...Object.values(TREE_ACTIVE).flat(), ...PASSIVES.map((_, i) => `pas${i}`), 'dash'].map((s) => `skill/${s}`))
   asks.지역그림 = ui(both((k) => places.map((m) => `place/${k}_${m}`)))
@@ -88,6 +89,10 @@ describe('소스가 부르는 파일', () => {
       const all = new Set(Object.values(asks).flat())
       console.log(walk('public').map((f) => f.slice(7)).filter((f) => !all.has(f)).join('\n'))
     }
+  })
+
+  it('고기 악기의 그림은 고기마다 다르다 (모두 소고기로 보였다 — 2026-12-25)', () => {
+    for (const w of ['violin', 'cello'] as const) expect(new Set(MEATS.map((_, uid) => weaponArt(w, { uid } as Item))).size).toBe(MEATS.length)
   })
 
   it('이름을 불러 트는 효과음은 받는 묶음에 있다 (없으면 말없이 합성음이 난다)', async () => {

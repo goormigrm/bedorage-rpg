@@ -1,6 +1,13 @@
 // 그려 둔 화면 그림 (public/hd/ui — tools/art/ui.py 가 만든다): 스킬 · 아이템 · 무기 아이콘, 얼굴, 오브 · 칸 · 창의 테두리.
 // 한 번만 받아 둔다. 아직 못 받았으면 그리지 않고 넘어간다(HUD 는 계속 다시 그리므로 곧 나온다).
 
+import { Item, MEATS, meatOf } from '../core/items'
+import { WEAPONS, WeaponId } from '../core/weapons'
+
+/** 무기 그림 이름. 고기 악기(바이올린 · 첼로)는 그 아이템의 고기대로 — 손에 든 모형(weapon3d.ts MEAT)과 같은 셋 */
+const MEAT_ART: Record<(typeof MEATS)[number], string> = { 소고기: 'violin', 닭고기: 'violin_c', 오리고기: 'violin_d' }
+export const weaponArt = (id: WeaponId, it?: Item | null): string => `weapon/${WEAPONS[id].family === 'violin' ? MEAT_ART[MEATS[meatOf(it)]] : id}`
+
 export const artUrl = (name: string): string => `${import.meta.env.BASE_URL}hd/ui/${name}.webp`
 
 const imgs = new Map<string, HTMLImageElement>()
