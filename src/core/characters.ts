@@ -15,10 +15,6 @@ export interface Look {
   crown?: 'star'
   glasses: 'none' | 'rect' | 'round'
   beard: 'none' | 'stubble' | 'goatee' | 'full' | 'mustache'
-  /** 모자 챙·라벨 색 (extra: 'cap' 일 때) */
-  capBand?: number
-  /** 모자 앞 라벨 글자 */
-  capText?: string
   /** 입술 색 (mouth: 'thick' 일 때) */
   lipColor?: number
   /** 'dizzy'(X 자 눈)는 쓰러진 표정 전용 (render3d/faceTexture — 캐릭터 기본 눈으로는 쓰지 않는다) */
@@ -64,7 +60,7 @@ export interface Look {
   tall?: number
   headScale: number
   bodyScale: number
-  extra: 'none' | 'cap' | 'headband' | 'mic'
+  extra: 'none' | 'headband' | 'mic'
 }
 
 /**
@@ -131,16 +127,17 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     },
   },
   chim: {
-    id: 'chim', name: '침착란', basedOn: '침착맨', tagline: '크루의 중심. 유튜브 배너의 그 아저씨, 무슨 일이 있어도 침착하게.',
+    id: 'chim', name: '침착란', basedOn: '침착맨', tagline: '크루의 중심. 무슨 일이 있어도 침착하게.',
     prominence: 2, role: 'dps',
     maxHp: 190, speed: 3.2, weapon: 'rifle', dashCooldown: 55,
     passiveName: '침착', passiveDesc: '연사해도 총이 거의 흔들리지 않습니다.\n중거리에서 꾸준히 맞히는 기본기형. 특별한 트릭 없이 강합니다.',
     bodyColor: 0xf5c542, accentColor: 0x7a1a2e,
     look: {
-      // 침착맨 유튜브 배너/아바타 캐릭터: 노란 얼굴, 자주색 야구모자 + 흰 챙 + "침착" 라벨, 굵은 눈썹, 콧수염 + 점박이 수염, 빨간 입술, 흰 티
-      skin: 0xebd079, hair: 'short', hairColor: 0x161413, glasses: 'none', beard: 'mustache',
+      // 침착맨 요즘 방송 모습 (2026-12-25 사용자: "최근 실제 사진이나 영상이랑 비교해서 좀 더 비슷하게" — 전에는 배너의 노란 얼굴 + 야구모자):
+      // 옆가르마로 쓸어 넘긴 검은 머리, 짧은 턱수염 + 콧수염, 굵은 눈썹, 날씬한 몸, 가슴에 "침착"이 적힌 흰 티
+      skin: 0xe0a880, hair: 'fringe', hairColor: 0x161413, glasses: 'none', beard: 'stubble',
       eyes: 'sharp', brows: 'thick', mouth: 'thick', lipColor: 0xc0392b, shirt: 0xe9e9e2,
-      headScale: 1.0, bodyScale: 1.0, tall: 1.23, extra: 'cap', capBand: 0xf4f4f0, capText: '침착', earScale: 1.2,
+      headScale: 1.0, bodyScale: 1.0, tall: 1.23, extra: 'none',
     },
   },
   dangun: {

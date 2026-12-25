@@ -88,8 +88,8 @@ describe('캐릭터 고유 트리 스킬 덧효과', () => {
     const g = castNode('giyeol', 2)
     expect(g.streak).toBeGreaterThanOrEqual(4)
   })
-  it('열두 캐릭터 모두 트리 스킬 하나에 "던전 고유" 설명이 있다', () => {
+  it('트리 스킬 서른여섯 모두에 "던전 고유" 설명이 있다', () => {
     const n = Object.values(SKILLS).filter((k) => k.desc.includes('던전 고유 —')).length
-    expect(n).toBe(12)
+    expect(n).toBe(36)
   })
 })

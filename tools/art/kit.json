@@ -805,29 +805,31 @@
   "yaw": 180
  },
  "w_violin": {
-  "p": "Single isolated game weapon asset: a violin whose body is carved from marbled raw red beef with white fat streaks and frost, dark fingerboard, bone colored neck and pegs. Straight front view of the violin standing perfectly upright, one single slim neck with scroll and tuning pegs at the top, rounded violin body with f-holes and tailpiece at the bottom, correct real violin anatomy, no bow. AAA action game weapon model, realistic materials, readable shapes. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
+  "p": "a huge plump juicy chunk of raw marbled beef with a narrow waist like the outline of a violin body: vivid cherry red flesh, bold white fat marbling, creamy white fat cap on the edge. No strings, no wood, no fingerboard, no pegs. One big thick clean white bone with a knobby joint as the handle on top. Straight front view standing perfectly upright, whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text. AAA action game weapon model, realistic food materials, bold readable shape.",
   "w": 1,
   "faces": 5000,
-  "yaw": -90,
-  "raw": 1,
-  "turn": 1
- },
- "w_violin_c": {
-  "p": "Single isolated game weapon asset: a violin whose body is made of golden crispy fried chicken with crunchy batter, dark fingerboard, the neck is a white chicken bone. Straight front view of the violin standing perfectly upright, one single slim neck with scroll and tuning pegs at the top, rounded violin body with f-holes and tailpiece at the bottom, correct real violin anatomy, no bow. AAA action game weapon model, realistic materials, readable shapes. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
-  "w": 1,
-  "faces": 5000,
-  "yaw": -90,
-  "raw": 1,
-  "turn": 1
- },
- "w_violin_d": {
-  "p": "Single isolated game weapon asset: a violin whose body is glossy dark roasted peking duck skin with orange glaze stripes, dark fingerboard, bone colored neck and pegs. Straight front view of the violin standing perfectly upright, one single slim neck with scroll and tuning pegs at the top, rounded violin body with f-holes and tailpiece at the bottom, correct real violin anatomy, no bow. AAA action game weapon model, realistic materials, readable shapes. Whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text.",
-  "w": 1,
-  "faces": 5000,
-  "yaw": 0,
+  "yaw": 180,
   "raw": 1,
   "turn": 1,
-  "seed": 4
+  "note": "고기가 먼저 보이고 바이올린은 허리가 잘록한 윤곽뿐 (2026-12-25 사용자: \"고기가 메인인데 바이올린 악기 그 자체가 돼 버렸다\"). 글에 violin 을 앞세우면 지판 · 줄감개가 생긴다 → 닭고기 그림을 art.py img --ref 로 소고기 · 오리고기로 바꿔 골랐다. 다시 뽑지 말고 D: 의 그림을 쓴다"
+ },
+ "w_violin_c": {
+  "p": "a huge plump chunk of golden crispy fried chicken with a narrow waist like the outline of a violin body: thick craggy crunchy batter crust. No strings, no wood, no fingerboard, no pegs. One big thick clean white bone with a knobby joint as the handle on top. Straight front view standing perfectly upright, whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text. AAA action game weapon model, realistic food materials, bold readable shape.",
+  "w": 1,
+  "faces": 5000,
+  "yaw": 180,
+  "raw": 1,
+  "turn": 1,
+  "note": "고기가 먼저 보이고 바이올린은 허리가 잘록한 윤곽뿐 (2026-12-25 사용자: \"고기가 메인인데 바이올린 악기 그 자체가 돼 버렸다\"). 글에 violin 을 앞세우면 지판 · 줄감개가 생긴다 → 닭고기 그림을 art.py img --ref 로 소고기 · 오리고기로 바꿔 골랐다. 다시 뽑지 말고 D: 의 그림을 쓴다"
+ },
+ "w_violin_d": {
+  "p": "a huge plump chunk of roasted duck with a narrow waist like the outline of a violin body: crackling glossy reddish brown skin, diamond scored, charred edges, honey glaze. No strings, no wood, no fingerboard, no pegs. One big thick clean white bone with a knobby joint as the handle on top. Straight front view standing perfectly upright, whole object visible, centered, plain light grey background, soft even studio lighting, no hands, no cast shadow, no text. AAA action game weapon model, realistic food materials, bold readable shape.",
+  "w": 1,
+  "faces": 5000,
+  "yaw": 180,
+  "raw": 1,
+  "turn": 1,
+  "note": "고기가 먼저 보이고 바이올린은 허리가 잘록한 윤곽뿐 (2026-12-25 사용자: \"고기가 메인인데 바이올린 악기 그 자체가 돼 버렸다\"). 글에 violin 을 앞세우면 지판 · 줄감개가 생긴다 → 닭고기 그림을 art.py img --ref 로 소고기 · 오리고기로 바꿔 골랐다. 다시 뽑지 말고 D: 의 그림을 쓴다"
  },
  "w_rapier": {
   "p": "an elegant long thin steel sword with an ornate golden swept hilt guard, dark blue leather grip, blade pointing to the right",

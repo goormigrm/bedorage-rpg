@@ -1444,6 +1444,7 @@ function patch24Scenes() {
         // 같은 싸움을 🌙 로 (방송 표시 · 채팅은 그대로) — 시청자 말풍선이 어두운 판에서도 보이게
         at(0, () => goto(3, 'dark'))
         at(1.0, () => {
+          place(7) // 바위 · 나무 앞에 서 있으면 앞에 괴물이 못 나와 5초가 비었다 (2026-12-25)
           tpp(3, { n: 12, hp: 1.4, spread: 0.7, pitch: -0.06 })
           aimOn({ storm: true })
           holding = false

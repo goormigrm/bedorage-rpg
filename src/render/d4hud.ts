@@ -11,7 +11,7 @@
 import { bt, isBright } from '../game/skin'
 import { CHARACTERS, ROLE_INFO } from '../core/characters'
 import { focusCost, nodeCd, variantKind, nodeSkill, slotNode } from '../core/skills'
-import { FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_PARTYDR, FX_SNIPE, FX_SWIFT, FX_WHIRL, SKILLS, SkillId } from '../core/skills'
+import { FX_FREEAMMO, FX_GUARD, FX_KENWANG, FX_SHOW, FX_SWIFT, FX_WHIRL, SHOW, SKILLS, SkillId } from '../core/skills'
 import { keyLabel, skillKeyLabel } from '../game/keymap'
 import { CURSE_WAVES, DEATH_RULE_LABEL, GameState, OBJ_CURSED, PlayerState, isTeamMatch, teamKills } from '../core/state'
 import { EA_UNIQUE, MONSTER_LIST, TIER_LABEL, isBossLike } from '../core/monsters'
@@ -557,15 +557,14 @@ export class D4Hud {
     switch (id) {
       case 'ironwall': return f[FX_GUARD] / 240
       case 'barrage': return f[FX_FREEAMMO] / 240
-      case 'roar': return f[FX_PARTYDR] / 360
-      case 'composure': return f[FX_CRIT] / 360
-      case 'kitchen': return f[FX_WHIRL] / 300
-      case 'ninelives': return f[FX_SNIPE] / 480
+      case 'roar':
+      case 'kitchen': return f[FX_WHIRL] / 420
+      case 'kenwang': return f[FX_KENWANG] / 720
       case 'pierce': return me.pierceShots / 6
       case 'catstep': return me.empowerShots / 2
       case 'pancharge': return f[FX_SWIFT] / 480
       case 'catwalk': return f[FX_SWIFT] / 360
-      default: return 0
+      default: return SHOW[id] ? f[FX_SHOW] / SHOW[id]!.t : 0
     }
   }
 

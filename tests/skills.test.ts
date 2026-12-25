@@ -7,7 +7,7 @@ import { makeMonster } from '../src/core/dungeon'
 import { createState, hashState, step } from '../src/core/sim'
 import { CharacterId, PLAYABLE } from '../src/core/characters'
 import { CHAR_SKILLS, FX_GUARD, SKILLS, TREE_ACTIVE, ULT_START_FRAC, baseSkill } from '../src/core/skills'
-import { COUNTDOWN_TICKS, GameState, MS_CHASE, isEnemy } from '../src/core/state'
+import { COUNTDOWN_TICKS, GameState, MS_CHASE, MS_RECOVER, isEnemy } from '../src/core/state'
 import { makePvpBot, pvpBotInput } from '../src/core/pvpbot'
 
 const idle = (): Input => ({ mx: 0, my: 0, aim: 0, buttons: 0, char: 0, aimDist: 0 })
@@ -62,7 +62,7 @@ describe('고유 스킬 · 궁극기 (2026-09-19)', () => {
     expect(p.cd[3]).toBeGreaterThan(0)
   })
 
-  it('통천란 궁극기(던전): 조준 방향 줄 위의 모든 괴물에 빛의 기둥 900 · 기절 — 줄 밖은 그대로', () => {
+  it('통천란 궁극기(던전): 조준 방향 줄 위의 모든 괴물에 1.5초 동안 빛의 기둥 · 기절 — 줄 밖은 그대로', () => {
     const { s, map } = ready(['tongdak'])
     const p = s.players[0]
     const at = openRow(map, 14)
@@ -75,15 +75,16 @@ describe('고유 스킬 · 궁극기 (2026-09-19)', () => {
       return m
     })
     const off = makeMonster(s, 0, p.x + 200, p.y + 120, 810, 40, 100, 5)
+    off.st = MS_RECOVER // 깨도 다가오지 않게
+    off.t = 99999
     s.monsters.push(off)
     s.monstersTotal = s.monsters.length
     p.cd[2] = 0
     const hp0 = line.map((m) => m.hp)
     step(s, map, [press(BTN_ULT, 0, 15)])
-    line.forEach((m, k) => {
-      expect(hp0[k] - m.hp).toBeGreaterThanOrEqual(900)
-      expect(m.stun).toBeGreaterThan(60)
-    })
+    line.forEach((m) => expect(m.stun).toBeGreaterThan(0))
+    for (let t = 0; t < 90; t++) step(s, map, [press(0, 0, 15)])
+    line.forEach((m, k) => expect(hp0[k] - m.hp).toBeGreaterThanOrEqual(1200))
     expect(off.hp).toBe(off.maxHp)
   })
 })

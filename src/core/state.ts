@@ -54,14 +54,15 @@ export const PUNGWOL = { gritPer: 0.05, gritMax: 6, gritCool: 120, pvpTaken: 0.8
  * 2026-09-20: 우원란 · 단군란은 권총(1.12 배율)에서 SMG 로 옮기며 27% 까지 떨어졌다. 풍월란은 탱커가 되며 구르기 특혜를 뗐다.
  * 2026-10-17 (사용자: "나머지는 개발 진행" — 미뤄 둔 투기장 수치): 세 맵(마당 · 스튜디오 · 주차장) × 시드 12 평균으로 다시 —
  * 풍월 69 · 철면 66 … 통천 41 · 침착 39% → 모두 46 ~ 54%. 근접(철면 · 승빠 · 우재)에도 이 배율이 걸리게 했다(전에는 총알에만).
+ * 2026-12-25 궁극기 열둘을 광역 · 움직임으로 바꾸고 다시 맞췄다: 맨몸 47 ~ 52% · 레벨 맞춤 46 ~ 55% (tools/arena.ts even=1).
  * 맵마다 차이는 남는다(좁은 주차장에서 산탄 · 근접이 강하고 트인 마당에서 소총 · 저격이 강하다 — 맵의 성격)
  */
-export const CHAR_PVP: Partial<Record<CharacterId, number>> = { pungwol: 1.14, uwon: 1.26, dangun: 1.24, giyeol: 1.1, cheolmyeon: 0.89, chim: 1.07, tongdak: 0.94, seungwoo: 1.12, juwoojae: 1.06, oknyang: 1.09, magic: 0.9, jupeol: 0.98 }
+export const CHAR_PVP: Partial<Record<CharacterId, number>> = { pungwol: 1.14, uwon: 1.3, dangun: 1.3, giyeol: 1.1, cheolmyeon: 0.85, chim: 1.07, tongdak: 0.94, seungwoo: 1.12, juwoojae: 1.16, oknyang: 1.05, magic: 0.9, jupeol: 0.98 }
 /**
  * "레벨 맞춤"(모두 Lv30 + 같은 장비 — botsheet.ts evenSheet)의 캐릭터 배율. 스킬 랭크 · 능력치가 붙으면 맨몸 Lv1 로 맞춘 CHAR_PVP 로는
  * 17 ~ 87% 까지 벌어진다. 같은 1:1 리그(세 맵 × 시드 12)로 따로 맞춰 12명 모두 47 ~ 54% (2026-12-22)
  */
-export const CHAR_EVEN: Partial<Record<CharacterId, number>> = { cheolmyeon: 1.32, chim: 0.93, dangun: 1.21, magic: 0.96, seungwoo: 1.37, oknyang: 1.02, jupeol: 0.93, uwon: 1.28, giyeol: 0.94, pungwol: 1.21, tongdak: 0.6, juwoojae: 1.22 }
+export const CHAR_EVEN: Partial<Record<CharacterId, number>> = { cheolmyeon: 1.32, chim: 0.93, dangun: 1.28, magic: 0.98, seungwoo: 1.37, oknyang: 0.94, jupeol: 0.96, uwon: 1.28, giyeol: 0.94, pungwol: 1.21, tongdak: 0.6, juwoojae: 1.27 }
 export const UWON = { invulnAfterDash: 24 }
 /**
  * 던전 구르기 끝의 무적 유예 틱 (2026-09-25 사용자: "구르는 시간이 0.3초쯤 되나? 늘리면 너무 쉬워지지 않나 — 수치로 정해 줘").
@@ -285,6 +286,8 @@ export interface PlayerState {
   dashCharges: number
   /** 레드카펫 · 주방 대참사 한 번 피해 (시전 때의 스킬 위력으로 정한다) */
   carpetDmg: number
+  /** 궁극기 공연(FX_SHOW · 켠왕)의 위력 배율 — 쓴 순간의 랭크 · 장비 */
+  showPow: number
   /** 스킬 트리 빌드 */
   build: { r: number[]; m3: number[]; m5: number[]; s: number[] }
   /** 투기장 "레벨 맞춤"으로 빌린 레벨 · 장비다 (1) — 세이브에 적지 않는다 · 투기장 배율은 CHAR_EVEN */
@@ -727,6 +730,8 @@ export type SimEvent =
   | { type: 'equip'; p: number; slot: number }
   /** 스킬 범위 효과가 터짐 (렌더 링·소리) */
   | { type: 'aoe'; p: number; id: string; x: number; y: number; r: number }
+  /** 궁극기 공연의 한 박자 (k 번째) — x · y 에서 r 만큼 · tx · ty = 노린 자리. 그림 · 소리만 */
+  | { type: 'show'; p: number; id: string; k: number; x: number; y: number; r: number; tx: number; ty: number; aim: number }
   | { type: 'respawn'; p: number; x: number; y: number }
   | { type: 'dash'; p: number }
   | { type: 'reload'; p: number }

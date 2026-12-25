@@ -43,8 +43,8 @@ const LOOK: Record<WeaponDef['id'], Look> = {
   revolver: { kit: 'w_smg', z: [-20, 74], y: 2, grip: [14, -3], fore: [46, 0.5] },
   pan: { kit: 'w_pan', z: [-6, 116], y: 1.2, hit: 70, roll: FLAT, grip: [14, 1] },
   wok: { kit: 'w_wok', z: [-6, 152], y: 1.2, hit: 100, roll: FLAT, grip: [12, 1], fore: [32, 1] },
-  violin: { kit: 'w_violin', z: [-28, 180], y: 1, hit: 115, roll: FLAT, grip: [2, 0], fore: [22, 0] },
-  cello: { kit: 'w_violin', z: [-38, 245], y: 1, hit: 155, roll: FLAT, grip: [2, 0], fore: [30, 0] },
+  violin: { kit: 'w_violin', z: [-28, 180], y: 1, hit: 115, roll: FLAT, grip: [-6, 0], fore: [13, 0] },
+  cello: { kit: 'w_violin', z: [-38, 245], y: 1, hit: 155, roll: FLAT, grip: [-8, 0], fore: [17, 0] },
   rapier: { kit: 'w_rapier', z: [-22, 224], y: 1, grip: [-6, 0] },
   katana: { kit: 'w_katana', z: [-24, 248], y: 1, grip: [-10, 0], fore: [16, 0] },
 }

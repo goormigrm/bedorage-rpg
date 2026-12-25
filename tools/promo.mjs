@@ -1,12 +1,12 @@
 // 소개글 사진 (2026-12-23 사용자: "글은 안 읽더라 — 영상 1개 · 사진 5장 · 진짜 배포하는 게임처럼 게임 특성을 잘 담은 5장" · "8장을 한 장에"):
 //   node tools/promo.mjs                → 다섯 장 모두   ·   node tools/promo.mjs hero duo   → 고른 것만
-//   OUT=v2.6.0 PORT=5174 node tools/promo.mjs   → docs/img/<OUT>/ (git 밖)
+//   OUT=v2.7.0 PORT=5174 node tools/promo.mjs   → docs/img/<OUT>/ (git 밖)
 // 게임을 그대로 띄워 찍는다: hero(12명 + 로고) · party(4인 전투) · duo(같은 순간의 🌙 / ☀) · live(치지직) · cells(모음에 들어갈 여덟 장) → sheet(두 줄 네 칸)
 import { chromium } from 'playwright'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { gpuLaunch } from './gpu.mjs'
 
-const OUT = `docs/img/${process.env.OUT ?? 'v2.6.0'}`
+const OUT = `docs/img/${process.env.OUT ?? 'v2.7.0'}`
 const CELLS = '.frames/cells'
 mkdirSync(OUT, { recursive: true })
 mkdirSync(CELLS, { recursive: true })
@@ -363,7 +363,7 @@ try {
   }
   if (want('final')) {
     // 고른 장들로 다섯 장을 만든다 (고르는 것은 눈으로 — .frames/cells 를 보고 PICK 을 고친다)
-    const PICK = { party: 'party_6_0', duo: 'duo_29', live: 'live_11', cells: ['b0t', 'd30q_0', 'd6f_1', 'b25q_1', 'b11f_1', 'd20q_1', 'd28t', 'b27s'] }
+    const PICK = { party: 'party_6_1', duo: 'duo_29', live: 'live_11', cells: ['b0t', 'd30q_0', 'd6f_1', 'b25q_1', 'b11f_1', 'd20q_1', 'd28t', 'b27s'] }
     const img = (f) => `data:image/${f.endsWith('webp') ? 'webp' : 'jpeg'};base64,${readFileSync(f).toString('base64')}`
     const cell = (n) => img(`${CELLS}/${n}.jpg`)
     const TXT = 'position:absolute;font-family:Black Han Sans;color:#fff;line-height:1.1;text-shadow:0 0 30px rgba(0,0,0,.9),0 5px 16px rgba(0,0,0,.95)'

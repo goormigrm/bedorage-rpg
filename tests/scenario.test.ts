@@ -121,7 +121,7 @@ function arenaWith(chars: CharacterId[], level: number, kinds: number[], seed = 
 }
 
 describe('모든 것 한 번씩', () => {
-  it('모든 캐릭터 × 스킬 칸 다섯 × 변형 셋 — 쓰고 120틱', () => {
+  it('모든 캐릭터 × 스킬 칸 다섯 × 변형 셋 — 쓰고 140틱 (가장 긴 묶임 = 아홉 목숨 135틱)', () => {
     const kinds = [0, 1, 2, 3]
     for (const c of ALL_CHARS) {
       for (let v = 0; v < 3; v++) {
@@ -137,7 +137,7 @@ describe('모든 것 한 번씩', () => {
         for (let slot = 0; slot < SKILL_BTNS.length; slot++) {
           p.cd = p.cd.map(() => 0)
           p.focus = 100
-          for (let t = 0; t < 120; t++) {
+          for (let t = 0; t < 140; t++) {
             step(s, mapOf, [{ ...idle(), aim: 0, aimDist: 30, buttons: (t < 2 ? SKILL_BTNS[slot] : 0) | (t % 9 === 0 ? BTN_FIRE : 0) }, idle()])
             if (s.events.some((e) => e.type === 'skill' && e.p === 0)) cast++
           }

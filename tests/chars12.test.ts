@@ -189,19 +189,21 @@ describe('나머지 여섯 (D7)', () => {
     expect(p.grit).toBe(0)
   })
 
-  it('덫(통천): 괴물이 밟으면 터지고 사라진다', () => {
+  it('덫(통천): 나란히 셋 — 괴물이 밟은 것만 터지고 사라진다', () => {
     const { s, map, o } = ready('tongdak')
     const p = s.players[0]
     step(s, map, [press(BTN_SKILL2, 0, Math.round((5 * TILE) / 4))])
-    const z = s.zones.find((q) => q.kind === ZONE_TRAP)!
-    expect(z).toBeTruthy()
+    const traps = () => s.zones.filter((q) => q.kind === ZONE_TRAP)
+    const z = traps()[0]
+    const n = traps().length
+    expect(n).toBeGreaterThan(1)
     const m = makeMonster(s, 0, z.x, z.y, 1, 1)
     m.hp = m.maxHp = 5000
     m.st = MS_RECOVER
     m.t = 99999
     s.monsters.push(m)
     step(s, map, [idle()])
-    expect(s.zones.some((q) => q.kind === ZONE_TRAP)).toBe(false)
+    expect(traps().length).toBe(n - 1)
     expect(m.hp).toBeLessThan(5000)
     expect(m.stun).toBeGreaterThan(0)
     void p

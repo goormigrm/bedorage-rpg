@@ -52,7 +52,7 @@ def fit(im, size, pad=0.04, top=None):
 
 # 이야기 그림의 주인공 넷: 바탕 그림 한 장씩 + 생김새를 글로도 적어야 서로 섞이지 않는다
 CREW = ['cheolmyeon', 'chim', 'dangun', 'oknyang']
-CREW_TEXT = 'these four different egg shaped cartoon characters, each looking exactly like its own reference image: (1) a red egg with tall spiky black hair with one white star, big ears, sleepy eyes and a black shirt, (2) a warm yellow egg with a maroon baseball cap, wavy black hair at the sides, a thin black mustache, stubble and a plain white t-shirt, (3) a fair skinned egg with a slim face, fluffy messy black hair with thick bangs, narrow sleepy eyes, no glasses and a blue polka dot jacket with a white bow tie, (4) a fair skinned egg with straight black bowl cut bangs, round glasses with a thin dark frame and clear lenses, a white over-ear headset and a golden orange hoodie, all four'
+CREW_TEXT = 'these four different egg shaped cartoon characters, each looking exactly like its own reference image: (1) a red egg with tall spiky black hair with one white star, big ears, sleepy eyes and a black shirt, (2) a slim light tan skinned man with side parted swept back black hair, no hat, thick eyebrows, a short neat black beard along the jaw with a thin mustache and a plain white t-shirt, (3) a fair skinned egg with a slim face, fluffy messy black hair with thick bangs, narrow sleepy eyes, no glasses and a blue polka dot jacket with a white bow tie, (4) a fair skinned egg with straight black bowl cut bangs, round glasses with a thin dark frame and clear lenses, a white over-ear headset and a golden orange hoodie, all four'
 WHO = {'crew': (CREW, CREW_TEXT), 'npc_elder': (['npc_elder'], 'the egg shaped cartoon grandfather exactly like the reference image, with a round egg body and no neck,'), 'npc_momo': (['npc_momo'], 'the egg shaped cartoon park guide girl exactly like the reference image, with a round egg body and no neck,')}
 
 
@@ -74,7 +74,7 @@ for n in names:
     elif name in THING: im = fit(cut(f'{A}/kit/{THING[name]}.png'), 192)
     elif grp == 'face':
         im = fit(cut(f'{A}/char/{name}_{C[name]["seed"]}.png'), 192, 0, C[name].get('top', 1.0)); l = C[name].get('label')
-        if l: ImageDraw.Draw(im).text(l['face'][:2], l['text'], fill=l['color'], font=ImageFont.truetype(FONT, l['face'][2]), anchor='mm')
+        if l and 'face' in l: ImageDraw.Draw(im).text(l['face'][:2], l['text'], fill=l['color'], font=ImageFont.truetype(FONT, l['face'][2]), anchor='mm')
     else:
         png = f'{SRC}/{grp}_{name}.png'
         if not os.path.exists(png): subprocess.run([sys.executable, f'{HERE}/art.py', 'img', png, STYLE[grp + name[1::-1] if grp in ('place', 'story') else grp].format(U[n].format(**{k: t for k, (_, t) in WHO.items()})), *[a for k, (cs, _) in WHO.items() if f'{{{k}}}' in U[n] for c in cs for a in ('--ref', f'{A}/char/{c}_{C[c]["seed"]}.png')], '--seed', '1', '--w', str(SIZE.get(grp, (1024, 1024))[0]), '--h', str(SIZE.get(grp, (1024, 1024))[1])], check=True)

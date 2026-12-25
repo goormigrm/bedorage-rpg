@@ -10,7 +10,7 @@ import { GameMap, SANDBAG_HP, TILE, TILE_CRATE, TILE_FLOOR, TILE_SANDBAG, TILE_W
 import { flowAhead, flowField, flowPath } from '../core/flow'
 import { LABEL_SEE, OBJ_COL, drawObjMark, objShown } from './objmarks'
 import { Bullet, CURSE_WAVES, DASH_GRACE, DASH_TICKS, GameState, MS_WINDUP, OBJ_CHEST, OBJ_CURSED, OBJ_GOLDCHEST, OBJ_SECRET, OBJ_SHRINE, OBJ_URN, SHRINE_NAMES, PLAYER_RADIUS, Monster, PlayerState, REVIVE_TICKS, SimEvent, ZONE_ACID, ZONE_FUSE, ZONE_BURN, ZONE_ECHO, ZONE_TRAP, ZONE_VORTEX, ZONE_WARN, ZS_CIRCLE, ZS_CONE, ZS_LINE, ZS_RING, Zone, isEnemy, isTeamMatch } from '../core/state'
-import { FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_PARTYDR, FX_RATE, FX_SNIPE, FX_WHIRL, SkillId, skillShout } from '../core/skills'
+import { FX_CRIT, FX_FREEAMMO, FX_GUARD, CHAR_SKILLS, FX_KENWANG, FX_PARTYDR, FX_RATE, FX_SHOW, FX_WHIRL, SHOW, SkillId, skillShout } from '../core/skills'
 import { ACID, BOSS_PATS, EA_SHIELD, LORD, MONSTER_LIST, MonsterDef, PAT, QUEEN, affixNames, bodyR, fromBehind, isBossLike, isGiant, shieldUp } from '../core/monsters'
 
 /** 팔 묶음의 제자리 높이 (내려치기에서 잠깐 올렸다가 되돌린다) */
@@ -227,6 +227,11 @@ interface DuckVis {
   /** 지난 프레임 자리 (기울기 계산) */
   px: number
   pz: number
+  /** 궁극기 공연: 솟아오른 정도(0 ~ 1) · 커진 정도(켠왕) · 아홉 목숨이 지금 할퀴는 자리 */
+  lift: number
+  grow: number
+  sx0: number
+  sz0: number
 }
 
 interface Flash {
@@ -2507,6 +2512,9 @@ export class Renderer3D {
         }
         case 'aoe':
           this.onAoe(e)
+          break
+        case 'show':
+          this.onShow(e)
           break
         case 'hurt': {
           // 플레이어가 몬스터에게 맞음: 빨간 번쩍 + 숫자
@@ -4894,6 +4902,7 @@ export class Renderer3D {
     rig.arms.position.y = armsBaseY(rig)
     if (p.fx[FX_WHIRL] > 0) root.rotation.y = this.t * 18
     root.scale.set(v.sx, v.sy, v.sx)
+    this.showPose(p, v, rig, dt)
     // 무적(스폰 보호 · 우원란이 구른 뒤): **황금 보호막**. 전에는 몸을 반투명하게 깜빡였는데
     // 눈에 띄지 않아 우원란 패시브가 있는지도 몰랐다(2026-09-06 제보). 구르는 동안은 구르기 연출이 이미 말해 준다.
     // 던전 구르기 끝의 짧은 유예(DASH_GRACE · 0.08초)에는 띄우지 않는다 — 구를 때마다 번쩍이면 우원란 보호막과 헷갈린다
@@ -4911,6 +4920,80 @@ export class Renderer3D {
         ;(rig.shield.material as THREE.MeshBasicMaterial).opacity = 0.28 + 0.1 * Math.sin(this.t * 9)
       }
     }
+  }
+
+  /**
+   * 궁극기 공연의 몸짓 (core/skills.ts SHOW): 뜨고 · 돌고 · 뛰고 · 커진다. 판의 자리는 그대로이고 그림만 움직인다 —
+   * 끝나면 lift · grow 가 부드럽게 돌아온다
+   */
+  private showPose(p: PlayerState, v: DuckVis, rig: CharacterRig, dt: number): void {
+    const root = rig.root
+    const id = CHAR_SKILLS[p.char][2]
+    const f = p.fx[FX_SHOW]
+    const show = f > 0 ? SHOW[id] : undefined
+    const el = show ? show.t - f : 0
+    const u = show ? (el % show.every) / show.every : 0 // 박자 안의 자리 0 → 1
+    const whirl = p.fx[FX_WHIRL]
+    const ken = p.fx[FX_KENWANG]
+    let y = 0
+    // 떠 있는 것: 침착 모드 · 초신성 · 천사의 한 발
+    const up = show && (id === 'composure' ? 0.75 : id === 'supernova' ? 1.7 : id === 'angelshot' ? 1.5 : 0)
+    v.lift += ((up && f > 8 ? up : 0) - v.lift) * Math.min(1, dt * (id === 'supernova' ? 9 : 6))
+    if (v.lift > 0.01) y = v.lift + Math.sin(this.t * 3) * 0.06 * v.lift
+    if (show) {
+      if (id === 'supernova') root.rotation.y += (el * el) / 45
+      else if (id === 'redcarpet') root.rotation.y = -((el * 24.25) / 1024) * Math.PI * 2
+      else if (id === 'kingrage') {
+        // 박자마다 높이 뛰었다가 쿵 — 내려앉는 순간 눌린다
+        const h = 0.35 + 0.12 * Math.floor(el / show.every)
+        y = Math.sin(Math.min(1, (u + 0.001) * 1.02) * Math.PI) * h
+        if (u < 0.15) root.scale.y *= 0.72 + u * 1.8
+      } else if (id === 'encore') {
+        root.rotation.y += Math.PI * 2 * (1 - (1 - u) ** 3)
+        y = Math.sin(u * Math.PI) * 0.35
+      } else if (id === 'surgery') root.rotation.y += Math.PI * 2 * u
+      else if (id === 'ninelives' && !Number.isNaN(v.sx0)) {
+        // 적 곁에 번쩍 나타나 할퀸다
+        root.position.x = v.sx0
+        root.position.z = v.sz0
+        y = Math.sin(u * Math.PI) * 0.5
+        root.rotation.y += u * Math.PI * 3
+      }
+    } else v.sx0 = NaN
+    // 돌다가 마지막에 솟구쳐 내리친다 (고기 폭풍 · 주방 대참사)
+    if (whirl > 0 && whirl <= 24) y = Math.sin(((24 - whirl) / 24) * Math.PI) * 1.5
+    rig.arms.scale.setScalar(whirl > 0 && p.char === 'cheolmyeon' ? 1.55 : 1) // 고기가 커진다
+    // 켠왕: 거대해지고, 박자마다 발을 구른다
+    v.grow += ((ken > 0 ? 1 : 0) - v.grow) * Math.min(1, dt * 6)
+    if (v.grow > 0.01) {
+      root.scale.multiplyScalar(1 + 0.55 * v.grow)
+      if (ken > 0 && ken % 60 < 18) y = Math.max(y, Math.sin(((ken % 60) / 18) * Math.PI) * 0.5)
+    }
+    root.position.y = y
+  }
+
+  /** 궁극기 공연의 한 박자 (sim 'show' 이벤트): 그림은 skillFx.show, 여기서는 자리와 큰 터짐 */
+  private onShow(e: Extract<SimEvent, { type: 'show' }>): void {
+    const v = this.vis[e.p]
+    const at: FxAt = { x: e.x * U, z: e.y * U, aim: angleToRad(e.aim), tx: e.tx * U, tz: e.ty * U, r: e.r * U, ult: true }
+    if (e.id === 'ninelives' && v && e.k >= 0) {
+      // 지난 자리에서 이번 자리로 잔상을 잇는다
+      if (!Number.isNaN(v.sx0)) {
+        at.x = v.sx0
+        at.z = v.sz0
+      }
+      v.sx0 = at.tx
+      v.sz0 = at.tz
+    }
+    this.skillFx.show(e.id, e.k, at)
+    const fin = (e.k === 0 && (e.id === 'roar' || e.id === 'kitchen' || e.id === 'spotlight')) || (e.id === 'kenwang' && e.k < 0) || (e.id === 'encore' && e.k === 4) || (e.id === 'kingrage' && e.k === 5)
+    if (fin) {
+      const color = SKILL_COLOR[e.id] ?? 0xffffff
+      this.quarks.burst('blast', at.x, 0.6, at.z, 40, { color, speed: Math.max(1, at.r / 2.5) })
+      this.quarks.burst('chunks', at.x, 0.6, at.z, 22)
+      this.quarks.burst('smoke', at.x, 0.4, at.z, 6)
+    }
+    if (e.id === 'kenwang' && e.k < 0) this.showShout(e.p, '클리어!!!', false)
   }
 
   /**
@@ -5681,14 +5764,14 @@ export class Renderer3D {
     }
   }
 
-  /** 버프 고리: 발밑에 버프 색 고리가 돈다 (철벽 금 · 포효 붉은 금 · 연사 주황 · 침착 노랑 · 회전 빨강 · 저격 파랑) */
+  /** 버프 고리: 발밑에 버프 색 고리가 돈다 (철벽 금 · 포효 붉은 금 · 연사 주황 · 치명타 노랑 · 회전 빨강 · 궁극기 공연은 그 스킬의 색) */
   private updateAuras(curr: GameState, pos: { x: number; z: number }[]): void {
     let n = 0
     for (let i = 0; i < curr.players.length; i++) {
       const p = curr.players[i]
       if (!p.alive || p.left || p.downed || this.hidden[i]) continue
       const f = p.fx
-      const col = f[FX_WHIRL] > 0 ? 0xff5a3a : f[FX_GUARD] > 0 ? 0xe0a060 : f[FX_CRIT] > 0 ? 0xffd86a : f[FX_SNIPE] > 0 ? 0x7fb8ff : f[FX_PARTYDR] > 0 ? 0xff9a50 : f[FX_RATE] > 0 ? 0xffb04a : -1
+      const col = f[FX_WHIRL] > 0 ? 0xff5a3a : f[FX_GUARD] > 0 ? 0xe0a060 : f[FX_SHOW] > 0 ? (SKILL_COLOR[CHAR_SKILLS[p.char][2]] ?? 0xffd86a) : f[FX_CRIT] > 0 ? 0xffd86a : f[FX_PARTYDR] > 0 ? 0xff9a50 : f[FX_RATE] > 0 ? 0xffb04a : -1
       if (col < 0) continue
       let m = this.auras[n]
       if (!m) {
@@ -7242,7 +7325,7 @@ export class Renderer3D {
 }
 
 function newVis(): DuckVis {
-  return { sx: 1, sy: 1, vsx: 0, vsy: 0, walk: 0, flash: 0, flashColor: 0xffffff, deadT: -1, fall: 0, hitCd: 0, swing: 0, reloadSwing: 0, gunKick: 0, fireT: 0, joyT: 0, leanF: 0, leanS: 0, px: NaN, pz: NaN }
+  return { sx: 1, sy: 1, vsx: 0, vsy: 0, walk: 0, flash: 0, flashColor: 0xffffff, deadT: -1, fall: 0, hitCd: 0, swing: 0, reloadSwing: 0, gunKick: 0, fireT: 0, joyT: 0, leanF: 0, leanS: 0, px: NaN, pz: NaN, lift: 0, grow: 0, sx0: NaN, sz0: NaN }
 }
 
 export { hex, PLAYER_RADIUS }

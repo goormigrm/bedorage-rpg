@@ -51,106 +51,106 @@ const s = (sec: number) => Math.round(sec * 60)
 
 const BASE_SKILLS: Record<BaseSkillId, SkillDef> = {
   // 철면란 — 탱커: 맞아 주고 끌어모은다
-  ironwall: { id: 'ironwall', name: '철벽', desc: '4초간 받는 피해 -50%, 7칸 안의 괴물이 나만 노린다.', cd: s(14) },
+  ironwall: { id: 'ironwall', name: '철벽', desc: '4초간 받는 피해 -50%, 7칸 안의 괴물이 나만 노린다. 던전에서는 땅을 쿵 찍어 둘레 4칸에 60 피해 · 0.7초 기절.', cd: s(14) },
   // 2026-09-19 철면란이 고기 바이올린(근접)을 든 뒤로 "탄막" → 격정 연주
-  barrage: { id: 'barrage', name: '격정 연주', desc: '4초간 휘두르기 2배로 빠르게. 맞은 괴물은 느려진다.', cd: s(16) },
-  roar: { id: 'roar', name: '야차의 포효', desc: '주변 5칸에 120 피해 · 밀쳐 내고 2초 기절. 8칸 안 동료는 6초간 받는 피해 -30%. 던전에서는 6칸 · 220 피해 · 3초 기절, 나는 6초간 받는 피해 -50%.', cd: s(70), ult: true },
+  barrage: { id: 'barrage', name: '격정 연주', desc: '4초간 휘두르기 2배로 빠르게. 맞은 괴물은 느려진다. 던전에서는 휘두를 때마다 앞 5칸으로 음파가 뻗는다.', cd: s(16) },
+  roar: { id: 'roar', name: '고기 폭풍', desc: '포효로 둘레 5칸을 1.5초 기절시키고 60 피해, 이어서 5초간 고기 바이올린을 휘두르며 돈다 — 0.25초마다 둘레 2.8칸에 20 피해. 이동 +30% · 받는 피해 -50%, 8칸 안 동료는 6초간 받는 피해 -30%. 던전에서는 6칸 · 120 피해, 7초 · 3.4칸 · 60 피해, 마지막에 고기로 땅을 내리쳐 5칸에 240 피해 · 1초 기절.', cd: s(70), ult: true },
   // 침착란 — 원거리: 정확하게, 줄지어 선 것을 꿰뚫는다
-  pierce: { id: 'pierce', name: '관통탄', desc: '다음 6발이 괴물 3마리를 꿰뚫고 피해 +30%.', cd: s(10) },
+  pierce: { id: 'pierce', name: '관통탄', desc: '다음 6발이 괴물 3마리를 꿰뚫고 피해 +30%. 던전에서는 누르는 순간 굵은 관통탄(90 피해)이 먼저 나간다.', cd: s(10) },
   grenade: { id: 'grenade', name: '수류탄', desc: '커서 지점(9칸까지)에 던진다. 0.7초 뒤 3칸에 80 피해 · 1초 기절.', cd: s(12), reach: 9 * 32 },
-  composure: { id: 'composure', name: '침착 모드', desc: '6초간 모든 탄이 치명타, 연사 1.5배, 반동 없음. 던전에서는 8초 · 연사 2배.', cd: s(60), ult: true },
+  composure: { id: 'composure', name: '침착 모드', desc: '떠올라 5초간 둘레의 적을 저절로 겨눠 쏜다 — 0.2초마다 9칸 안 가장 가까운 적에게 12 피해. 그동안 내 탄은 모두 치명타 · 반동 없음. 던전에서는 10칸 안 다섯에게 한꺼번에 50 피해.', cd: s(60), ult: true },
   // 단군란 — 정찰: 보여 주고 약하게 만든다 (소음기라 무리를 깨우지 않는다)
   // 2026-09-19 권총 둘이 던전에서 떼에 둘러싸여 가장 많이 죽었다(단군 195 · 우원 421, 다른 캐릭터 31~119) —
   // 권총 수치 대신 스킬로 살아남게 한다(사용자 요청): 생중계 = 받는 피해 감소, 난사 = 밀쳐 내기. 투기장은 그대로
-  broadcast: { id: 'broadcast', name: '생중계', desc: '18칸 안의 괴물을 8초간 드러내고(벽 너머도) 받는 피해 +25%. 던전에서는 그동안 나와 8칸 안 동료가 받는 피해 -30%.', cd: s(16) },
+  broadcast: { id: 'broadcast', name: '생중계', desc: '18칸 안의 괴물을 8초간 드러내고(벽 너머도) 받는 피해 +25%. 던전에서는 그동안 나와 8칸 안 동료가 받는 피해 -30% · 켜는 순간 플래시가 터져 6칸에 40 피해 · 0.5초 기절.', cd: s(16) },
   fanfire: { id: 'fanfire', name: '난사', desc: '조준 방향 30° 부채꼴로 8발을 한꺼번에 쏜다. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 안의 괴물을 밀쳐 내 1.5초 느리게.', cd: s(8) },
-  spotlight: { id: 'spotlight', name: '스포트라이트', desc: '커서 지점(10칸까지)에 8초짜리 무대. 안의 괴물은 절반 속도 · 받는 피해 +50%, 안의 동료는 연사 +30%. 던전에서는 무대 5칸 · 켜지는 순간 1.5초 기절 · 0.5초마다 30 피해.', cd: s(60), ult: true, reach: 10 * 32 },
+  spotlight: { id: 'spotlight', name: '스포트라이트', desc: '커서 지점(10칸까지)에 8초짜리 무대. 안의 괴물은 절반 속도 · 받는 피해 +50%, 안의 동료는 연사 +30%. 던전에서는 무대 5칸 · 켜지는 순간 1.5초 기절 · 0.5초마다 30 피해, 1초마다 폭죽이 떨어져 2칸에 110 피해, 막이 내릴 때 무대 전체에 250 피해.', cd: s(60), ult: true, reach: 10 * 32 },
   // 매직란 — 치유: 파티를 살린다
   // 2026-09-19 저격 둘 · 매직 · 우재가 3·4막에서 다른 캐릭터의 두세 배 죽었다(붙은 떼를 떼어내지 못함) — 권총 둘처럼 스킬로, 던전에서만
   firstaid: { id: 'firstaid', name: '응급 처치', desc: '나와 6칸 안의 동료가 최대 체력 25% 를 회복한다. 던전에서는 4초간 받는 피해 -30%.', cd: s(15) },
   flame: { id: 'flame', name: '소독 화염', desc: '앞 4칸 부채꼴에 60 피해 · 밀쳐 낸다. 던전에서는 앞만이 아니라 둘레 4칸 모두를 친다.', cd: s(9) },
-  surgery: { id: 'surgery', name: '대수술', desc: '8칸 안의 쓰러진 동료를 바로 일으키고, 모두 체력 가득 · 3초 무적. 던전에서는 12칸 · 그 뒤 8초간 받는 피해 -50%.', cd: s(90), ult: true },
+  surgery: { id: 'surgery', name: '대수술', desc: '8칸 안의 쓰러진 동료를 바로 일으키고, 모두 체력 가득 · 3초 무적. 이어서 3초간 메스가 내 둘레를 돌며 0.33초마다 4칸을 벤다(10 피해). 던전에서는 12칸 · 그 뒤 8초간 받는 피해 -50%, 메스는 5칸 · 60 피해이고 벨 때마다 7칸 안 동료 체력 3% 회복.', cd: s(90), ult: true },
   // 승빠란 — 근접: 들어가서 휘젓는다
   // 2026-09-27 사용자: "돌진 관련 스킬은 모두 버프형으로 — 맵의 구조물 · 이동에 불편하고 범위도 작아 쓰기 어렵다" → 돌진 · 도약을 버프로 (자리를 옮기지 않는다)
   pancharge: { id: 'pancharge', name: '달군 후라이팬', desc: '6초간 공격 속도 +40% · 이동 +40%. 던전에서는 8초 · 받는 피해 -30% · 켤 때 둘레 3칸의 괴물에 60 피해 · 밀침.', cd: s(12) },
   oil: { id: 'oil', name: '기름 튀기기', desc: '주변 3칸에 50 피해 · 2.5초간 절반 속도.', cd: s(10) },
-  kitchen: { id: 'kitchen', name: '주방 대참사', desc: '5초간 회전하며 0.25초마다 주변 2.4칸에 35 피해. 이동 +30% · 받는 피해 -50%. 던전에서는 7초 · 3칸 · 65 피해.', cd: s(60), ult: true },
+  kitchen: { id: 'kitchen', name: '주방 대참사', desc: '5초간 회전하며 0.25초마다 주변 2.4칸에 35 피해. 이동 +30% · 받는 피해 -50%. 던전에서는 7초 · 3칸 · 65 피해, 마지막에 불기둥이 솟아 4칸에 195 피해.', cd: s(60), ult: true },
   // 옥냥란 — 보스 딜: 한 방을 크게
   catstep: { id: 'catstep', name: '고양이 걸음', desc: '사뿐사뿐 — 4초간 이동 +40% · 다음 한 발 피해 2배. 던전에서는 다음 두 발 · 켤 때 둘레 3칸의 괴물에 40 피해 · 2초 기절, 4초간 받는 피해 -30% · 재사용 7초.', cd: s(9) },
   railshot: { id: 'railshot', name: '관통 저격', desc: '모든 괴물을 꿰뚫는 한 발 — 200 피해, 약점을 겨누면 치명타. 던전에서는 260 피해에 방패도 뚫는다.', cd: s(12) },
-  ninelives: { id: 'ninelives', name: '아홉 목숨', desc: '8초간 연사 3배 · 탄이 2마리를 더 꿰뚫고 퍼짐이 거의 없다. 던전에서는 그동안 모든 탄이 치명타 · 받는 피해 -30%.', cd: s(70), ult: true },
+  ninelives: { id: 'ninelives', name: '아홉 목숨', desc: '제자리에 그림자만 남기고 둘레 9칸의 적 사이를 아홉 번 넘나들며 할퀸다 — 한 번에 2칸 · 20 피해. 그동안 무적이고, 끝나면 처음 자리로 돌아온다. 던전에서는 한 번에 240 피해, 그 뒤 4초간 모든 탄이 치명타.', cd: s(70), ult: true },
   // ---- D7 나머지 여섯 (2026-09-18) ----
   // 주펄란 — 빛: 붙어서 눈부시게
-  flash: { id: 'flash', name: '섬광', desc: '주변 3.5칸에 25 피해 · 1.5초 기절.', cd: s(11) },
+  flash: { id: 'flash', name: '섬광', desc: '주변 3.5칸에 25 피해(던전 60) · 1.5초 기절.', cd: s(11) },
   // 2026-09-19 주펄란 = 힐러: 반사광 → 후광(동료 치유 · 피해 감소), 초신성에 치유를 더한다
-  mirror: { id: 'mirror', name: '후광', desc: '3초간 받는 피해 -60% · 나를 때린 괴물은 그 피해의 1.5배를 돌려받는다. 던전에서는 7칸 안 동료(나 포함)가 체력 15% 를 회복하고 5초간 받는 피해 -30%.', cd: s(14) },
-  supernova: { id: 'supernova', name: '초신성', desc: '주변 6칸에 200 피해 · 밀쳐 내고 2.5초 기절. 던전에서는 7칸 · 380 피해 · 3초 기절, 9칸 안 동료(나 포함)가 체력 40% 를 회복한다.', cd: s(75), ult: true },
+  mirror: { id: 'mirror', name: '후광', desc: '3초간 받는 피해 -60% · 나를 때린 괴물은 그 피해의 1.5배를 돌려받는다. 던전에서는 7칸 안 동료(나 포함)가 체력 15% 를 회복하고 5초간 받는 피해 -30% · 켜는 순간 빛이 터져 5칸에 40 피해 · 1초 느리게.', cd: s(14) },
+  supernova: { id: 'supernova', name: '초신성', desc: '0.75초간 떠올라(무적) 둘레 8칸의 괴물을 빨아들였다가 터진다 — 6칸에 200 피해 · 밀쳐 내고 2.5초 기절. 던전에서는 7칸 · 420 피해 · 3초 기절, 9칸 안 동료(나 포함)가 체력 40% 를 회복한다.', cd: s(75), ult: true },
   // 우원란 — 배우: 구르고 무대를 지배한다
   // 2026-09-19 스턴트는 조준 방향(= 괴물 쪽)으로 굴러 떼 한가운데로 뛰어들었다 → 뒤로 구르며 앞으로 쏜다. 커튼콜에 1초 기절
   stunt: { id: 'stunt', name: '스턴트', desc: '뒤로 구르며(무적) 조준 방향 부채꼴로 6발을 쏜다. 던전에서는 8발 · 한 발 28 피해 · 하나를 더 꿰뚫는다.', cd: s(9) },
   curtain: { id: 'curtain', name: '커튼콜', desc: '7칸 안의 괴물이 1초 기절하고, 4초간 절반 속도 · 드러남 · 받는 피해 +20%. 던전에서는 40 피해도 준다.', cd: s(14) },
-  redcarpet: { id: 'redcarpet', name: '레드카펫', desc: '8초간 구르기가 줄지 않고, 구를 때마다 주변 2.5칸에 70 피해 · 0.5초 기절. 던전에서는 구를 때마다 160 피해 · 1초 기절.', cd: s(70), ult: true },
+  redcarpet: { id: 'redcarpet', name: '레드카펫', desc: '4초간 빙글빙글 돌며 사방으로 총알을 쏟는다(한 발 12 피해). 8초간 구르기가 줄지 않고, 구를 때마다 주변 2.5칸에 70 피해 · 0.5초 기절. 던전에서는 한 발 45 피해 · 둘을 더 꿰뚫고, 구를 때마다 160 피해 · 1초 기절.', cd: s(70), ult: true },
   // 기열란 — 뇌절: 쌓아서 터뜨린다
-  overdrive: { id: 'overdrive', name: '폭주', desc: '뇌절을 바로 가득 채우고 5초간 연사 +30%.', cd: s(14) },
+  overdrive: { id: 'overdrive', name: '폭주', desc: '뇌절을 바로 가득 채우고 5초간 연사 +30%. 던전에서는 켜는 순간 번개가 7칸 안 괴물 여섯에게 튄다(60 피해).', cd: s(14) },
   // 2026-09-19 기열란 = 딜러 (탱커였을 때 붙였던 도발 · 피해 감소는 뺐다): 던전 고함이 뇌절을 쌓는다
   shout: { id: 'shout', name: '고함', desc: '앞 5칸 부채꼴에 50 피해 · 멀리 밀치고 2초 느리게. 던전에서는 앞 6칸 · 120 피해이고, 맞힌 괴물 하나마다 뇌절이 한 칸 찬다.', cd: s(10) },
-  kingrage: { id: 'kingrage', name: '킹의 분노', desc: '8초간 모든 탄이 2마리를 꿰뚫고 피해 +30% · 뇌절이 두 배로 쌓인다. 던전에서는 10초 · 연사 1.5배.', cd: s(70), ult: true },
+  kingrage: { id: 'kingrage', name: '킹의 분노', desc: '3초간 발을 여섯 번 구른다 — 구를수록 충격파가 커지고(3 → 6칸) 아프다(15 → 40 피해). 8초간 모든 탄이 2마리를 꿰뚫고 피해 +30% · 뇌절이 두 배로 쌓인다. 던전에서는 3 → 7.5칸 · 70 → 220 피해, 마지막 두 번은 1초 기절.', cd: s(70), ult: true },
   // 풍월란 — 근성 탱커 (2026-09-20 사용자 "풍월량은 바람과 상관없다"): 끌어모으고, 버티고, 안 끈다
-  advice: { id: 'advice', name: '훈수', desc: '채팅창의 훈수가 쏟아진다 — 8칸 안 괴물이 5초간 나만 노리고 받는 피해 +25%. 던전에서는 10칸 · 6초.', cd: s(12) },
+  advice: { id: 'advice', name: '훈수', desc: '채팅창의 훈수가 쏟아진다 — 8칸 안 괴물이 5초간 나만 노리고 받는 피해 +25%. 던전에서는 10칸 · 6초 · 6칸 안에는 말풍선이 쏟아진다(40 피해).', cd: s(12) },
   cluck: { id: 'cluck', name: '꼬꼬꼬', desc: '주변 3.5칸에 70 피해 · 밀치고 1.5초 느리게. 맞힌 하나마다 체력 6% 를 회복한다(다섯까지). 던전에서는 4칸 · 120 피해 · 하나마다 8%.', cd: s(11) },
-  kenwang: { id: 'kenwang', name: '켠왕', desc: '깰 때까지 안 끈다 — 10초간 받는 피해 -60%, 8칸 안 괴물이 계속 나만 노리고, 6칸 안 동료는 받는 피해 -30%. 던전에서는 12초, 그동안 쓰러질 만큼 맞아도 한 번은 체력 1 로 버틴다.', cd: s(70), ult: true },
+  kenwang: { id: 'kenwang', name: '켠왕', desc: '깰 때까지 안 끈다 — 10초간 거대해져 1초마다 둘레 3.5칸을 친다(14 피해). 그동안 받는 피해 -60%, 8칸 안 괴물이 계속 나만 노리고, 6칸 안 동료는 받는 피해 -30%. 던전에서는 12초 · 4.5칸 · 90 피해, 쓰러질 만큼 맞아도 한 번은 체력 1 로 버티고, 끝날 때 7칸에 350 피해 · 1.5초 기절.', cd: s(70), ult: true },
   // 통천란 — 치킨: 버티며 한 방
   // 2026-09-19 통천란 = 힐러: 혼자 먹던 치킨을 나눈다
   snack: { id: 'snack', name: '치킨 나눔', desc: '나와 7칸 안 동료가 체력 25% 를 회복하고, 나는 4초간 연사 +30%. 던전에서는 모두 4초간 받는 피해 -30% · 나는 이동 +40%.', cd: s(15) },
-  trap: { id: 'trap', name: '덫', desc: '커서 지점(7칸까지)에 덫(20초). 처음 밟은 괴물 둘레 2칸(던전 3칸)에 120 피해 · 3초 기절.', cd: s(12), reach: 7 * 32 },
-  angelshot: { id: 'angelshot', name: '천사의 한 발', desc: '모든 것을 꿰뚫는 거대한 한 발 — 400 피해, 약점을 겨누면 치명타. 던전에서는 조준 방향 18칸을 빛의 기둥이 훑는다 — 줄 위의 모든 괴물에 900 피해 · 2초 기절(벽 · 방패도 뚫음), 12칸 안 동료(나 포함)는 체력 40% 를 회복하고 6초간 받는 피해 -30%.', cd: s(70), ult: true },
+  trap: { id: 'trap', name: '덫', desc: '커서 지점(7칸까지)에 덫(20초). 처음 밟은 괴물 둘레 2칸(던전 3칸)에 120 피해 · 3초 기절. 던전에서는 나란히 셋을 놓는다(하나에 90 피해).', cd: s(12), reach: 7 * 32 },
+  angelshot: { id: 'angelshot', name: '천사의 한 발', desc: '모든 것을 꿰뚫는 거대한 한 발 — 400 피해, 약점을 겨누면 치명타. 던전에서는 1.5초간 날아올라 18칸 빛의 기둥을 조준을 따라 휘두른다 — 닿는 모든 괴물에 0.15초마다 130 피해 · 기절(벽 · 방패도 뚫음), 12칸 안 동료(나 포함)는 체력 40% 를 회복하고 6초간 받는 피해 -30%.', cd: s(70), ult: true },
   // 우재란 — 런웨이: 길게 가로지른다
-  catwalk: { id: 'catwalk', name: '런웨이 워크', desc: '런웨이 위의 자신감 — 6초간 이동 +40% · 공격 속도 +40%. 던전에서는 공격력 +20% · 켤 때 둘레 3칸을 밀쳐 내고 1.5초 느리게, 그동안 받는 피해 -30%.', cd: s(12) },
+  catwalk: { id: 'catwalk', name: '런웨이 워크', desc: '런웨이 위의 자신감 — 6초간 이동 +40% · 공격 속도 +40%. 던전에서는 공격력 +20% · 켤 때 둘레 3칸에 60 피해 · 밀쳐 내고 1.5초 느리게, 그동안 받는 피해 -30%.', cd: s(12) },
   flashbulb: { id: 'flashbulb', name: '플래시 세례', desc: '커서 지점(9칸까지) 3칸(던전 4칸)에 20 피해(던전 40) · 2초 기절 · 6초간 드러남과 받는 피해 +30%.', cd: s(12), reach: 9 * 32 },
-  encore: { id: 'encore', name: '앙코르', desc: '다른 스킬의 재사용 대기를 모두 끝내고 집중을 가득 · 6초간 공격 속도 +50%. 던전에서는 8칸 안 동료도 6초간 공격 속도 +50%, 나는 공격 속도 2배 · 받는 피해 -30%.', cd: s(80), ult: true },
+  encore: { id: 'encore', name: '앙코르', desc: '2초간 검무를 추며 앞 7칸으로 검기를 다섯 번 날린다(30 피해) — 마지막은 둘레 전체. 다른 스킬의 재사용 대기를 모두 끝내고 집중을 가득 · 6초간 공격 속도 +50%. 던전에서는 한 번에 130 피해 · 마지막은 260 피해에 1초 기절, 8칸 안 동료도 6초간 공격 속도 +50%, 나는 받는 피해 -30%.', cd: s(80), ult: true },
   // 우재란 트리 스킬 "칼바람" 의 바탕 (2026-09-20 풍월란이 바람을 버리면서 옛 '돌풍' 을 이리로 옮겼다 — 트리에서만 쓴다)
-  bladewind: { id: 'bladewind', name: '칼바람', desc: '주변 4칸의 괴물을 멀리 날리고 30 피해 · 1초 기절.', cd: s(9) },
+  bladewind: { id: 'bladewind', name: '칼바람', desc: '주변 4칸의 괴물을 멀리 날리고 30 피해(던전 60) · 1초 기절.', cd: s(9) },
 }
 
 /** 트리 스킬: 이름 · 설명만 따로, 재사용 · 거리 · 궁극기 여부는 바탕을 따른다 */
 const TREE_SKILLS: { id: TreeSkillId; base: BaseSkillId; name: string; desc: string }[] = [
-  { id: 'cm_bulldoze', base: 'pancharge', name: '철갑 두르기', desc: '강철을 두른다 — 6초간 공격 속도 +40% · 이동 +40%. 던전에서는 8초 · 받는 피해 -30% · 켤 때 둘레 3칸의 괴물에 60 피해 · 밀침.' },
-  { id: 'cm_mortar', base: 'grenade', name: '박격 탄', desc: '커서 지점(9칸까지)에 박격 탄. 0.7초 뒤 3칸에 80 피해 · 1초 기절.' },
+  { id: 'cm_bulldoze', base: 'pancharge', name: '철갑 두르기', desc: '강철을 두른다 — 6초간 공격 속도 +40% · 이동 +40%. 던전에서는 8초 · 받는 피해 -30% · 켤 때 둘레 3칸의 괴물에 60 피해 · 밀침. 던전 고유 — 둘레 6칸의 괴물을 끌어당긴다.' },
+  { id: 'cm_mortar', base: 'grenade', name: '박격 탄', desc: '커서 지점(9칸까지)에 박격 탄. 0.7초 뒤 3칸에 80 피해 · 1초 기절. 던전 고유 — 세 발이 잇달아 떨어진다(뒤 두 발은 절반 피해).' },
   { id: 'cm_steel', base: 'firstaid', name: '강철 의지', desc: '나와 6칸 안의 동료가 최대 체력 25% 를 회복한다. 던전에서는 4초간 받는 피해 -30%. 던전 고유 — 6칸 안 괴물이 3초 나만 노린다.' },
-  { id: 'chim_volley', base: 'fanfire', name: '속사 부채', desc: '조준 방향 30° 부채꼴로 8발을 한꺼번에. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 괴물을 밀쳐 내 1.5초 느리게.' },
+  { id: 'chim_volley', base: 'fanfire', name: '속사 부채', desc: '조준 방향 30° 부채꼴로 8발을 한꺼번에. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 괴물을 밀쳐 내 1.5초 느리게. 던전 고유 — 0.3초 뒤 같은 쪽 6칸에 충격파 60 피해.' },
   { id: 'chim_mark', base: 'broadcast', name: '표적 지정', desc: '18칸 안의 괴물을 8초간 드러내고(벽 너머도) 받는 피해 +25%. 던전에서는 그동안 나와 8칸 안 동료가 받는 피해 -30%. 던전 고유 — 정예 · 우두머리는 받는 피해 +50%.' },
-  { id: 'chim_fallback', base: 'catstep', name: '전술 후퇴', desc: '몸을 낮추고 빠질 준비 — 4초간 이동 +40% · 다음 한 발 피해 2배. 던전에서는 다음 두 발 · 켤 때 둘레 3칸의 괴물에 40 피해 · 2초 기절, 4초간 받는 피해 -30% · 재사용 7초.' },
-  { id: 'dg_cut', base: 'catstep', name: '편집점', desc: '장면 전환 — 4초간 이동 +40% · 다음 한 발 피해 2배. 던전에서는 다음 두 발 · 켤 때 둘레 3칸의 괴물에 40 피해 · 2초 기절, 4초간 받는 피해 -30% · 재사용 7초.' },
-  { id: 'dg_spill', base: 'oil', name: '커피 쏟기', desc: '주변 3칸에 뜨거운 커피 — 50 피해 · 2.5초간 절반 속도.' },
+  { id: 'chim_fallback', base: 'catstep', name: '전술 후퇴', desc: '몸을 낮추고 빠질 준비 — 4초간 이동 +40% · 다음 한 발 피해 2배. 던전에서는 다음 두 발 · 켤 때 둘레 3칸의 괴물에 40 피해 · 2초 기절, 4초간 받는 피해 -30% · 재사용 7초. 던전 고유 — 발밑에 수류탄을 떨군다.' },
+  { id: 'dg_cut', base: 'catstep', name: '편집점', desc: '장면 전환 — 4초간 이동 +40% · 다음 한 발 피해 2배. 던전에서는 다음 두 발 · 켤 때 둘레 3칸의 괴물에 40 피해 · 2초 기절, 4초간 받는 피해 -30% · 재사용 7초. 던전 고유 — 0.5초 뒤 장면이 튀어 둘레 4칸에 70 피해.' },
+  { id: 'dg_spill', base: 'oil', name: '커피 쏟기', desc: '주변 3칸에 뜨거운 커피 — 50 피해 · 2.5초간 절반 속도. 던전 고유 — 뜨거운 커피가 3초 남아 태운다.' },
   { id: 'dg_replay', base: 'pierce', name: '슬로 리플레이', desc: '다음 6발이 괴물 3마리를 꿰뚫고 피해 +30%. 던전 고유 — 10발 · 2초간 모든 탄 치명타.' },
-  { id: 'mg_cast', base: 'ironwall', name: '깁스', desc: '4초간 받는 피해 -50%, 7칸 안의 괴물이 나만 노린다.' },
-  { id: 'mg_xray', base: 'broadcast', name: '엑스레이', desc: '18칸 안의 괴물을 8초간 드러내고(벽 너머도) 받는 피해 +25%. 던전에서는 그동안 나와 8칸 안 동료가 받는 피해 -30%.' },
+  { id: 'mg_cast', base: 'ironwall', name: '깁스', desc: '4초간 받는 피해 -50%, 7칸 안의 괴물이 나만 노린다. 던전 고유 — 6칸 안 동료(나 포함) 체력 10% 회복.' },
+  { id: 'mg_xray', base: 'broadcast', name: '엑스레이', desc: '18칸 안의 괴물을 8초간 드러내고(벽 너머도) 받는 피해 +25%. 던전에서는 그동안 나와 8칸 안 동료가 받는 피해 -30%. 던전 고유 — 8칸 안 괴물에게 60 피해.' },
   { id: 'mg_flask', base: 'grenade', name: '약병 투척', desc: '커서 지점(9칸까지)에 약병을 던진다. 0.7초 뒤 3칸에 80 피해 · 1초 기절. 던전 고유 — 떨어질 자리 4칸 안 동료 체력 12% 회복.' },
-  { id: 'sw_lid', base: 'ironwall', name: '냄비 뚜껑 방패', desc: '4초간 받는 피해 -50%, 7칸 안의 괴물이 나만 노린다.' },
+  { id: 'sw_lid', base: 'ironwall', name: '냄비 뚜껑 방패', desc: '4초간 받는 피해 -50%, 7칸 안의 괴물이 나만 노린다. 던전 고유 — 4초간 때린 괴물에게 1.5배로 되돌려 준다.' },
   { id: 'sw_torch', base: 'flame', name: '토치 불맛', desc: '앞 4칸 부채꼴에 60 피해 · 밀쳐 낸다. 던전에서는 둘레 4칸 모두를 친다. 던전 고유 — 3초 불타는 바닥.' },
-  { id: 'sw_chop', base: 'barrage', name: '다지기 연타', desc: '4초간 휘두르기 2배로 빠르게. 맞은 괴물은 느려진다.' },
-  { id: 'ok_claw', base: 'pierce', name: '발톱 탄', desc: '다음 6발이 괴물 3마리를 꿰뚫고 피해 +30%.' },
+  { id: 'sw_chop', base: 'barrage', name: '다지기 연타', desc: '4초간 휘두르기 2배로 빠르게. 맞은 괴물은 느려진다. 던전 고유 — 4초간 이동 +40%.' },
+  { id: 'ok_claw', base: 'pierce', name: '발톱 탄', desc: '다음 6발이 괴물 3마리를 꿰뚫고 피해 +30%. 던전 고유 — 앞 5칸을 크게 할퀸다(70 피해).' },
   { id: 'ok_hairball', base: 'oil', name: '털뭉치 폭탄', desc: '주변 3칸에 털뭉치가 터진다 — 50 피해 · 2.5초간 절반 속도. 던전 고유 — 1초 기절.' },
-  { id: 'ok_knead', base: 'fanfire', name: '꾹꾹이 난사', desc: '조준 방향 30° 부채꼴로 8발을 한꺼번에. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 괴물을 밀쳐 내 1.5초 느리게.' },
-  { id: 'jp_prism', base: 'fanfire', name: '프리즘 산개', desc: '조준 방향 30° 부채꼴로 빛줄기 8발. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 괴물을 밀쳐 내 1.5초 느리게.' },
-  { id: 'jp_overheat', base: 'barrage', name: '과열 연사', desc: '4초간 연사 2배. 맞은 괴물은 느려진다.' },
+  { id: 'ok_knead', base: 'fanfire', name: '꾹꾹이 난사', desc: '조준 방향 30° 부채꼴로 8발을 한꺼번에. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 괴물을 밀쳐 내 1.5초 느리게. 던전 고유 — 앞 4칸 괴물 1초 기절.' },
+  { id: 'jp_prism', base: 'fanfire', name: '프리즘 산개', desc: '조준 방향 30° 부채꼴로 빛줄기 8발. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 괴물을 밀쳐 내 1.5초 느리게. 던전 고유 — 등 뒤로도 빛줄기 8발.' },
+  { id: 'jp_overheat', base: 'barrage', name: '과열 연사', desc: '4초간 연사 2배. 맞은 괴물은 느려진다. 던전 고유 — 둘레 3칸이 3초 불탄다.' },
   { id: 'jp_glare', base: 'oil', name: '눈부심 장막', desc: '주변 3칸에 눈부신 빛 — 50 피해 · 2.5초간 절반 속도. 던전 고유 — 6칸 안 동료 체력 8% 회복.' },
-  { id: 'uw_lead', base: 'broadcast', name: '주연 조명', desc: '18칸 안의 괴물을 8초간 드러내고(벽 너머도) 받는 피해 +25%. 던전에서는 그동안 나와 8칸 안 동료가 받는 피해 -30%.' },
+  { id: 'uw_lead', base: 'broadcast', name: '주연 조명', desc: '18칸 안의 괴물을 8초간 드러내고(벽 너머도) 받는 피해 +25%. 던전에서는 그동안 나와 8칸 안 동료가 받는 피해 -30%. 던전 고유 — 내 자리에 작은 무대(3칸 · 4초) — 괴물은 절반 속도, 우리는 연사 +30%.' },
   { id: 'uw_exit', base: 'catstep', name: '퇴장 인사', desc: '인사하고 빠질 채비 — 4초간 이동 +40% · 다음 한 발 피해 2배. 던전에서는 다음 두 발 · 켤 때 둘레 3칸의 괴물에 40 피해 · 2초 기절, 4초간 받는 피해 -30% · 재사용 7초. 던전 고유 — 0.5초 무적.' },
-  { id: 'uw_ng', base: 'fanfire', name: 'NG 난사', desc: '조준 방향 30° 부채꼴로 8발을 한꺼번에. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 괴물을 밀쳐 내 1.5초 느리게.' },
+  { id: 'uw_ng', base: 'fanfire', name: 'NG 난사', desc: '조준 방향 30° 부채꼴로 8발을 한꺼번에. 던전에서는 한 발 28 피해로 하나를 더 꿰뚫고, 앞쪽 3칸 괴물을 밀쳐 내 1.5초 느리게. 던전 고유 — "다시!" — 0.5초 뒤 같은 쪽 6칸에 충격파 60 피해.' },
   { id: 'gy_rant', base: 'pierce', name: '뇌절 관통탄', desc: '다음 6발이 괴물 3마리를 꿰뚫고 피해 +30%. 던전 고유 — 뇌절 네 칸 바로.' },
-  { id: 'gy_tantrum', base: 'grenade', name: '분노 투척', desc: '커서 지점(9칸까지)에 던진다. 0.7초 뒤 3칸에 80 피해 · 1초 기절.' },
-  { id: 'gy_glare', base: 'flashbulb', name: '째려보기', desc: '커서 지점(9칸까지) 3칸(던전 4칸)에 20 피해(던전 40) · 2초 기절 · 6초간 드러남과 받는 피해 +30%.' },
-  { id: 'pw_heat', base: 'flame', name: '매운맛', desc: '앞 4칸 부채꼴에 60 피해 · 밀쳐 낸다. 던전에서는 둘레 4칸 모두를 친다.' },
-  { id: 'pw_breeze', base: 'firstaid', name: '과자 포션', desc: '과자를 한 봉 뜯는다 — 나와 6칸 안의 동료가 최대 체력 25% 를 회복한다. 던전에서는 4초간 받는 피해 -30%.' },
+  { id: 'gy_tantrum', base: 'grenade', name: '분노 투척', desc: '커서 지점(9칸까지)에 던진다. 0.7초 뒤 3칸에 80 피해 · 1초 기절. 던전 고유 — 뇌절 세 칸 바로.' },
+  { id: 'gy_glare', base: 'flashbulb', name: '째려보기', desc: '커서 지점(9칸까지) 3칸(던전 4칸)에 20 피해(던전 40) · 2초 기절 · 6초간 드러남과 받는 피해 +30%. 던전 고유 — 째려본 자리로 괴물이 끌려온다.' },
+  { id: 'pw_heat', base: 'flame', name: '매운맛', desc: '앞 4칸 부채꼴에 60 피해 · 밀쳐 낸다. 던전에서는 둘레 4칸 모두를 친다. 던전 고유 — 나는 체력 10% 회복.' },
+  { id: 'pw_breeze', base: 'firstaid', name: '과자 포션', desc: '과자를 한 봉 뜯는다 — 나와 6칸 안의 동료가 최대 체력 25% 를 회복한다. 던전에서는 4초간 받는 피해 -30%. 던전 고유 — 집중 20 회복.' },
   { id: 'pw_gale', base: 'pancharge', name: '견자단', desc: '몸을 푼다 — 6초간 공격 속도 +40% · 이동 +40%. 던전에서는 8초 · 받는 피해 -30% · 켤 때 둘레 3칸의 괴물에 60 피해 · 밀침. 던전 고유 — 둘레 3칸 1초 기절.' },
-  { id: 'td_drumstick', base: 'railshot', name: '닭다리 관통탄', desc: '모든 괴물을 꿰뚫는 한 발 — 200 피해, 약점을 겨누면 치명타. 던전에서는 260 피해에 방패도 뚫는다.' },
-  { id: 'td_flap', base: 'catstep', name: '날개 퍼덕', desc: '날개를 퍼덕인다 — 4초간 이동 +40% · 다음 한 발 피해 2배. 던전에서는 다음 두 발 · 켤 때 둘레 3칸의 괴물에 40 피해 · 2초 기절, 4초간 받는 피해 -30% · 재사용 7초.' },
+  { id: 'td_drumstick', base: 'railshot', name: '닭다리 관통탄', desc: '모든 괴물을 꿰뚫는 한 발 — 200 피해, 약점을 겨누면 치명타. 던전에서는 260 피해에 방패도 뚫는다. 던전 고유 — 6칸 안 동료(나 포함) 체력 10% 회복.' },
+  { id: 'td_flap', base: 'catstep', name: '날개 퍼덕', desc: '날개를 퍼덕인다 — 4초간 이동 +40% · 다음 한 발 피해 2배. 던전에서는 다음 두 발 · 켤 때 둘레 3칸의 괴물에 40 피해 · 2초 기절, 4초간 받는 피해 -30% · 재사용 7초. 던전 고유 — 둘레 4칸을 멀리 날린다.' },
   { id: 'td_crow', base: 'broadcast', name: '새벽 울음', desc: '18칸 안의 괴물을 8초간 드러내고(벽 너머도) 받는 피해 +25%. 던전에서는 그동안 나와 8칸 안 동료가 받는 피해 -30%. 던전 고유 — 8칸 안 동료 4초 공격 속도 +30%.' },
   // 2026-09-19 우재란이 검을 든 뒤로 총 스킬 둘을 검 스킬로
-  { id: 'jw_pose', base: 'oil', name: '회전 베기', desc: '검을 크게 돌려 주변 3칸에 50 피해 · 2.5초간 절반 속도.' },
+  { id: 'jw_pose', base: 'oil', name: '회전 베기', desc: '검을 크게 돌려 주변 3칸에 50 피해 · 2.5초간 절반 속도. 던전 고유 — 0.5초 뒤 한 번 더 벤다.' },
   { id: 'jw_turn', base: 'bladewind', name: '칼바람', desc: '검풍으로 주변 4칸의 괴물을 멀리 날리고 30 피해 · 1초 기절. 던전 고유 — 3초간 이동 +40%.' },
-  { id: 'jw_finale', base: 'curtain', name: '피날레', desc: '7칸 안의 괴물이 1초 기절하고, 4초간 절반 속도 · 드러남 · 받는 피해 +20%. 던전에서는 40 피해도 준다.' },
+  { id: 'jw_finale', base: 'curtain', name: '피날레', desc: '7칸 안의 괴물이 1초 기절하고, 4초간 절반 속도 · 드러남 · 받는 피해 +20%. 던전에서는 40 피해도 준다. 던전 고유 — 0.6초 뒤 색종이가 터져 5칸에 80 피해.' },
 ]
 
 export const SKILLS: Record<SkillId, SkillDef> = {
@@ -233,11 +233,11 @@ export const MAX_RANK = 5
  */
 export type VariantKind = 'blast' | 'buff' | 'heal' | 'shot' | 'mark'
 const VARIANT_KIND: Partial<Record<string, VariantKind>> = {
-  roar: 'blast', grenade: 'blast', flame: 'blast', oil: 'blast', flash: 'blast', supernova: 'blast', shout: 'blast', cluck: 'blast',
+  grenade: 'blast', flame: 'blast', oil: 'blast', flash: 'blast', shout: 'blast', cluck: 'blast',
   bladewind: 'blast', trap: 'blast', flashbulb: 'blast', curtain: 'blast',
-  ironwall: 'buff', barrage: 'buff', pierce: 'buff', composure: 'buff', pancharge: 'buff', catstep: 'buff', ninelives: 'buff', mirror: 'buff',
-  overdrive: 'buff', kingrage: 'buff', kenwang: 'buff', catwalk: 'buff', encore: 'buff', kitchen: 'buff', redcarpet: 'buff',
-  firstaid: 'heal', surgery: 'heal', snack: 'heal',
+  ironwall: 'buff', barrage: 'buff', pierce: 'buff', pancharge: 'buff', catstep: 'buff', mirror: 'buff',
+  overdrive: 'buff', catwalk: 'buff', roar: 'buff', kitchen: 'buff',
+  firstaid: 'heal', snack: 'heal',
   broadcast: 'mark', advice: 'mark',
 }
 export const VARIANT_NAMES: Record<VariantKind, [string, string]> = {
@@ -250,18 +250,16 @@ export const VARIANT_NAMES: Record<VariantKind, [string, string]> = {
 /** 갈래와 다르게 듣는 스킬의 5랭크 이름 — 효과는 sim castSkill 이 같은 곳에서 가른다 */
 const FIFTH_OF: Partial<Record<BaseSkillId, [string, string]>> = {
   pierce: ['연발 (발 수 +50%)', '나눔 (6칸 안 동료도 절반 발)'],
-  surgery: ['연장 (무적 · 보호 지속 +50%)', '보호 (회복받은 동료 4초 받는 피해 -30%)'],
   firstaid: ['더 많이 (회복 +40%)', '빠른 발 (회복받은 동료 4초 이동 +40%)'],
   snack: ['더 많이 (회복 +40%)', '빠른 발 (회복받은 동료 4초 이동 +40%)'],
-  spotlight: ['극대화 (+25%)', '자주 (재사용 -15%)'],
-  angelshot: ['극대화 (+25%)', '자주 (재사용 -15%)'],
 }
+const ULT_FIFTH: [string, string] = ['극대화 (+25%)', '자주 (재사용 -15%)']
 /**
- * 랭크가 **지속**으로 가는 스킬 (2026-12-22 사용자 "너의 권고대로 다 진행해" — B4): 피해도 회복도 없는 강화 · 조종 스킬 22칸과 대수술은
+ * 랭크가 **지속**으로 가는 스킬 (2026-12-22 사용자 "너의 권고대로 다 진행해" — B4): 피해도 회복도 없는 강화 · 조종 스킬은
  * 네 점을 더 넣어도 재사용 -16% 뿐이었다 → 랭크마다 지속 +8% · 3랭크의 "위력" 자리는 "오래"(지속 +25%). 관통탄은 지속 대신 발 수.
  * 피해나 회복이 있는 강화 스킬(달군 후라이팬 · 고양이 걸음 · 후광 · 레드카펫 · 주방 대참사 …)은 예전처럼 위력이 오른다
  */
-const DUR_SKILLS: ReadonlySet<string> = new Set<BaseSkillId>(['ironwall', 'barrage', 'pierce', 'composure', 'ninelives', 'overdrive', 'kingrage', 'kenwang', 'encore', 'broadcast', 'advice', 'surgery'])
+const DUR_SKILLS: ReadonlySet<string> = new Set<BaseSkillId>(['ironwall', 'barrage', 'pierce', 'overdrive', 'broadcast', 'advice'])
 export const durSkill = (id: SkillId): boolean => DUR_SKILLS.has(baseSkill(id))
 /** 받는 피해 감소는 늘어난 몫이 재사용 대기의 이만큼을 넘지 않는다 — 랭크 · 오래 · 연장을 겹쳐도 끊김 없이 이어지지 않게 (처음 지속보다 짧아지지는 않는다) */
 export const GUARD_UPTIME = 0.7
@@ -269,7 +267,7 @@ export const variantKind = (id: SkillId): VariantKind => VARIANT_KIND[baseSkill(
 /** 칸의 변형 이름 (tier 0 = 3랭크 · 1 = 5랭크) */
 export function modNames(id: SkillId, tier: number): [string, string] {
   const base = baseSkill(id)
-  if (tier === 1) return FIFTH_OF[base] ?? VARIANT_NAMES[variantKind(id)]
+  if (tier === 1) return FIFTH_OF[base] ?? (SKILLS[base].ult && variantKind(id) === 'shot' ? ULT_FIFTH : VARIANT_NAMES[variantKind(id)])
   return [base === 'pierce' ? '더 많이 (발 수 +25%)' : durSkill(id) ? '오래 (지속 +25%)' : variantKind(id) === 'heal' ? '위력 (회복 +25%)' : '위력 (+25%)', '신속 (재사용 -20%)']
 }
 /** 랭크 하나가 올려 주는 것 (스킬 창) */
@@ -378,12 +376,12 @@ export const FX_RATE = 1
 export const FX_FREEAMMO = 2
 /** 모든 탄이 치명타 · 반동 없음 (침착 모드) */
 export const FX_CRIT = 3
-/** 회전 공격 중 (주방 대참사) — 받는 피해 -50% · 이동 +30% */
+/** 회전 공격 중 (주방 대참사 · 고기 폭풍) — 받는 피해 -50% · 이동 +30% */
 export const FX_WHIRL = 4
-/** 파티 받는 피해 -30% (야차의 포효) */
+/** 파티 받는 피해 -30% (고기 폭풍의 포효) */
 export const FX_PARTYDR = 5
-/** 저격 강화 (아홉 목숨) — 관통 2 · 정조준 퍼짐 */
-export const FX_SNIPE = 6
+/** 궁극기 공연 중 (아래 SHOW) — 박자마다 sim stepShow 가 친다 · 몸짓은 renderer3d showPose */
+export const FX_SHOW = 6
 /** 돌진·도약 중 (움직임은 dashTimer 가 맡고, 이 값은 돌진 피해를 준다) */
 export const FX_CHARGE = 7
 /** 반사광 (주펄란): 받는 피해 -60% · 때린 괴물에게 1.5배 */
@@ -397,3 +395,19 @@ export const FX_SWIFT = 11
 /** 켠왕 (풍월란): 받는 피해 -60% · 계속 도발 · 던전에서는 한 번 버틴다 */
 export const FX_KENWANG = 12
 export const FX_COUNT = 13
+
+/**
+ * 궁극기 공연 (2026-12-25 사용자: "궁극기는 버프보다는 광역기나 이펙트가 화려한 움직임이 들어가는 궁극기로"): t 틱 동안 every 틱마다 한 박자.
+ * 몸의 실제 자리는 옮기지 않는다 — 돌진형은 구조물에 걸리고 범위가 작아 쓰기 어렵다고 버프로 바꾼 적이 있다(2026-09-27).
+ * 고기 폭풍 · 주방 대참사(FX_WHIRL) · 켠왕(FX_KENWANG) · 스포트라이트(무대)는 제 시간을 따로 센다
+ */
+export const SHOW: Partial<Record<SkillId, { t: number; every: number }>> = {
+  composure: { t: 300, every: 12 },
+  surgery: { t: 180, every: 20 },
+  ninelives: { t: 135, every: 15 },
+  supernova: { t: 45, every: 45 },
+  redcarpet: { t: 240, every: 4 },
+  kingrage: { t: 180, every: 30 },
+  angelshot: { t: 90, every: 9 },
+  encore: { t: 120, every: 24 },
+}

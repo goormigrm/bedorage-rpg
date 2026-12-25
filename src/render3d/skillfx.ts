@@ -60,9 +60,17 @@ const ss = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-/** 더하기 빛은 밝은 바닥 위에서 파스텔로 바래므로 색을 진하게 눌러 쓴다 (밝은 심은 빛 번짐이 하얗게 만든다) */
+const HSL = { h: 0, s: 0, l: 0 }
+
+/** 더하기 빛은 밝은 바닥 위에서 파스텔로 바래므로 색을 진하게 눌러 쓴다 (밝은 심은 빛 번짐이 하얗게 만든다). ☀ 는 물감(inkMat)이라 짙은 원색으로 — 흰색은 분홍 · 노랑은 주황 · 연두는 초록 */
 const tint = (c: THREE.Color, hex: number, k: number): void => {
   c.setHex(hex)
+  if (isBright()) {
+    c.getHSL(HSL)
+    const h = HSL.s < 0.2 ? 0.92 : HSL.h > 0.08 && HSL.h < 0.18 ? 0.08 : HSL.h >= 0.18 && HSL.h < 0.3 ? 0.3 : HSL.h
+    c.setHSL(h, 1, Math.min(HSL.l, 0.54))
+    return
+  }
   c.setRGB(c.r ** 1.5, c.g ** 1.5, c.b ** 1.5).multiplyScalar(k)
 }
 
@@ -128,6 +136,21 @@ export class SkillFx {
   private mat(map: THREE.Texture, color: number, k: number, vertexColors = false): THREE.MeshBasicMaterial {
     const m = new THREE.MeshBasicMaterial({ map, vertexColors, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending })
     m.color.setHex(color).multiplyScalar(k)
+    if (isBright()) {
+      // ☀ 흰 바닥에는 더할 빛이 없어 묻힌다 (2026-12-25) → 물감처럼 덮는다: 그림의 밝기 = 진하기, 가장 밝은 심만 희게
+      m.blending = THREE.NormalBlending
+      m.customProgramCacheKey = () => 'ink'
+      m.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <map_fragment>', `vec4 inkT = texture2D( map, vMapUv );
+            float ink = max( inkT.r, max( inkT.g, inkT.b ) ) * inkT.a;
+            diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 1. ), smoothstep( .7, 1., ink ) * .8 );
+            diffuseColor.a = min( .92, diffuseColor.a * pow( ink, .6 ) );`)
+          .replace('#include <color_fragment>', `#ifdef USE_COLOR
+            diffuseColor.a *= vColor.r;
+            #endif`)
+      }
+    }
     return m
   }
 
@@ -223,20 +246,21 @@ export class SkillFx {
     this.push('beam', m, mat, life, w, w * 0.25, 1)
   }
 
-  /** 셰이더 미리 만들기 견본 (꼭짓점 색 있는 갈래 — renderer3d warmKit) */
-  warm(): THREE.Mesh {
+  /** 셰이더 미리 만들기 견본 (꼭짓점 색 있는 갈래 · 없는 갈래 — renderer3d warmKit) */
+  warm(): THREE.Object3D {
     this.fan(0, 0, 0, 0.5, 1, 0xffffff)
     const g = this.geo.fans.get(50)!
     this.end(this.live.length - 1)
-    return new THREE.Mesh(g, this.mat(fxTexture('ray'), 0xffffff, 1, true))
+    return new THREE.Group().add(new THREE.Mesh(g, this.mat(fxTexture('ray'), 0xffffff, 1, true)), new THREE.Mesh(this.geo.flat, this.mat(fxTexture('ring'), 0xffffff, 1)))
   }
 
   /** 떠오르는 기호 n 개 (♪ ✚ ★ …) */
   glyphs(x: number, z: number, ch: string, color: number, n: number, spread = 0.8, life = 1.1, size = 0.5): void {
     for (let i = 0; i < n; i++) {
-      const s = this.take(`g${ch}`, () => new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(ch), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))) as THREE.Sprite
+      const s = this.take(`g${ch}`, () => new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(ch), transparent: true, depthWrite: false, blending: isBright() ? THREE.NormalBlending : THREE.AdditiveBlending }))) as THREE.Sprite
       const mat = s.material
-      mat.color.setHex(color).multiplyScalar(1.6)
+      if (isBright()) tint(mat.color, color, 1)
+      else mat.color.setHex(color).multiplyScalar(1.6)
       const a = Math.random() * Math.PI * 2
       const d = Math.random() * spread
       s.position.set(x + Math.cos(a) * d, 0.8 + Math.random() * 0.8, z + Math.sin(a) * d)
@@ -339,8 +363,7 @@ export class SkillFx {
         return true
       case 'oil': // 기름: 터짐은 aoe
         return true
-      case 'kitchen': // 주방 대참사: 돌아가는 칼바람
-        for (let k = 0; k < 3; k++) setTimeout(() => this.slash(x, z, aim + (k * Math.PI * 2) / 3, 2.6, 0xffc890, 0.28, 1.4), k * 90)
+      case 'kitchen': // 주방 대참사: 칼바람은 show (박자마다)
         this.sparks(x, 0.8, z, 0xffffff, 12, 0.12)
         return true
       case 'catstep': // 고양이 걸음: 사뿐한 빛 · 발자국
@@ -423,9 +446,8 @@ export class SkillFx {
         this.sparks(c.tx, 0.3, c.tz, 0xd8d8e8, 8, 0.05, 0.4, 0.5)
         this.wave(c.tx, c.tz, 0xd8d8e8, 1, 0.4)
         return true
-      case 'angelshot': // 천사의 한 발: 아주 굵은 금빛 광선 + 깃털
-        this.beam(x, z, aim, 18, 0xfff0b0, 1.6, 0.7, 0.9, 3)
-        this.beam(x, z, aim, 18, 0xffffff, 0.5, 0.5, 0.9, 3)
+      case 'angelshot': // 천사의 한 발: 굵은 금빛 광선 + 깃털 (던전의 휘두르는 기둥은 show)
+        this.beam(x, z, aim, 18, 0xfff0b0, 1.6, 0.5, 0.9, 2.4)
         for (let k = 0; k < 16; k++) {
           const t = Math.random() * 18
           h.glow(x + dx * t, 1 + Math.random(), z + dz * t, 0, 0.02, 0, 1, 0xffffff, 0.8)
@@ -449,6 +471,161 @@ export class SkillFx {
         return true
     }
     return false
+  }
+
+  /** 궁극기 공연의 한 박자 (sim 'show' 이벤트 — k 번째). 박자가 잦은 것(레드카펫 · 침착 모드)은 가볍게 */
+  show(id: string, k: number, c: FxAt): void {
+    const h = this.host
+    const { x, z, aim, tx, tz, r } = c
+    const boom = (bx: number, bz: number, color: number, br: number, shake: number) => {
+      this.rays(bx, bz, color, br * 1.1, 0.4, 2)
+      this.wave(bx, bz, color, br, 0.5, 0.3, 2)
+      h.impact(bx, 1, bz, color, br * 1.4)
+      this.sparks(bx, 0.8, bz, color, 22, 0.18, 0.6, 0.9, 0.14)
+      h.light(bx, 1.4, bz, color, 26, br * 3, 0.25)
+      h.shake(shake)
+    }
+    switch (id) {
+      case 'roar': // 고기 폭풍: 붉은 고기 자국이 둘레를 휩쓸고 육즙이 튄다 · 끝에는 내리찍기
+        if (k === 0) {
+          boom(x, z, 0xff6a3a, r, 0.7)
+          setTimeout(() => this.wave(x, z, 0xffc890, r * 1.1, 0.5, 0.4, 1.4), 110)
+          this.smoke(x, z, 0x8a6a58, 14, r * 0.8, 0.6, 0.45)
+          for (let i = 0; i < 6; i++) this.pillar(x + Math.cos(i * 1.047) * r * 0.6, z + Math.sin(i * 1.047) * r * 0.6, 0xff7a3a, 0.5, 2.6, 0.6)
+          break
+        }
+        this.slash(x, z, k * 2.1, r, 0xff5a3a, 0.3, 2.2, 0.8)
+        this.slash(x, z, k * 2.1 + Math.PI, r * 0.8, 0xffb070, 0.3, 1.6, 0.6)
+        this.sparks(x, 0.9, z, k & 1 ? 0xff8a5a : 0xffd0a0, 9, 0.2, 0.4, 0.9, 0.05)
+        this.smoke(x, z, 0xb89a80, 2, r * 0.8, 0.4, 0.3)
+        break
+      case 'kitchen': // 주방 대참사: 칼바람 · 끝에는 불기둥
+        if (k === 0) {
+          boom(x, z, 0xff8a3a, r, 0.6)
+          this.pillar(x, z, 0xff7a2a, 2, 7, 0.9, 2.2)
+          for (let i = 0; i < 40; i++) {
+            const a = Math.random() * Math.PI * 2
+            const d = Math.random() * r * 0.8
+            h.glow(x + Math.cos(a) * d, 0.2, z + Math.sin(a) * d, 0, 0.1 + Math.random() * 0.12, 0, 0.6 + Math.random() * 0.4, i % 3 ? 0xff8a3a : 0xffd26a, 1.1)
+          }
+          break
+        }
+        this.slash(x, z, k * 2.1, r, 0xffc890, 0.3, 1.8, 0.8)
+        this.slash(x, z, k * 2.1 + Math.PI, r, 0xff7a2a, 0.42, 1.8, 0.6)
+        this.sparks(x, 0.8, z, 0xffffff, 6, 0.18, 0.3, 0.7, 0.03)
+        break
+      case 'barrage': // 격정 연주: 앞으로 뻗는 음파
+        this.fan(x, z, aim, 0.38, r, 0xff7aa8, 0.3, 1.8)
+        this.glyphs(x + Math.cos(aim) * r * 0.5, z + Math.sin(aim) * r * 0.5, k & 1 ? '♫' : '♪', 0xffa0c0, 2, 0.9, 0.7, 0.45)
+        break
+      case 'composure': { // 침착 모드: 떠오른 몸에서 적에게 꽂히는 푸른 빛줄기
+        const a = Math.atan2(tz - z, tx - x)
+        this.beam(x, z, a, Math.hypot(tx - x, tz - z), 0x7ac8ff, 0.22, 0.18, 1.3, 2.6)
+        h.impact(tx, 0.9, tz, 0x9ad8ff, 1.3)
+        this.sparks(tx, 0.9, tz, 0xbfe8ff, 3, 0.1, 0.3, 0.6)
+        break
+      }
+      case 'surgery': // 대수술: 메스 셋이 둘레를 돌며 벤다 · 초록 십자
+        for (let i = 0; i < 3; i++) this.slash(x, z, k * 0.7 + (i * Math.PI * 2) / 3, r * (1 - i * 0.22), i === 1 ? 0xe8fff0 : 0x7af0a0, 0.3, 0.75, 0.5 + i * 0.35)
+        this.wave(x, z, 0x9affb8, r, 0.4, r * 0.5, 1)
+        this.glyphs(x, z, '✚', 0xb8ffc8, 2, r * 0.6, 0.9, 0.5)
+        break
+      case 'ninelives': { // 아홉 목숨: 잔상 → 엇갈린 발톱 자국
+        const a = Math.atan2(tz - z, tx - x)
+        const d = Math.hypot(tx - x, tz - z)
+        if (d > 0.3) this.beam(x, z, a, d, 0xffd86a, 0.35, 0.3, 0.7, 2)
+        this.slash(tx, tz, a + 0.7, r, 0xffc850, 0.3, 1.3, 0.7)
+        this.slash(tx, tz, a - 0.9, r * 0.9, 0xffe8c8, 0.3, 0.8, 1.1)
+        h.impact(tx, 1, tz, 0xffd86a, 1.7)
+        this.sparks(tx, 0.9, tz, 0xffe8a0, 10, 0.16, 0.35, 0.8)
+        h.shake(0.12)
+        break
+      }
+      case 'supernova': // 초신성: 둘레의 빛이 빨려 든다 (터짐은 aoe)
+        this.rune(x, z, 0xfff0b0, r * 0.7, 0.9, 1.6)
+        for (let i = 0; i < 60; i++) {
+          const a = Math.random() * Math.PI * 2
+          const d = r * (0.4 + Math.random() * 0.6)
+          h.glow(x + Math.cos(a) * d, 0.3 + Math.random(), z + Math.sin(a) * d, (-Math.cos(a) * d) / 42, 0.03, (-Math.sin(a) * d) / 42, 0.7, i % 3 ? 0xffe890 : 0xffffff, 1.1)
+        }
+        for (let i = 0; i < 3; i++) setTimeout(() => this.wave(x, z, 0xffe890, 0.4, 0.35, r * (1 - i * 0.2), 1.4), i * 160)
+        h.light(x, 2, z, 0xfff0b0, 20, r * 2, 0.7)
+        break
+      case 'redcarpet': // 레드카펫: 돌며 뿌리는 붉은 길과 꽃잎
+        if (k % 3 === 0) this.slash(x, z, aim, 1.9, 0xff4a5a, 0.3, 1.8, 0.8)
+        if (k % 6 === 0) this.wave(x, z, 0xff4a5a, 3.2, 0.5, 0.6, 1.2)
+        this.sparks(x + Math.cos(aim) * 0.7, 0.9, z + Math.sin(aim) * 0.7, k & 1 ? 0xffd86a : 0xff7a8a, 3, 0.16, 0.35, 0.7, 0.05)
+        if (k % 10 === 0) this.glyphs(x, z, '★', 0xffd86a, 2, 1.4, 1, 0.5)
+        break
+      case 'kingrage': // 킹의 분노: 발을 구를수록 커지는 충격파
+        this.wave(x, z, 0xff5a3a, r, 0.45, 0.4, 2)
+        this.rays(x, z, 0xffb050, r * 0.8, 0.3, 1.4)
+        this.smoke(x, z, 0x8a7060, 5 + k * 2, r * 0.7, 0.5, 0.4)
+        this.sparks(x, 0.3, z, 0xff8a4a, 8 + k * 3, 0.14 + k * 0.02, 0.5, 0.9, 0.1)
+        h.shake(0.18 + k * 0.08)
+        if (k >= 3) for (let i = 0; i < 6; i++) this.pillar(x + Math.cos(i * 1.047 + k) * r * 0.6, z + Math.sin(i * 1.047 + k) * r * 0.6, 0xff5a3a, 0.45, 2 + k * 0.3, 0.5)
+        if (k === 5) this.glyphs(x, z, '★', 0xffd86a, 6, 2, 1.2, 0.7)
+        break
+      case 'kenwang': // 켠왕: 거인의 발구름 · 끝에는 "클리어"
+        if (k < 0) {
+          boom(x, z, 0xd8ff7a, r, 0.8)
+          setTimeout(() => boom(x, z, 0xffe07a, r * 0.8, 0.4), 140)
+          this.pillar(x, z, 0xd8ff7a, 2.2, 8, 1, 2.2)
+          this.glyphs(x, z, '★', 0xffe07a, 12, 3, 1.4, 0.7)
+          break
+        }
+        this.wave(x, z, 0xd8ff7a, r, 0.5, 0.5, 1.8)
+        this.smoke(x, z, 0x8a8a68, 7, r * 0.7, 0.5, 0.4)
+        this.sparks(x, 0.3, z, 0xe8ff9a, 10, 0.16, 0.45, 0.8, 0.1)
+        h.shake(0.22)
+        break
+      case 'angelshot': // 천사의 한 발: 떠오른 몸에서 뻗는 굵은 기둥이 조준을 따라 돈다
+        this.beam(x, z, aim, r, 0xfff0b0, 1.7, 0.26, 1, 2.6)
+        this.beam(x, z, aim, r, 0xffffff, 0.6, 0.22, 1, 3)
+        for (let i = 0; i < 8; i++) {
+          const t = Math.random() * r
+          h.glow(x + Math.cos(aim) * t, 0.8 + Math.random(), z + Math.sin(aim) * t, 0, 0.03, 0, 0.7, i & 1 ? 0xffffff : 0xffe8a0, 0.9)
+        }
+        this.slash(x, z, aim + Math.PI, 1.5, 0xffffff, 0.24, 1.2, 1.9) // 등 뒤의 빛 날개
+        h.light(x + Math.cos(aim) * 2, 1.4, z + Math.sin(aim) * 2, 0xfff0b0, 22, 12, 0.2)
+        h.shake(0.16)
+        break
+      case 'encore': // 앙코르: 검무 — 앞으로 날아가는 검기 · 마지막은 둘레 전체와 색종이
+        if (k === 4) {
+          for (let i = 0; i < 4; i++) this.slash(x, z, i * 1.57, r, i & 1 ? 0xffd86a : 0xff9ac8, 0.42, 1.3, 0.4 + i * 0.3)
+          boom(x, z, 0xffd0f0, r, 0.45)
+          this.glyphs(x, z, '★', 0xffd86a, 6, r * 0.6, 1.2, 0.5)
+          this.glyphs(x, z, '♪', 0xff9ac8, 6, r * 0.6, 1.2, 0.5)
+          break
+        }
+        for (let i = 0; i < 3; i++) setTimeout(() => this.slash(x + Math.cos(aim) * r * 0.22 * i, z + Math.sin(aim) * r * 0.22 * i, aim, r * (0.4 + i * 0.12), i ? 0xffd86a : 0xffb8e0, 0.3, 1.3, 0.8), i * 45)
+        this.fan(x, z, aim, 0.75, r, 0xffc0e0, 0.3, 0.7)
+        this.glyphs(x, z, '♪', 0xffd86a, 1, 1, 0.9, 0.5)
+        h.shake(0.1)
+        break
+      case 'spotlight': { // 스포트라이트: 무대 위 폭죽 · 막이 내릴 때 한꺼번에
+        const col = [0xff7a9a, 0x7ad8ff, 0xffe07a, 0xb99cff, 0x8affa0]
+        if (k === 0) {
+          boom(x, z, 0xfff0b0, r, 0.6)
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.047
+            setTimeout(() => {
+              h.impact(x + Math.cos(a) * r * 0.6, 1.4, z + Math.sin(a) * r * 0.6, col[i % 5], 3)
+              this.sparks(x + Math.cos(a) * r * 0.6, 1.4, z + Math.sin(a) * r * 0.6, col[i % 5], 16, 0.16, 0.7, 0.9, 0.1)
+            }, i * 60)
+          }
+          break
+        }
+        this.pillar(x, z, col[k % 5], 0.5, 5, 0.5, 2)
+        this.rays(x, z, col[k % 5], r, 0.35, 2)
+        h.impact(x, 1.2, z, col[k % 5], 3)
+        this.sparks(x, 1.2, z, col[k % 5], 24, 0.17, 0.7, 0.9, 0.12)
+        this.sparks(x, 1.2, z, 0xffffff, 8, 0.1, 0.5, 0.6, 0.12)
+        h.light(x, 1.6, z, col[k % 5], 20, 8, 0.2)
+        h.shake(0.12)
+        break
+      }
+    }
   }
 
   /** 범위 터짐 (sim 'aoe' 이벤트). 고유 연출이 있으면 true */
@@ -483,6 +660,19 @@ export class SkillFx {
       case 'oil': // 기름 방울 + 바닥에 번지는 빛
         this.wave(x, z, 0xe8d060, r, 0.5, 0.3, 1.1)
         return false // 기름 방울(조각)은 렌더러의 옛 연출을 함께 쓴다
+      case 'ironwall': // 철벽: 땅을 쿵 — 쇳빛 충격파 + 흙먼지
+        this.wave(x, z, 0x9ac8ff, r, 0.4, 0.3, 1.8)
+        this.smoke(x, z, 0x8a8a90, 8, r * 0.7, 0.5, 0.4)
+        h.shake(0.25)
+        return true
+      case 'broadcast': // 생중계 · 엑스레이: 카메라 플래시
+      case 'mirror': { // 후광: 금빛으로 터지는 빛
+        const col = id === 'mirror' ? 0xfff0a0 : 0xe0d0ff
+        this.rays(x, z, col, r, 0.35, 1.8)
+        h.impact(x, 1.2, z, col, r)
+        h.light(x, 1.4, z, col, 22, r * 2, 0.15)
+        return true
+      }
       case 'flash': // 섬광 고리
         this.rays(x, z, 0xffffff, r)
         this.wave(x, z, 0xffffff, r * 1.1, 0.3, 0.3, 2.2)

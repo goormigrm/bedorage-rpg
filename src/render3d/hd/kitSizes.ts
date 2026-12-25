@@ -1,5 +1,8 @@
 // tools/art/kit.py 가 고친다 — 모형의 크기(칸): [가로, 높이, 세로]
 export const KIT_SIZE: Record<string, readonly number[]> = {
+  w_violin_d: [0.47, 0.43, 1],
+  w_violin_c: [0.49, 0.47, 1],
+  w_violin: [0.47, 0.44, 1],
   b_cursed: [1.3, 1.29, 1.16],
   d_cursed: [1.3, 1.23, 1.13],
   b_goldc: [1.15, 1.17, 1.08],
@@ -109,12 +112,9 @@ export const KIT_SIZE: Record<string, readonly number[]> = {
   d_minecart: [1.05, 0.74, 0.58],
   d_crystal: [0.95, 1.2, 0.94],
   d_stalag_a: [1.96, 1.9, 1.94],
-  w_violin_d: [0.37, 0.16, 1],
   d_fence: [1.5, 1.19, 0.24],
   d_cart: [1.3, 0.84, 0.8],
   d_tomb_b: [0.71, 1.15, 0.72],
-  w_violin_c: [0.4, 0.15, 1],
-  w_violin: [0.35, 0.16, 1],
   d_tomb_a: [0.67, 0.95, 0.36],
   d_wall_a: [1.7, 0.58, 0.34],
   d_tree_b: [1.62, 1.5, 1.65],

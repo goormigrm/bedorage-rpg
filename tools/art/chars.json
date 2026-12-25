@@ -1,38 +1,48 @@
 {
  "cheolmyeon": {
-  "seed": 31,
+  "seed": 34,
   "p": "perfectly egg shaped body, one single smooth egg with no arms, no separate head, no neck and no shoulders, the facial features sit directly on the front of the upper half of the egg, very wide squat egg body with a broad heavy face and very full round cheeks, bright vermilion red skin, tall wild spiky jet black hair standing straight up like a flame crown with one small white star shaped clump at the front, short grey shaved hair on the sides above the ears, small narrow sleepy eyes with heavy eyelids and tiny pupils looking up, thick straight black eyebrows, wide round nose, small puckered pouting closed lips, soft double chin with a small chin dimple, big round ears, plain black t-shirt",
   "h": 1.2,
-  "base": "keep the plain black t-shirt covering the whole lower half exactly as it is, remove the dark speckles beside the nose, draw the mouth as one tiny short plain curved dark red line with no lips, redraw both eyes as clean symmetrical sleepy half closed eyes with small black pupils, turn the white mark in the hair into a clean white five pointed star, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
-  "keep": "thick black eyebrows and the sleepy face"
+  "base": "keep the plain black t-shirt covering the whole lower half exactly as it is, remove the dark speckles beside the nose, draw the mouth as one tiny short plain curved dark red line with no lips, redraw both eyes as one perfectly matched symmetrical pair of calm sleepy half closed eyes: same size, same height, same shape, clean white eyeball visible in both, one round solid black pupil exactly centered in each eye and looking straight at the viewer, one clean thin black upper eyelid line on each, no lines or marks below the eyes, turn the white mark in the hair into a clean white five pointed star, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
+  "keep": "thick black eyebrows and the sleepy face",
+  "note": "34 = 31 에서 두 눈동자를 나란히 (art.py img --ref). 2026-12-25 사용자: 초상화의 한쪽 눈이 어긋나 보이지 않게"
  },
  "chim": {
-  "seed": 32,
-  "p": "perfectly egg shaped body, one single smooth egg with no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, tall slim egg, warm golden yellow skin, maroon baseball cap with a short white brim and a plain blank white rectangular patch on the front, wavy black hair tufts sticking out under the cap at both sides, gentle sleepy narrow brown eyes, thick natural black eyebrows, thin black mustache and a small soft black chin beard with sparse dotted stubble around it, relaxed friendly half smile, plain white crew neck t-shirt",
-  "h": 1.18,
+  "seed": 301,
+  "p": "relaxed friendly Korean man around forty as a smooth one piece egg toy with no arms, slim oval face with a firm jaw, natural light tan skin, medium short black hair with volume, side parted, layered fringe swept across the forehead, thick soft straight black eyebrows, narrow gentle smiling eyes, short neatly trimmed black beard along the jawline and chin, thin mustache with a small gap in the middle, small patch under the lower lip, bare cheeks, warm closed smile, plain white crew neck t-shirt, no hat",
+  "h": 1.2,
   "label": {
    "text": "침착",
    "xy": [
     512,
-    142
+    700
    ],
-   "face": [
-    97,
-    34,
-    20
-   ],
-   "size": 66,
-   "color": "#460a18"
+   "size": 54,
+   "color": "#7a1226"
   },
-  "base": "keep the t-shirt pure white, change only the face skin to a warm honey yellow, make the cap rich maroon red with a clean white brim and the rectangular patch on the cap plain clean white, redraw both eyes as gentle sleepy narrow eyes with clear dark brown pupils looking forward, turn the solid beard into a thin mustache and light sparse stubble dots on the chin, add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
-  "keep": "thin black mustache and the dotted chin stubble, do not add glasses, do not add a bigger beard"
+  "base": "redraw both eyes as one clean symmetrical pair of narrow gentle smiling eyes with dark brown pupils looking straight at the viewer; thick soft straight black eyebrows; medium straight nose; warm relaxed closed smile in a muted peach brown; short neat black beard only along the jawline and chin, thin sparse black mustache with a small gap in the middle, tiny patch under the lower lip, bare cheeks; one even natural light tan peach skin color without any blush; pure clean white t-shirt; add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
+  "keep": "short black jawline beard and the thin mustache, do not add glasses, do not add a hat, do not make the beard bigger",
+  "top": 1.3,
+  "note": "그림 32(노란 계란 · 자주색 모자) → 승빠란 155 를 --ref 로 물려 갸름하게 → 수염 짙은 것과 옅은 것을 7:3 으로 섞은 301. 2026-12-25 사용자: 살쪄 보이지 않게 · 요즘 사진 · 영상과 더 닮게(사진은 눈으로만 보고 말로 옮김). 모자의 '침착' 은 가슴으로"
  },
  "dangun": {
   "seed": 201,
   "p": "tall narrow slender egg shape, smooth one piece egg with no arms, no shoulders, calm adult Korean man, long slim oval face with slim flat cheeks, light warm fair skin, small round ears, voluminous fluffy messy black men's hair with a thick soft wavy bang covering the forehead down to just above the eyebrows, thick soft nearly straight black eyebrows, narrow sleepy single eyelid eyes with dark brown pupils, straight medium nose, full soft natural lips closed in a slight pout, deadpan calm expression, clean shaven, no glasses, cobalt blue show jacket with white polka dots, white shirt, white bow tie",
   "h": 1.06,
   "base": "redraw both eyes as clean symmetrical narrow sleepy single eyelid eyes with dark brown pupils looking calmly forward, no glasses; thick soft nearly straight black eyebrows; small straight nose; full soft natural closed lips in a muted peach brown color only slightly darker than the skin, no lipstick, relaxed neutral straight mouth, corners not turned down; one even fair peach beige skin color without any blush; bright cobalt blue jacket with perfectly round clean white polka dots; clean white shirt and white bow tie with grey fold lines; add a few soft dark grey sheen strands on the black hair so the hair clumps are visible.",
-  "back": [{ "y": [0, 0.37], "from": "#808080", "tol": 9, "to": "#1d3e64", "nz": 0.3, "dots": "#d8d8d8" }],
+  "back": [
+   {
+    "y": [
+     0,
+     0.37
+    ],
+    "from": "#808080",
+    "tol": 9,
+    "to": "#1d3e64",
+    "nz": 0.3,
+    "dots": "#d8d8d8"
+   }
+  ],
   "fseed": 3,
   "eyes": "narrow sleepy natural eyes",
   "note": "그림 32 · uwon 52 · juwoojae 53 에서 art.py img --ref 편집 63 → 75 → 82 → 91 → 201(긴 얼굴 · 두툼한 덩어리로 부스스한 앞머리 · 안경 없음. 82 는 머리카락이 가늘어 3D 에 구멍이 났다). 2026-12-25 사용자: 복장은 그대로, 안경 빼고 얼굴 다시"
@@ -77,7 +87,18 @@
   "p": "perfectly egg shaped body, one single smooth egg with no arms, no separate head, no neck, no jawline and no shoulders, the facial features sit directly on the front of the upper half of the egg and the skin runs smoothly around it down to the clothes, round egg, friendly young Korean man, a men's bowl cut sitting on the top of the egg like a cap, straight glossy black hair with full thick bangs covering the whole forehead down to the eyebrows, fair skin, soft chubby cheeks, thin round silver wire frame glasses, small narrow gentle smiling eyes behind the glasses, small soft nose, cheerful smile showing white teeth, clean shaven, big white over-ear headset with thick white ear cushions, bright golden orange hoodie with a thick hood collar and white drawstrings wrapped around the lower half of the egg",
   "h": 1.05,
   "base": "make the skin a clean light fair peach color with less red blush; make both eyebrows clean solid black, thin and straight; redraw both eyes behind the glasses as clean symmetrical narrow gentle smiling eyes with dark pupils looking forward; clean dark round glasses frame with clear lenses showing the skin; clean wide cheerful smile with one even row of white teeth and a clear dark brown mouth outline with soft pink lips; add soft darker seam lines on the golden orange hoodie.",
-  "keep": "dark round glasses and white headset", "back": [{ "y": [0.5, 1], "from": "#404040", "tol": 0.17, "to": "#060606" }],
+  "keep": "dark round glasses and white headset",
+  "back": [
+   {
+    "y": [
+     0.5,
+     1
+    ],
+    "from": "#404040",
+    "tol": 0.17,
+    "to": "#060606"
+   }
+  ],
   "eyes": "small narrow natural eyes",
   "note": "그림 66 → 83(테가 굵은 안경 · 이가 보이는 웃음) 으로 art.py img --ref 편집"
  },
@@ -98,7 +119,18 @@
   "p": "tall narrow slender egg shape, perfectly smooth one piece egg with no arms, no separate head, no neck and no shoulders, the facial features sit directly on the front of the upper half of the egg, slim cheeks, slim face narrowing down to a pointed chin, slim fit young Korean man in his thirties, big round ears sticking out on both sides fully visible, a men's short haircut sitting on the top of the egg like a cap, very dark brown short hair swept up to a small pointed tuft at the top middle, short uneven choppy fringe high on the forehead so the whole forehead is visible, short sideburns, light peach skin, thick short black eyebrows slanting down toward the nose giving a confident playful look, brown almond shaped eyes, long slim straight nose, confident cheerful open smile showing one row of white upper teeth and a coral pink lower lip, completely clean shaven smooth chin and upper lip, no beard, no mustache, the lower half of the egg is wrapped in a dark navy t-shirt under a black cooking apron with thin white vertical stripes and two wide light grey shoulder straps",
   "h": 1.18,
   "top": 1.36,
-  "back": [{ "y": [0.56, 0.67], "from": "#d9927f", "tol": 0.075, "to": "#f0a880", "nz": 0.75 }],
+  "back": [
+   {
+    "y": [
+     0.56,
+     0.67
+    ],
+    "from": "#d9927f",
+    "tol": 0.075,
+    "to": "#f0a880",
+    "nz": 0.75
+   }
+  ],
   "eyes": "brown almond shaped natural eyes",
   "base": "redraw both eyes as clean symmetrical almond shaped brown eyes looking forward with a confident playful look; thick short solid black eyebrows slanting slightly down toward the nose; long slim nose; clean confident open smile with one even row of white teeth and a coral lower lip; one even light peach skin color without blush, clean shaven, no beard, no mustache; clean thin white vertical stripes on the black apron; clean light grey shoulder straps; dark navy t-shirt; add a few soft dark brown sheen strands on the dark hair.",
   "note": "그림 101 ~ 108(글만) → 117 · 125 · 134 · 144 · 151 로 art.py img --ref 편집(갸름한 얼굴 · 앞이 선 머리) → 155 = 151 에서 팔을 지운 것. 2026-12-25 사용자: 뚱뚱해 보이지 않게 · 수염 빼고"

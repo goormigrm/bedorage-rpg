@@ -115,6 +115,13 @@ function spatial(wdx: number, wdy: number): Spatial {
   }
 }
 
+/** 궁극기 공연 박자의 녹음 (묶음 · 크기 · 높낮이) */
+const SHOW_SOUND: Record<string, [string, number, number]> = {
+  roar: ['swipe', 0.7, 0.75], kitchen: ['swipe', 0.65, 1.05], barrage: ['swipe', 0.4, 1.4], composure: ['cast', 0.28, 1.7], surgery: ['swipe', 0.55, 1.5],
+  ninelives: ['swipe', 0.8, 1.3], redcarpet: ['impact', 0.35, 1.3], kingrage: ['boom', 0.75, 1], kenwang: ['boom', 0.7, 0.8], angelshot: ['cast', 0.4, 0.8],
+  encore: ['swipe', 0.75, 1.1], spotlight: ['boomS', 0.7, 1.2], supernova: ['warp', 0.6, 1],
+}
+
 export class Sfx {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
@@ -718,6 +725,18 @@ export class Sfx {
           this.noiseBurst(b.node, b.t0, 0.22, 'bandpass', 600, 3200, 0.45, 1.5)
           this.tone(b.node, b.t0, 0.18, 'triangle', 520, 880, 0.25, 0.004)
           if (e.slot === 2) for (const [i, f] of [330, 415, 494, 660].entries()) this.tone(b.node, b.t0 + 0.05 + i * 0.05, 0.5, 'sawtooth', f, f, 0.12, 0.01)
+          break
+        }
+        case 'show': {
+          // 궁극기 공연의 박자: 스킬마다 녹음 하나 (크기 · 높낮이). 한 박자에 여럿을 치는 것(침착 모드)은 한 번만
+          const now = performance.now()
+          if (now - this.lastShow < 70) break
+          this.lastShow = now
+          const [g, vol, rate] = SHOW_SOUND[e.id] ?? ['boomS', 0.6, 1]
+          const fin = (e.k === 0 && (e.id === 'roar' || e.id === 'kitchen' || e.id === 'spotlight')) || (e.id === 'kenwang' && e.k < 0) || (e.id === 'encore' && e.k === 4)
+          const b = this.bus(sp(e.x, e.y), fin ? 1.1 : 0.8)
+          if (fin) this.sample('boom', b.node, b.t0, 1)
+          else this.sample(g, b.node, b.t0, vol, e.id === 'kingrage' ? 1.15 - e.k * 0.07 : rate)
           break
         }
         case 'aoe': {
@@ -1759,6 +1778,7 @@ export class Sfx {
    * 금화는 두 파일이 11dB 달라 짤랑마다 크기가 들쭉날쭉했다. ±1dB 안인 묶음은 1
    */
   private static readonly SAMPLE_TRIM: Record<string, number[]> = { coins: [0.54, 1.86], blade: [1, 0.79, 1.26], equip: [0.89, 1.12] }
+  private lastShow = 0
   private samples = new Map<string, AudioBuffer[]>()
   private sampleTrim = new WeakMap<AudioBuffer, number>()
   private samplesFor: BaseAudioContext | null = null

@@ -34,8 +34,8 @@ import { ACTS, AREAS, AreaDef, AreaLayout, QUESTS, RIFT_MAX, RIFT_TICKS, WAYPOIN
 import { Grid, flowField, flowStep } from './flow'
 import { inZone } from './bosszone'
 import { variantKind,
-  CHAR_SKILLS, baseSkill, FX_CARPET, FX_CHARGE, FX_COUNT, FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_KING, FX_PARTYDR, FX_RATE, FX_REFLECT, FX_KENWANG, FX_SNIPE, FX_SWIFT, FX_WHIRL,
-  MAX_RANK, SKILLS, SkillId, ULT_NODE, ULT_START_FRAC, focusCost, freePoints, durSkill, GUARD_UPTIME, nodeCd, nodeDur, nodePow, nodeSkill, sanitizeBuild, slotNode,
+  CHAR_SKILLS, baseSkill, FX_CARPET, FX_CHARGE, FX_COUNT, FX_CRIT, FX_FREEAMMO, FX_GUARD, FX_KING, FX_PARTYDR, FX_RATE, FX_REFLECT, FX_KENWANG, FX_SHOW, FX_SWIFT, FX_WHIRL,
+  MAX_RANK, SHOW, SKILLS, SkillId, ULT_NODE, ULT_START_FRAC, focusCost, freePoints, durSkill, GUARD_UPTIME, nodeCd, nodeDur, nodePow, nodeSkill, sanitizeBuild, slotNode,
 } from './skills'
 import {
   AreaState, BLEED_TICKS, BLOCK_CHANCE, BLOCK_COST, BLOCK_LOCK_TICKS, Bullet, CHICKEN_HEAL, CHICKEN_MAXHP_CAP, CHICKEN_MAXHP_PER_KILL,
@@ -1602,6 +1602,7 @@ function makePlayer(id: number, char: CharacterId, team: number, sheet?: Sheet):
     focus: 50,
     dashCharges: 2,
     carpetDmg: 0,
+    showPow: 1,
     build: sanitizeBuild(sh.build),
     spBonus: questPoints(sh.quests ?? []) + (sh.spx ?? 0),
     quests: Array.from({ length: QUESTS.length }, (_, i) => Math.max(0, Math.min(3, sh.quests?.[i] ?? 0))),
@@ -2083,6 +2084,13 @@ function stepPlayer(state: GameState, map: GameMap, p: PlayerState, input: Input
     if (p.chargeTag > 0) chargeHit(state, map, p)
     return
   }
+  // 아홉 목숨: 그림자만 남기고 적 사이를 넘나든다 — 몸은 그 자리에 있고 조작은 받지 않는다
+  if (p.fx[FX_SHOW] > 0 && c.id === 'oknyang') {
+    p.moving = false
+    p.invuln = Math.max(p.invuln, 2)
+    stepShow(state, map, p)
+    return
+  }
 
   // 이동
   let mx = input.mx
@@ -2133,6 +2141,7 @@ function stepPlayer(state: GameState, map: GameMap, p: PlayerState, input: Input
     if (p.shrineT > 0 && p.shrine === 3) speed *= 1.2
     if (p.build.r[8] > 0) speed *= 1 + 0.02 * p.build.r[8]
     if (p.fx[FX_WHIRL] > 0) speed *= 1.3
+    if (p.fx[FX_SHOW] > 0 && SHOW_BUSY.has(c.id)) speed *= 0.7
     if (p.fx[FX_SWIFT] > 0) speed *= 1.4
     speed *= 1 + p.st[ST_SPEED] / 100
     const r = moveCircle(map, p.x, p.y, PLAYER_RADIUS, mx * inv * speed, my * inv * speed)
@@ -2184,11 +2193,22 @@ function stepPlayer(state: GameState, map: GameMap, p: PlayerState, input: Input
     }
   }
 
-  // 회전 공격(주방 대참사): 0.25초마다 주변을 친다
-  if (p.fx[FX_WHIRL] > 0 && p.fx[FX_WHIRL] % 15 === 0) {
+  // 회전 공격(주방 대참사 · 고기 폭풍): 0.25초마다 주변을 치고, 던전에서는 마지막 틱에 한 번 크게
+  if (p.fx[FX_WHIRL] > 0) {
     const dun = state.mode === 'dungeon'
-    aoe(state, map, p, p.x, p.y, (dun ? 3 : 2.4) * TILE, p.carpetDmg, { knock: 3, id: 'kitchen', quiet: true })
+    const meat = c.id === 'cheolmyeon'
+    const id = meat ? 'roar' : 'kitchen'
+    if (p.fx[FX_WHIRL] % 15 === 0) {
+      const r = (meat ? (dun ? 3.4 : 2.8) : dun ? 3 : 2.4) * TILE
+      aoe(state, map, p, p.x, p.y, r, p.carpetDmg, { knock: 3, id, quiet: true })
+      state.events.push({ type: 'show', p: p.id, id, k: p.fx[FX_WHIRL] / 15, x: p.x, y: p.y, r, tx: p.x, ty: p.y, aim: p.aim })
+    } else if (dun && p.fx[FX_WHIRL] === 1) {
+      const r = (meat ? 5 : 4) * TILE
+      aoe(state, map, p, p.x, p.y, r, p.carpetDmg * (meat ? 4 : 3), { stun: meat ? 60 : 0, knock: 8, id, quiet: true })
+      state.events.push({ type: 'show', p: p.id, id, k: 0, x: p.x, y: p.y, r, tx: p.x, ty: p.y, aim: p.aim })
+    }
   }
+  if (p.fx[FX_SHOW] > 0 || p.fx[FX_KENWANG] > 0) stepShow(state, map, p)
 
   // 줍기: 내 전리품·버려진 것 위를 지나가면 줍는다 (디아블로처럼 한 번 클릭 대신 — 슈터는 손이 바쁘다)
   if (state.drops.length > 0) pickUp(state, p)
@@ -2198,7 +2218,7 @@ function stepPlayer(state: GameState, map: GameMap, p: PlayerState, input: Input
   const trigger = w.auto ? firePressed : firePressed && !p.prevFire
   p.prevFire = firePressed
   // 재장전이 없다 (2026-09-19 사용자 — 시원한 슈팅): 누르고 있으면 발사 간격마다 끝없이 쏜다
-  if (playing && trigger && p.dashTimer === 0 && p.fx[FX_WHIRL] === 0 && p.fireCooldown === 0) fire(state, map, p)
+  if (playing && trigger && p.dashTimer === 0 && p.fx[FX_WHIRL] === 0 && !(p.fx[FX_SHOW] > 0 && SHOW_BUSY.has(c.id)) && p.fireCooldown === 0) fire(state, map, p)
 }
 
 /**
@@ -2692,7 +2712,7 @@ function spawnBullet(state: GameState, p: PlayerState, mx: number, my: number, a
     life: o.life ?? w.life,
     // 레벨·장비의 피해 증가는 탄에 실어 보낸다 (쏜 뒤 장비를 바꿔도 이미 날아가는 탄은 그대로)
     damage: o.damage !== undefined ? o.damage * dmgMul(p) : w.damage * weaponMul(p),
-    ads: p.ads || p.fx[FX_SNIPE] > 0,
+    ads: p.ads,
     ox: p.x,
     oy: p.y,
     weapon,
@@ -2720,8 +2740,7 @@ function muzzle(map: GameMap, p: PlayerState): { x: number; y: number } {
 
 function fire(state: GameState, map: GameMap, p: PlayerState): void {
   const w = WEAPONS[p.weapon]
-  const snipe = p.fx[FX_SNIPE] > 0
-  const spread = Math.round((p.ads || snipe ? w.spreadAds : w.spreadHip) * (p.char === 'chim' ? CHIM.spreadMul : 1)) + p.recoil
+  const spread = Math.round((p.ads ? w.spreadAds : w.spreadHip) * (p.char === 'chim' ? CHIM.spreadMul : 1)) + p.recoil
   const { x: mx, y: my } = muzzle(map, p)
   const rate = (p.fx[FX_RATE] > 0 ? p.rateMul : 1) * (1 + p.st[ST_RATE] / 100)
   const exact = w.fireInterval / rate + (p.fireFrac ?? 0)
@@ -2733,13 +2752,18 @@ function fire(state: GameState, map: GameMap, p: PlayerState): void {
     state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: p.weapon })
     const n = swingAt(state, map, p, w.meleeRange ?? 60, w.meleeArc ?? 150, Math.round(w.damage), w.knock)
     if (n > 0) p.streak = Math.min(99, p.streak + 1)
+    // 격정 연주 (철면란 E · 던전): 휘두를 때마다 앞 5칸으로 음파가 뻗는다
+    if (p.fx[FX_FREEAMMO] > 0 && p.char === 'cheolmyeon' && state.mode === 'dungeon') {
+      aoe(state, map, p, p.x, p.y, 5 * TILE, w.damage * 0.3, { arcAim: p.aim, arc: deg(35), id: 'barrage', quiet: true })
+      state.events.push({ type: 'show', p: p.id, id: 'barrage', k: 0, x: p.x, y: p.y, r: 5 * TILE, tx: p.x, ty: p.y, aim: p.aim })
+    }
     return
   }
   // 모래주머니(던전은 구조물)에 붙어 쏘면(엄폐) 내가 기댄 것만 넘어간다 (덕 그대로)
   const overR = nearSandbag(map, p.x, p.y) ? COVER_REACH : 0
   const headTarget = aimedEnemy(state, p)
   const critMon = aimedMonster(state, map, p)
-  // 관통탄(침착란 Q) · 아홉 목숨(관통 2) · 고양이 걸음 다음 한 발(2배)
+  // 관통탄(침착란 Q) · 고양이 걸음 다음 한 발(2배)
   let pierce = 0
   let mul = 1
   if (p.pierceShots > 0) {
@@ -2747,7 +2771,6 @@ function fire(state: GameState, map: GameMap, p: PlayerState): void {
     pierce = 3
     mul *= 1.3
   }
-  if (snipe) pierce = Math.max(pierce, 2)
   pierce += w.pierce ?? 0
   if (p.empowerShots > 0) {
     p.empowerShots--
@@ -2897,7 +2920,92 @@ function castSkill(state: GameState, map: GameMap, p: PlayerState, slot: number)
  */
 function treeTwist(state: GameState, map: GameMap, p: PlayerState, id: SkillId, def: (typeof SKILLS)[SkillId]): void {
   const T = TILE
+  const zone = (kind: number, r: number, t: number, dmg: number, o: Partial<Zone> = {}) =>
+    state.zones.push({ id: state.nextFxId++, kind, owner: p.id, x: p.x, y: p.y, r: r * T, t, max: t, dmg: Math.round(dmg * skillPow), ...o })
+  // 앞으로 뻗는 한 번 더 (여진과 같은 것)
+  const again = (r: number, t: number, dmg: number, half = 0) => zone(ZONE_ECHO, r, t, dmg, half ? { arc: deg(half), a: p.aim } : {})
+  const healNear = (pct: number) => {
+    for (const q of alliesFx(state, p, 6 * T)) healPlayer(state, q, q.maxHp * pct * healMul(p))
+  }
   switch (id) {
+    case 'cm_bulldoze': // 철면란: 강철 자석 — 끌어당긴다
+      zone(ZONE_VORTEX, 6, 42, 10)
+      break
+    case 'cm_mortar': // 두 발 더
+      for (const k of [1, -1]) {
+        const c = cursorPoint(map, p, def.reach ?? 9 * T)
+        const t = 48 + (k > 0 ? 6 : 18)
+        state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: c.x - sinA(p.aim) * k * 1.6 * T, y: c.y + cosA(p.aim) * k * 1.6 * T, t, max: t, pw: skillPow * 0.5 })
+      }
+      break
+    case 'chim_volley':
+      again(6, 18, 60, 22)
+      break
+    case 'chim_fallback': // 발밑에 수류탄을 떨구고 빠진다
+      state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: p.x, y: p.y, t: 42, max: 42, pw: skillPow })
+      break
+    case 'dg_cut':
+      again(4, 30, 70)
+      break
+    case 'dg_spill':
+      zone(ZONE_BURN, 3, 180, 8)
+      break
+    case 'mg_cast':
+      healNear(0.1)
+      break
+    case 'mg_xray':
+      aoe(state, map, p, p.x, p.y, 8 * T, 60, { id: 'broadcast' })
+      break
+    case 'sw_lid':
+      p.fx[FX_REFLECT] = Math.max(p.fx[FX_REFLECT], 240)
+      break
+    case 'sw_chop':
+      p.fx[FX_SWIFT] = Math.max(p.fx[FX_SWIFT], 240)
+      break
+    case 'ok_claw':
+      aoe(state, map, p, p.x, p.y, 5 * T, 70, { arcAim: p.aim, arc: deg(45), id, quiet: true })
+      state.events.push({ type: 'show', p: p.id, id: 'ninelives', k: -1, x: p.x, y: p.y, r: 2.5 * T, tx: p.x + cosA(p.aim) * 2.5 * T, ty: p.y + sinA(p.aim) * 2.5 * T, aim: p.aim })
+      break
+    case 'ok_knead':
+      aoe(state, map, p, p.x, p.y, 4 * T, 0, { stun: 60, arcAim: p.aim, arc: deg(45), id, quiet: true })
+      break
+    case 'jp_prism':
+      for (let i = 0; i < 8; i++) spawnBullet(state, p, p.x, p.y, (p.aim + 512 + Math.round(((i - 3.5) / 3.5) * deg(15))) & 1023, 'pistol', { damage: Math.round(28 * skillPow), pierce: 1, headTarget: -1, critMon: -1, over: false, overR: 0 })
+      p.shots += 8
+      break
+    case 'jp_overheat':
+      zone(ZONE_BURN, 3, 180, 8)
+      break
+    case 'uw_lead': // 제 발밑의 작은 무대 (괴물은 느리게 · 우리는 빠르게)
+      zone(ZONE_SPOTLIGHT, 3, 240, 0)
+      break
+    case 'uw_ng':
+      again(6, 30, 60, 22)
+      break
+    case 'gy_tantrum':
+      p.streak = Math.min(99, p.streak + 3)
+      break
+    case 'gy_glare':
+      zone(ZONE_VORTEX, 5, 42, 10, cursorPoint(map, p, def.reach ?? 9 * T))
+      break
+    case 'pw_heat':
+      healPlayer(state, p, p.maxHp * 0.1 * healMul(p))
+      break
+    case 'pw_breeze':
+      p.focus = Math.min(100, p.focus + 20)
+      break
+    case 'td_drumstick':
+      healNear(0.1)
+      break
+    case 'td_flap':
+      aoe(state, map, p, p.x, p.y, 4 * T, 0, { knock: 12, id, quiet: true })
+      break
+    case 'jw_pose':
+      again(3, 30, 50)
+      break
+    case 'jw_finale':
+      again(5, 36, 80)
+      break
     case 'cm_steel': // 철면란(탱커): 회복하며 둘레를 끌어당긴다
       tauntNear(state, p, 6 * T, 180)
       break
@@ -2963,6 +3071,12 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
   const dun = state.mode === 'dungeon'
   // 던진 것 · 관통 저격 · 회전의 위력 (2026-12-22 부터 랭크를 받는다). 투기장은 예전 그대로 — 5랭크 관통 저격 한 발에 Lv30 이 쓰러진다
   const pw = dun ? skillPow : 1
+  // 캐릭터의 제 스킬일 때만 붙는 덧효과 (같은 바탕을 쓰는 트리 스킬은 제 고유 효과가 따로 있다 — treeTwist)
+  const own = dun && realId === id
+  const startShow = () => {
+    p.fx[FX_SHOW] = SHOW[id]!.t
+    p.showPow = skillPow
+  }
   let tx = p.x
   let ty = p.y
   if (def.reach) {
@@ -2978,6 +3092,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     case 'ironwall': {
       p.fx[FX_GUARD] = DG(240)
       tauntNear(state, p, 7 * T, DG(240))
+      if (own) aoe(state, map, p, p.x, p.y, 4 * T, 60, { stun: 45, id })
       break
     }
     case 'barrage':
@@ -2985,21 +3100,30 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       p.fx[FX_FREEAMMO] = D(240)
       break
     case 'roar': {
-      aoe(state, map, p, p.x, p.y, (dun ? 6 : 5) * T, dun ? 220 : 120, { stun: dun ? 180 : 120, knock: dun ? 10 : 8, id })
+      aoe(state, map, p, p.x, p.y, (dun ? 6 : 5) * T, dun ? 120 : 60, { stun: 90, id })
       for (const q of alliesFx(state, p, 8 * T)) q.fx[FX_PARTYDR] = 360
-      if (dun) p.fx[FX_GUARD] = Math.max(p.fx[FX_GUARD], 360)
+      // 고기 폭풍: 주방 대참사처럼 돈다 (둘레가 조금 넓고 한 대는 조금 약하다)
+      p.fx[FX_WHIRL] = dun ? 420 : 300
+      p.carpetDmg = Math.round((dun ? 60 : 20) * pw)
       break
     }
     // ---- 침착란
     case 'pierce':
       p.pierceShots = D(6)
+      if (own) {
+        // 굵은 관통탄이 먼저 나간다
+        const { x: mx, y: my } = muzzle(map, p)
+        spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 26, damage: Math.round(90 * pw), life: 45, pierce: 99, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
+        p.shots++
+        state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
+      }
       break
     case 'grenade':
       state.throws.push({ id: state.nextFxId++, owner: p.id, x0: p.x, y0: p.y, x: tx, y: ty, t: 42, max: 42, v5: castV5 || undefined, pw })
       break
     case 'composure':
-      p.fx[FX_CRIT] = dun ? D(480) : 360
-      buffRate(p, dun ? D(480) : 360, dun ? 2 : 1.5)
+      p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], SHOW.composure!.t)
+      startShow()
       break
     // ---- 단군란
     case 'broadcast': {
@@ -3011,6 +3135,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       }
       // 카메라 앞이라 괴물이 몸을 사린다: 던전에서 8초간 나와 곁의 동료가 받는 피해 -30% (포효의 가호와 같은 효과)
       if (state.mode === 'dungeon') for (const q of alliesFx(state, p, 8 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], DG(480))
+      if (own) aoe(state, map, p, p.x, p.y, 6 * T, 40, { stun: 30, id })
       break
     }
     case 'fanfire': {
@@ -3051,19 +3176,20 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     case 'surgery': {
       // 던전: 12칸 · 그 뒤 8초간 받는 피해 -50%
-      if (dun) for (const q of alliesNear(state, p, 12 * T)) q.fx[FX_GUARD] = Math.max(q.fx[FX_GUARD], DG(480))
+      if (dun) for (const q of alliesNear(state, p, 12 * T)) q.fx[FX_GUARD] = Math.max(q.fx[FX_GUARD], 480)
       for (const q of alliesFx(state, p, (dun ? 12 : 8) * T, true)) {
         if (q.downed) {
-          raise(state, q, q.maxHp, D(180))
+          raise(state, q, q.maxHp, 180)
           p.revives++
           state.events.push({ type: 'revive', p: q.id, by: p.id, x: q.x, y: q.y })
         } else {
           const amount = q.maxHp - q.hp
           q.hp = q.maxHp
-          q.invuln = Math.max(q.invuln, D(180))
+          q.invuln = Math.max(q.invuln, 180)
           if (amount > 0) state.events.push({ type: 'heal', p: q.id, x: q.x, y: q.y, amount: Math.round(amount) })
         }
       }
+      startShow()
       break
     }
     // ---- 승빠란
@@ -3107,17 +3233,15 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     }
     case 'ninelives':
-      p.fx[FX_SNIPE] = D(480)
-      buffRate(p, D(480), 3)
-      // 던전: 그동안 받는 피해 -30% · 모든 탄이 치명타
-      if (dun) {
-        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], DG(480))
-        p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], D(480))
-      }
+      startShow()
+      p.chargeTag = state.nextFxId++
+      p.ads = false
+      // 던전: 돌아온 뒤 4초간 모든 탄이 치명타
+      if (dun) p.fx[FX_CRIT] = Math.max(p.fx[FX_CRIT], SHOW.ninelives!.t + 240)
       break
     // ---- 주펄란
     case 'flash':
-      aoe(state, map, p, p.x, p.y, 3.5 * T, 25, { stun: 90, id })
+      aoe(state, map, p, p.x, p.y, 3.5 * T, dun ? 60 : 25, { stun: 90, id })
       break
     case 'mirror':
       p.fx[FX_REFLECT] = 180
@@ -3127,11 +3251,11 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
           healPlayer(state, q, q.maxHp * 0.15 * healMul(p))
           q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], 300)
         }
+        aoe(state, map, p, p.x, p.y, 5 * T, 40, { slow: 60, id })
       }
       break
     case 'supernova':
-      aoe(state, map, p, p.x, p.y, (dun ? 7 : 6) * T, dun ? 380 : 200, { stun: dun ? 180 : 150, knock: 10, id })
-      if (dun) for (const q of alliesFx(state, p, 9 * T)) healPlayer(state, q, q.maxHp * 0.4 * healMul(p))
+      startShow()
       break
     // ---- 우원란
     case 'stunt': {
@@ -3168,11 +3292,21 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     case 'redcarpet':
       p.fx[FX_CARPET] = 480
       p.carpetDmg = Math.round((dun ? 160 : 70) * skillPow)
+      startShow()
       break
     // ---- 기열란
     case 'overdrive':
       p.streak = Math.max(p.streak, GIYEOL.maxStacks)
       buffRate(p, D(300), 1.3)
+      if (dun) {
+        // 번개가 가까운 괴물에게 차례로 튄다
+        let from = { x: p.x, y: p.y }
+        for (const f of foesNear(state, map, p, 7 * T, 6)) {
+          if (f.m) hurtMonster(state, f.m, Math.round(60 * dmgMul(p) * skillPow), p.id, false, f.x, f.y)
+          state.events.push({ type: 'chain', x: from.x, y: from.y, x2: f.x, y2: f.y })
+          from = f
+        }
+      }
       break
     case 'shout': {
       // 던전 (기열란 딜러 — 2026-09-19 탱커에서 바뀜): 앞 6칸 · 120 피해, 맞힌 괴물 하나마다 뇌절 한 칸
@@ -3181,13 +3315,13 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     }
     case 'kingrage':
-      p.fx[FX_KING] = dun ? D(600) : 480
-      if (dun) buffRate(p, D(600), 1.5)
+      p.fx[FX_KING] = 480
+      startShow()
       break
     // ---- 풍월란
     // 우재란 트리 스킬 "칼바람" (옛 돌풍)
     case 'bladewind':
-      aoe(state, map, p, p.x, p.y, 4 * T, 30, { knock: 12, stun: 60, id })
+      aoe(state, map, p, p.x, p.y, 4 * T, dun ? 60 : 30, { knock: 12, stun: 60, id })
       break
     // ---- 풍월란 (2026-09-20 탱커: 바람 셋 → 훈수 · 꼬꼬꼬 · 켠왕)
     case 'advice':
@@ -3198,6 +3332,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
         m.vuln = Math.max(m.vuln, dun ? D(360) : 300)
         m.vulnPct = Math.max(m.vulnPct, 25 + (castM5 === 1 ? 10 : 0))
       }
+      if (dun) aoe(state, map, p, p.x, p.y, 6 * T, 40, { id, quiet: true })
       break
     case 'cluck': {
       // 꼬꼬꼬: 이득 봤을 때 내는 소리 — 둘러싸일수록 많이 회복한다
@@ -3207,9 +3342,10 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     }
     case 'kenwang':
       // 켠왕: 깰 때까지 안 끈다 — 버티고 끌어모은다
-      p.fx[FX_KENWANG] = dun ? DG(720) : 600
+      p.fx[FX_KENWANG] = dun ? 720 : 600
+      p.showPow = skillPow
       tauntNear(state, p, 8 * T, 120)
-      for (const q of alliesFx(state, p, 6 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], dun ? DG(720) : 600)
+      for (const q of alliesFx(state, p, 6 * T)) q.fx[FX_PARTYDR] = Math.max(q.fx[FX_PARTYDR], dun ? 720 : 600)
       break
     // ---- 통천란
     case 'snack': {
@@ -3224,16 +3360,23 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       break
     }
     case 'trap':
-      state.zones.push({ id: state.nextFxId++, kind: ZONE_TRAP, owner: p.id, x: tx, y: ty, r: 1.2 * T, t: 1200, max: 1200, dmg: Math.round(120 * skillPow), v5: castV5 || undefined })
+      // 던전: 조준과 직각으로 나란히 셋 (벽 속은 빼고)
+      for (const side of dun ? [0, -1, 1] : [0]) {
+        const x = tx - sinA(p.aim) * side * 2.4 * T
+        const y = ty + cosA(p.aim) * side * 2.4 * T
+        if (side !== 0 && rayCast(map, tx, ty, x, y, 'sight').blocked) continue
+        state.zones.push({ id: state.nextFxId++, kind: ZONE_TRAP, owner: p.id, x, y, r: 1.2 * T, t: 1200, max: 1200, dmg: Math.round((dun ? 90 : 120) * skillPow), v5: castV5 || undefined })
+      }
       break
     case 'angelshot': {
-      const { x: mx, y: my } = muzzle(map, p)
-      spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: Math.round(400 * pw), life: 60, pierce: 99, breaker: dun, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
-      p.shots++
-      state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
-      // 던전: 빛의 기둥 — 조준 방향 18칸 줄 위의 모든 괴물에 900 피해 · 2초 기절 (한 마리 400 은 70초 궁극기로 너무 약했다)
-      if (dun) {
-        lineAoe(state, p, 18 * T, 1.2 * T, 900, 120)
+      if (!dun) {
+        const { x: mx, y: my } = muzzle(map, p)
+        spawnBullet(state, p, mx, my, p.aim, 'sniper', { speed: 30, damage: 400, life: 60, pierce: 99, headTarget: aimedEnemy(state, p), critMon: aimedMonster(state, map, p), over: false, overR: 0 })
+        p.shots++
+        state.events.push({ type: 'fire', p: p.id, x: mx, y: my, aim: p.aim, weapon: 'sniper' })
+      } else {
+        // 던전: 1.5초 동안 빛의 기둥을 휘두른다 — 다 맞으면 1300 (예전 한 발 400 + 기둥 900 과 같다)
+        startShow()
         // 천사의 가호: 12칸 안 동료(나 포함) 체력 40% · 6초간 받는 피해 -30%
         for (const q of alliesFx(state, p, 12 * T)) {
           healPlayer(state, q, q.maxHp * 0.4 * healMul(p))
@@ -3251,7 +3394,7 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
       if (state.mode === 'dungeon') {
         // 공격력 +20% 는 던전만 — 투기장 1:1(시드 8)에서 우재란 49 → 57%
         buffPow(p, t, 1.2)
-        aoe(state, map, p, p.x, p.y, 3 * T, 20, { knock: 10, slow: 90, id, quiet: true })
+        aoe(state, map, p, p.x, p.y, 3 * T, 60, { knock: 10, slow: 90, id, quiet: true })
         p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], t)
       }
       break
@@ -3271,11 +3414,12 @@ function castSkillBody(state: GameState, map: GameMap, p: PlayerState, slot: num
     case 'encore':
       for (let k = 0; k < p.cd.length; k++) if (k !== slot) p.cd[k] = 0
       p.focus = 100
-      buffRate(p, D(360), dun ? 2 : 1.5)
+      startShow()
+      buffRate(p, 360, 1.5)
       // 던전: 8칸 안 동료도 6초간 연사 +50%, 나는 받는 피해 -30%
       if (dun) {
-        for (const q of alliesFx(state, p, 8 * T)) if (q !== p) buffRate(q, D(360), 1.5)
-        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], DG(360))
+        for (const q of alliesFx(state, p, 8 * T)) if (q !== p) buffRate(q, 360, 1.5)
+        p.fx[FX_PARTYDR] = Math.max(p.fx[FX_PARTYDR], 360)
       }
       break
   }
@@ -3301,7 +3445,162 @@ function lineAoe(state: GameState, p: PlayerState, len: number, halfW: number, d
     m.stun = Math.max(m.stun, stun)
     hurtMonster(state, m, d, p.id, false, m.x, m.y)
   }
-  state.events.push({ type: 'chain', x: p.x, y: p.y, x2: p.x + dx * len, y2: p.y + dy * len })
+}
+
+/** 스포트라이트의 폭죽 한 발 (k 0 = 막이 내릴 때) — 피해는 무대 박자 피해의 mul 배 */
+function firework(state: GameState, map: GameMap, z: Zone, x: number, y: number, r: number, mul: number, k: number): void {
+  const p = state.players[z.owner]
+  if (!p) return
+  aoe(state, map, p, x, y, r, z.dmg * mul, { stun: 30, knock: 3, id: 'spotlight', quiet: true })
+  state.events.push({ type: 'show', p: p.id, id: 'spotlight', k, x, y, r, tx: z.x, ty: z.y, aim: p.aim })
+}
+
+/** 보이는 적 — 괴물과 적 플레이어, 가까운 차례로. skip = 이미 할퀸 표식(Monster.tag) */
+function foesNear(state: GameState, map: GameMap, p: PlayerState, r: number, n: number, skip?: number): { x: number; y: number; m?: Monster; e?: PlayerState }[] {
+  const out: { x: number; y: number; d: number; m?: Monster; e?: PlayerState }[] = []
+  for (const m of state.monsters) {
+    if (m.hp <= 0 || (skip !== undefined && m.tag === skip)) continue
+    const d = len(m.x - p.x, m.y - p.y) - bodyR(m)
+    if (d <= r) out.push({ x: m.x, y: m.y, d, m })
+  }
+  for (const e of state.players) {
+    if (state.mode !== 'arena' || !isEnemy(p, e) || !e.alive || e.left) continue
+    const d = len(e.x - p.x, e.y - p.y) - PLAYER_RADIUS
+    if (d <= r) out.push({ x: e.x, y: e.y, d, e })
+  }
+  out.sort((a, b) => a.d - b.d || (a.m?.id ?? 0) - (b.m?.id ?? 0))
+  const seen: typeof out = []
+  for (const f of out) {
+    if (seen.length >= n) break
+    if (!rayCast(map, p.x, p.y, f.x, f.y, 'bullet', true).blocked) seen.push(f)
+  }
+  return seen
+}
+
+/** 공연하는 동안 제 총 · 무기를 쓰지 않는 사람 (손이 공연에 묶인다) — 걸음도 조금 느리다 */
+const SHOW_BUSY: ReadonlySet<CharacterId> = new Set<CharacterId>(['uwon', 'tongdak', 'juwoojae', 'jupeol'])
+
+/** 궁극기 공연 (skills.ts SHOW): 박자마다 한 번 친다. 켠왕은 제 시간(FX_KENWANG)을 센다 */
+function stepShow(state: GameState, map: GameMap, p: PlayerState): void {
+  const id = CHAR_SKILLS[p.char][2]
+  const dun = state.mode === 'dungeon'
+  const T = TILE
+  const ken = p.fx[FX_KENWANG] > 0 && id === 'kenwang'
+  const show = SHOW[id]
+  if (!ken && !(show && p.fx[FX_SHOW] > 0)) return
+  const last = p.fx[ken ? FX_KENWANG : FX_SHOW] === 1
+  const el = ken ? (dun ? 720 : 600) - p.fx[FX_KENWANG] : show!.t - p.fx[FX_SHOW]
+  const every = ken ? 60 : show!.every
+  const beat = el % every === 0
+  const k = Math.floor(el / every)
+  const ev = (r: number, tx = p.x, ty = p.y, n = k, aim = p.aim) => state.events.push({ type: 'show', p: p.id, id, k: n, x: p.x, y: p.y, r, tx, ty, aim })
+  skillPow = p.showPow
+  casting = true
+  try {
+    switch (id) {
+      case 'composure': {
+        // 떠오른 채 둘레의 적을 저절로 겨눠 쏜다
+        if (!beat) break
+        const dmg = Math.round((dun ? 50 : 12) * dmgMul(p) * skillPow)
+        for (const f of foesNear(state, map, p, (dun ? 10 : 9) * T, dun ? 5 : 1)) {
+          if (f.m) hurtMonster(state, f.m, dmg, p.id, false, f.x, f.y)
+          else if (f.e && f.e.invuln === 0 && f.e.dashTimer === 0) hurtPvp(state, p, f.e, dmg, PART_BODY, f.x, f.y)
+          ev(0, f.x, f.y)
+        }
+        break
+      }
+      case 'surgery': {
+        if (!beat) break
+        const r = (dun ? 5 : 4) * T
+        aoe(state, map, p, p.x, p.y, r, dun ? 60 : 10, { id, quiet: true })
+        if (dun) for (const q of alliesNear(state, p, 7 * T)) healPlayer(state, q, q.maxHp * 0.03 * healMul(p))
+        ev(r)
+        break
+      }
+      case 'ninelives': {
+        // 아직 안 할퀸 가장 가까운 적으로. 다 할퀴었으면 처음부터 다시
+        if (!beat) break
+        let [f] = foesNear(state, map, p, 9 * T, 1, p.chargeTag)
+        if (!f) {
+          p.chargeTag = state.nextFxId++
+          ;[f] = foesNear(state, map, p, 9 * T, 1, p.chargeTag)
+        }
+        // 적이 없으면 둘레를 돌며 허공을 할퀸다
+        const a = (k * 455) & 1023
+        const x = f ? f.x : p.x + cosA(a) * 2 * T
+        const y = f ? f.y : p.y + sinA(a) * 2 * T
+        if (f) aoe(state, map, p, x, y, 2 * T, dun ? 240 : 20, { id, quiet: true, tag: p.chargeTag })
+        ev(2 * T, x, y)
+        break
+      }
+      case 'supernova': {
+        p.invuln = Math.max(p.invuln, 2)
+        if (el === 0) ev(8 * T)
+        for (const m of state.monsters) {
+          const dx = p.x - m.x
+          const dy = p.y - m.y
+          const d = len(dx, dy)
+          if (m.hp <= 0 || d > 8 * T || d < 1.5 * T) continue
+          const pull = 1.4 * knockMul(m)
+          m.kx += (dx / d) * pull
+          m.ky += (dy / d) * pull
+        }
+        if (!last) break
+        aoe(state, map, p, p.x, p.y, (dun ? 7 : 6) * T, dun ? 420 : 200, { stun: dun ? 180 : 150, knock: 10, id })
+        if (dun) for (const q of alliesFx(state, p, 9 * T)) healPlayer(state, q, q.maxHp * 0.4 * healMul(p))
+        break
+      }
+      case 'redcarpet': {
+        // 빙글빙글 돌며 네 갈래로 쏟는다 (한 박자에 97/1024 바퀴 — 같은 각이 되풀이되지 않아 틈이 안 생긴다)
+        if (!beat) break
+        const a0 = (k * 97) & 1023
+        for (let i = 0; i < 4; i++) {
+          const a = (a0 + i * 256) & 1023
+          spawnBullet(state, p, p.x, p.y, a, 'pistol', { damage: Math.round((dun ? 45 : 12) * skillPow), pierce: dun ? 2 : 0, headTarget: -1, critMon: -1, over: false, overR: 0 })
+        }
+        p.shots += 4
+        ev(0, p.x, p.y, k, a0)
+        break
+      }
+      case 'kingrage': {
+        // 여섯 번 발을 구른다 — 구를수록 크고 아프다
+        if (!beat) break
+        const r = (3 + (dun ? 0.9 : 0.6) * k) * T
+        aoe(state, map, p, p.x, p.y, r, (dun ? 70 : 15) + (dun ? 30 : 5) * k, { knock: 4, stun: dun && k >= 4 ? 60 : 0, slow: 45, id, quiet: true })
+        ev(r)
+        break
+      }
+      case 'kenwang': {
+        if (last && dun) {
+          aoe(state, map, p, p.x, p.y, 7 * T, 350, { stun: 90, knock: 10, id, quiet: true })
+          ev(7 * T, p.x, p.y, -1)
+        } else if (beat) {
+          const r = (dun ? 4.5 : 3.5) * T
+          aoe(state, map, p, p.x, p.y, r, dun ? 90 : 14, { knock: 5, id, quiet: true })
+          ev(r)
+        }
+        break
+      }
+      case 'angelshot':
+        // 날아올라 빛의 기둥을 조준을 따라 휘두른다
+        if (!beat) break
+        lineAoe(state, p, 18 * T, 1.2 * T, 130, 30)
+        ev(18 * T)
+        break
+      case 'encore': {
+        // 검무: 앞으로 검기 넷, 마지막은 둘레 전체
+        if (!beat) break
+        const fin = k === 4
+        const r = (fin && dun ? 5.5 : 7) * T
+        aoe(state, map, p, p.x, p.y, r, dun ? (fin ? 260 : 130) : 30, { knock: fin ? 8 : 2, stun: fin && dun ? 60 : 0, id, quiet: true, ...(fin ? {} : { arcAim: p.aim, arc: deg(50) }) })
+        ev(r)
+        break
+      }
+    }
+  } finally {
+    skillPow = 1
+    casting = false
+  }
 }
 
 /** 돌진 중: 몸에 닿는 몬스터·적을 한 번씩 친다 */
@@ -3328,6 +3627,8 @@ function stepZones(state: GameState, map: GameMap): void {
         if (owner) aoe(state, map, owner, z.x, z.y, z.r, z.dmg, { id: 'echo', arc: z.arc, arcAim: z.a })
         continue
       }
+      // 스포트라이트(던전): 막이 내리며 무대 전체가 터진다
+      if (z.kind === ZONE_SPOTLIGHT && z.dmg > 0) firework(state, map, z, z.x, z.y, z.r, 250 / 30, 0)
       // 보스 범위(‰ · 모양) — 여기서 바로 친다
       if (z.kind === ZONE_FUSE && (z.pm || z.kill)) bossBlast(state, map, z)
       // 몬스터 편 폭발: 대기열에 넣으면 이번 틱 runBooms 가 터뜨린다 (by -2 = 몬스터는 안 다친다)
@@ -3375,9 +3676,18 @@ function stepZones(state: GameState, map: GameMap): void {
     } else if (z.kind === ZONE_SPOTLIGHT) {
       const lit = state.players[z.owner]
       if (lit && z.dmg > 0 && z.t % 30 === 0) aoe(state, map, lit, z.x, z.y, z.r, z.dmg, { id: 'spotlight', quiet: true })
+      // 1초마다 폭죽: 무대 위 아무 괴물 하나(없으면 아무 데나)에 떨어진다
+      if (z.dmg > 0 && z.t % 60 === 0) {
+        const on = state.monsters.filter((m) => m.hp > 0 && len(m.x - z.x, m.y - z.y) <= z.r)
+        const m = on.length > 0 ? on[randInt(state.rng, 0, on.length)] : null
+        const a = randInt(state.rng, 0, 1024)
+        const d = z.r * 0.6
+        firework(state, map, z, m ? m.x : z.x + cosA(a) * d, m ? m.y : z.y + sinA(a) * d, 2 * TILE, 110 / 30, z.t / 60)
+      }
       for (const m of state.monsters) {
         if (m.hp <= 0 || len(m.x - z.x, m.y - z.y) > z.r) continue
         m.slow = Math.max(m.slow, 6)
+        if (z.max < 480) continue // 주연 조명의 작은 무대는 느리게만 (받는 피해는 제 스킬이 이미 건다)
         m.vuln = Math.max(m.vuln, 6)
         m.vulnPct = Math.max(m.vulnPct, 50)
       }
