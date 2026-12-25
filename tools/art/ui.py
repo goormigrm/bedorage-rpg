@@ -43,7 +43,7 @@ def cut(src):
 
 
 def fit(im, size, pad=0.04, top=None):
-    """투명한 둘레를 잘라 네모 안에. top = 위에서 이만큼(폭의 배수)만 — 얼굴"""
+    """투명한 둘레를 잘라 네모 안에. top = 위에서 이만큼(폭의 배수)만 — 얼굴 (머리가 길어 턱이 잘리면 chars.json 의 "top" 을 늘린다)"""
     b = im.getchannel('A').point(lambda a: 255 if a > 24 else 0).getbbox(); im = im.crop(b)
     if top: im = im.crop((0, 0, im.width, min(im.height, int(im.width * top))))
     k = size * (1 - 2 * pad) / max(im.size); im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
@@ -73,7 +73,7 @@ for n in names:
     if grp == 'weapon': im = fit(cut(f'{A}/kit/w_{W[name]}.png').rotate(0 if name == 'crossbow' else 32, Image.BICUBIC, expand=True), 128)
     elif name in THING: im = fit(cut(f'{A}/kit/{THING[name]}.png'), 192)
     elif grp == 'face':
-        im = fit(cut(f'{A}/char/{name}_{C[name]["seed"]}.png'), 192, 0, 1.0); l = C[name].get('label')
+        im = fit(cut(f'{A}/char/{name}_{C[name]["seed"]}.png'), 192, 0, C[name].get('top', 1.0)); l = C[name].get('label')
         if l: ImageDraw.Draw(im).text(l['face'][:2], l['text'], fill=l['color'], font=ImageFont.truetype(FONT, l['face'][2]), anchor='mm')
     else:
         png = f'{SRC}/{grp}_{name}.png'

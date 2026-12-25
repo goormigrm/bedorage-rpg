@@ -18,6 +18,7 @@
 **상자 표시**(`render3d/objmarks.ts`): 무엇을 · 언제 보일지는 `objShown` 한곳, 지도 그림은 `drawObjMark`. 땅의 빛기둥 · 고리는 `updateObjects`. ☀ 는 바탕이 밝아 같은 세기로는 안 보였다 → 높이 1.5배 · 세기 2.6.
 **자세**(`character3d.ts` `hold` · `addArm`): 무기마다 손 자리는 `weapon3d.ts` `Look.grip` · `fore`(길이 몇 % · 높이). 쉴 때의 기울기는 `MELEE_REST` · `rig.rest` — 휘두를 때 그만큼 되돌린다.
 **얼굴**: `tools/art` 차례는 `char.py` → `charmesh.py --pack` → `face.py` → `ui.py face/<이름> · story/… --pack`. **사진은 눈으로 보고 말로만 옮긴다 — 사진 · 실제 이름을 그림 모델에 넣거나 저장소에 두지 않는다.** 새로 생긴 칸: `chars.json` 의 `back`(정면 그림이 안 닿는 뒤통수 · 목의 얼룩을 색으로 지운다) · `eyes`. 모형을 다시 만들면 손 색(`characters.ts` `skin`)도 얼굴 그림에 맞춰 다시 잰다. 갸름한 얼굴은 글만으로는 안 나온다(계란이 통통해진다) → 목이 들어간 `uwon_52` · `juwoojae_53` 을 `art.py img --ref` 로 물려 몸을 빌린다. 팔이 자꾸 생기면 그림에서 지우고 모형을 만든다. 머리카락은 두툼한 덩어리로(가는 가닥은 3D 에 구멍이 난다). 그림을 다 뽑으면 ComfyUI 를 끈다(메모리 14GB).
+얼굴 칸 그림(`ui.py face/…`)은 위에서부터 폭만큼 잘라 쓴다 — 머리가 길어 턱이 잘리면 `chars.json` 의 `top` 을 늘린다(승빠란 1.36 · v2.6.1). 바꾼 뒤에는 고르는 칸 열둘을 눈으로 볼 것.
 얼굴을 바꾸면 분위기 고르기 그림 `public/mood/*.jpg`(`promo.mjs duo` → 잘라 넣기)과 소개 사진 · 영상도 다시.
 **소개 영상 도구**(`tools/trailer.js` · `splitcap.mjs`): 맵이 커지고 모드 · 시점이 맵마다 정해진 뒤로 녹화가 조용히 어긋나 있었다 — 기다림은 늘 지금 렌더러(`sess.renderer`)로 재고, 기다린 뒤 `lastTick` 을 가상 시계로 되돌리고, 괴물 수(`alive`)는 곁만 세고, 마우스는 가두지 않는다. 뜬 뒤에는 `ffmpeg … fps=1,tile` 로 전 구간을 눈으로 볼 것(끝 코드 0 이어도 그림이 틀릴 수 있다).
 **시험**: `tests/objmarks.test.ts` · `tests/rigbudget.test.ts`(손 자리).
