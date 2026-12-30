@@ -1,0 +1,31 @@
+{
+ "who": {
+  "3": "A gigantic monstrous butcher. Extremely low-pitched, rough, gravelly male bass voice from deep in the chest, guttural growl, sadistic and hungry. Always low pitch, never shrill. Theatrical horror game villain acting, slow and menacing.",
+  "8": "An ancient spider queen. Low, sultry, mature female voice, breathy and venomous, whispering seductively with a sinister smile. Theatrical dark fantasy villainess acting, slow.",
+  "12": "A giant prison warden in iron armor, a man in his fifties. Low-pitched, thick, powerful male baritone voice from the chest, harsh, cold and commanding. Always low pitch, never shrill. Theatrical dark fantasy villain acting, strong projection.",
+  "15": "The ancient demon lord of the abyss. Extremely deep, resonant, booming male bass voice, slow, solemn, majestic and terrifying, like a dark god. Always low pitch. Theatrical dark fantasy final boss acting.",
+  "3_b": "A chubby cartoon mushroom king. Goofy, plump, round and playful male cartoon voice in a middle register, excited, not shrill. Exaggerated animated family film acting.",
+  "8_b": "A cartoon queen bee. Bright, high pitched, sweet and sly female voice, dramatic and spoiled. Exaggerated animated family film acting.",
+  "12_b": "A hyped game show host. Bright, crisp, energetic young male announcer voice in a middle register, dramatic with big showmanship, not shrill.",
+  "15_b": "A flamboyant party dragon. Big, round, booming, cheerful male baritone voice, a grand showman, exuberant and theatrical, not shrill. Exaggerated animated family film acting."
+ },
+ "pick": {"15_in": "qwen/15_in~2"},
+ "say": {
+  "3": ["신선한 고기다…!", "Hungry and savage, growling low, hitting the last word hard."],
+  "3_in": ["누가… 내 푸줏간에 들어왔지?", "Low, suspicious, threatening, pausing after the first word."],
+  "8": ["내 곁으로 오너라, 아이들아…", "Luring softly, chilling and tender."],
+  "8_in": ["내 둥지에 발을 들였구나…", "Amused, slow and sinister."],
+  "12": ["내 앞에 선 자, 목을 내놓아라!", "Cold fury, passing a death sentence, every word struck like a hammer."],
+  "12_in": ["탈옥수다! 다시 가둬라!", "Barking an order at the guards, low and booming."],
+  "15": ["심연이 모두를 삼키리라.", "A slow prophecy of doom, quiet but overwhelming."],
+  "15_in": ["드디어 왔구나… 심연의 끝에.", "Slow, dark satisfaction, pausing in the middle."],
+  "3_b": ["무궁화 꽃이… 피었습니다!", "Chanting a playground game, slow at first, then quick and shouting."],
+  "3_in_b": ["술래 등장! 모두 얼음!", "Bursting onto the stage, shouting with joy."],
+  "8_b": ["이리 오렴, 아가들아… 꿀 줄게!", "Sweetly coaxing, singsong."],
+  "8_in_b": ["누가 내 꿀단지를 건드렸어?", "Pouting, offended, high and shrill."],
+  "12_b": ["규칙 위반! 탈락!", "Loud referee call, sharp and final."],
+  "12_in_b": ["자, 규칙을 설명하겠습니다!", "Welcoming the audience with hype."],
+  "15_b": ["마지막 게임을 시작하지!", "Grand announcement, thrilled."],
+  "15_in_b": ["파티에 온 걸 환영해!", "Warm, loud and joyful welcome."]
+ }
+}

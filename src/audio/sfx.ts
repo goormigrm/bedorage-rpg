@@ -6,7 +6,7 @@ import { isBright } from '../game/skin'
 import { GameState, OBJ_GOLDCHEST, OBJ_URN, PlayerState, SPRINT_MUL, SimEvent } from '../core/state'
 import { CHARACTERS } from '../core/characters'
 import { WEAPONS, WeaponId } from '../core/weapons'
-import { MONSTER_LIST, BOSS_HELLO, BOSS_PATS } from '../core/monsters'
+import { MONSTER_LIST } from '../core/monsters'
 import { FX_FREEAMMO } from '../core/skills'
 import { worldDirToScreen } from '../render3d/camera'
 import { Music } from './music'
@@ -89,8 +89,8 @@ const STEP_WIN = 0.012
  * 동료 총소리 셋 중 둘 · 내 명중음 넷 중 셋이 아무 때나 빠져 뚝뚝 끊겼다(윈도우 크롬 계측)
  */
 const EVEN: { [type: string]: number } = { fire: 95, mhit: 78, wall: 95 }
-/** 구운 보스 대사의 끝 여운(메아리 · 잔향) 초 */
-const LINE_TAIL = 3.6
+/** 보스 대사 파일의 끝 여운(메아리 · 잔향) 초 — tools/art/voice.py TAIL */
+const LINE_TAIL = 1.8
 /** 버리지 않는 소리 (드물고 중요하다) */
 const KEEP = new Set(['start', 'over', 'levelup', 'death', 'down', 'revive', 'respawn', 'loot', 'pickup', 'equip', 'drop', 'questDone', 'portalOpen', 'stagger', 'riftOpen', 'riftBoss', 'riftDone', 'mastery', 'curse'])
 /**
@@ -158,10 +158,9 @@ export class Sfx {
   private kindVoice = new Map<number, number>()
   private lastBossRoar = 0
   private nextIdle = 0
-  /** 보스 대사 소리 (public/voice/boss_<종류>.wav 를 bakeLine 으로 가공해 구운 것) · 받는 중 · 긴 잔향 임펄스 (처음 쓸 때 만든다) */
+  /** 보스 대사 소리 (public/voice/boss_<종류>.ogg) · 받는 중 */
   private lineBufs = new Map<number, AudioBuffer | null>()
   private lineLoading = new Set<number>()
-  private verbIr: AudioBuffer | null = null
   private lastCountdownSec = -1
   private unlockOff: (() => void) | null = null
   private bgmTimer = 0
@@ -214,12 +213,6 @@ export class Sfx {
 
   constructor() {
     this.volOff = onVolume(() => this.applyVolumes())
-    // 음성 합성 목소리 목록은 처음 부를 때 늦게 채워진다 — 미리 한 번 불러 둔다 (보스 대사 TTS)
-    try {
-      if (typeof speechSynthesis !== 'undefined') speechSynthesis.getVoices()
-    } catch {
-      /* 음성 합성 없음 */
-    }
     let m = false
     try {
       m = localStorage.getItem(STORAGE_KEY) === '1'
@@ -826,15 +819,14 @@ export class Sfx {
           break
         }
         case 'bossCut': {
-          // 막 보스 등장 (2026-10-22 사용자: "보스마다 각자의 적절한 등장 음성") — 등장 대사(가공한 소리 · 없으면 음성 합성). 포효는 같은 틱의 wake 가 낸다
-          if (!this.bossLine(e.kind, true)) this.speak(BOSS_HELLO[MONSTER_LIST[e.kind]?.id ?? '']?.[isBright() ? 1 : 0], e.kind)
+          // 막 보스 등장 대사 (2026-10-22 사용자: "보스마다 각자의 적절한 등장 음성"). 포효는 같은 틱의 wake 가 낸다
+          this.bossLine(e.kind, true)
           break
         }
         case 'bossUlt': {
-          // 보스의 포효 + 대사를 목소리로 (브라우저 음성 합성 — 설정 "보스 목소리") — 2026-09-24 사용자: "즉사기 대사에 TTS 나 특수한 소리"
+          // 보스의 포효 + 대사를 목소리로 — 2026-09-24 사용자: "즉사기 대사에 TTS 나 특수한 소리"
           this.voice(e.kind, 'ult', sp(e.x, e.y), 1.1)
-          // 가공한 대사 소리(울림 · 낮은 음) — 아직 못 받았으면 브라우저 음성 합성으로 (가공 없이)
-          if (!this.bossLine(e.kind)) this.speak(BOSS_PATS[e.pat]?.line, e.kind)
+          this.bossLine(e.kind)
           // 막 보스 즉사기 경보: 낮은 뿔피리 둘(어긋난 음) + 떨어지는 종 — 화면 경고와 같이 (2026-09-24)
           const b = this.bus({ gain: 1, pan: 0, far: 0 }, 1.0)
           this.intensity = 1
@@ -1847,28 +1839,23 @@ export class Sfx {
     return true
   }
 
-  /** 보스 대사 소리를 받아 둔다 (한 번만 · 실패하면 다시 받지 않는다 — 그때는 음성 합성으로) */
+  /** 보스 대사 소리를 받아 둔다 (한 번만 · 실패하면 다시 받지 않는다 — 그때는 포효만) */
   private loadLine(kind: number, intro = false): void {
     const key = this.lineKey(kind, intro)
     if (!this.ctx || this.lineBufs.has(key) || this.lineLoading.has(key)) return
     this.lineLoading.add(key)
     const ctx = this.ctx
-    void fetch(`${import.meta.env.BASE_URL}voice/boss_${kind}${intro ? '_in' : ''}${isBright() ? '_b' : ''}.wav`)
+    void fetch(`${import.meta.env.BASE_URL}voice/boss_${kind}${intro ? '_in' : ''}${isBright() ? '_b' : ''}.ogg`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((a) => ctx.decodeAudioData(a))
-      .then((b) => this.bakeLine(b, kind))
       .then((b) => this.lineBufs.set(key, b))
       .catch(() => this.lineBufs.set(key, null))
       .finally(() => this.lineLoading.delete(key))
   }
 
   /**
-   * 보스 대사 — 웅장하게 가공해서 (2026-09-24 사용자: "여자 음성에 너무 단조로워 임팩트가 없다 — 에코를 많이 넣거나 음을 내려
-   * 울리면서 웅장하게"). 브라우저 음성 합성은 가공할 수 없어 대사 넷을 소리 파일로 싣는다(tools/bossvoice.ps1).
-   *   재생을 늦춰 음을 내린다(군주 0.66배 …) → 살짝 어긋난 둘째 목소리로 두껍게 → 거친 맛(tanh) → 저음 올리고 고음 깎기 →
-   *   마른 소리 + 메아리(되먹임 딜레이 · 되먹일수록 어두워진다) + 긴 잔향(3.2초) · 군주 · 관리인은 낮은 울렁임(링 변조)과
-   *   한 옥타브 아래 목소리를 더 깐다. 영상(tools/trailer.js)도 이 함수를 그대로 쓴다.
-   * 소리 파일이 아직 없으면 false (부른 쪽이 음성 합성으로 대신한다)
+   * 보스 대사. 울림 · 메아리 · 낮은 겹소리는 파일에 다 구워져 있다(tools/art/voice.py — 2026-12-30). 영상(tools/trailer.js)도 이 함수를 쓴다.
+   * 소리 파일이 아직 없으면 false
    */
   bossLine(kind: number, intro = false): boolean {
     if (this.mutedFlag || !this.ctx) return false
@@ -1879,11 +1866,6 @@ export class Sfx {
     out.gain.value = volumes().boss
     out.connect(this.master!)
     this.intensity = 1
-    // 영상 도구(오프라인)는 날것의 대사를 넣어 준다 — 그 자리에서 가공
-    if (typeof (ctx as unknown as { startRendering?: unknown }).startRendering === 'function') {
-      this.lineGraph(ctx, buf, kind, out, ctx.currentTime + 0.05)
-      return true
-    }
     const t0 = ctx.currentTime + 0.05
     const src = ctx.createBufferSource()
     src.buffer = buf
@@ -1895,151 +1877,9 @@ export class Sfx {
       const g = this.bgmGain.gain
       const base = BGM_LEVEL * volumes().bgm
       g.setTargetAtTime(base * 0.45, t0, 0.25)
-      g.setTargetAtTime(base, t0 + (buf.duration - LINE_TAIL) / (this.lineOf(kind).sub ? 2 : 1) + 0.3, 0.6)
+      g.setTargetAtTime(base, t0 + Math.max(0.5, buf.duration - LINE_TAIL) + 0.3, 0.6)
     }
     return true
-  }
-
-  /** 대사를 미리 가공해 소리 하나로 굽는다 (2026-12-23) — 전에는 싸우는 내내 3초 잔향 · 메아리 · 찌그러뜨리기를 그 자리에서 계산해 보스전 소리 계산의 1/4 을 썼다 */
-  private bakeLine(buf: AudioBuffer, kind: number): Promise<AudioBuffer> {
-    const P = this.lineOf(kind)
-    const off = new OfflineAudioContext(2, Math.ceil(((buf.duration / P.rate) * (P.sub ? 2 : 1) + LINE_TAIL) * buf.sampleRate), buf.sampleRate)
-    this.lineGraph(off, buf, kind, off.destination, 0)
-    return off.startRendering()
-  }
-
-  private lineOf(kind: number): { rate: number; echo: number; fb: number; ring: number; sub: boolean; low: number; vol: number } {
-    const id = MONSTER_LIST[kind]?.id
-    // 밝은 분위기: 음을 내리지 않고 · 메아리 · 잔향 · 거친 맛을 줄여 또랑또랑하게 (게임 쇼 진행자처럼)
-    return isBright()
-      ? { rate: 1.0, echo: 0.16, fb: 0.22, ring: 0, sub: false, low: 0, vol: 0.8 }
-      : id === 'lord' ? { rate: 0.66, echo: 0.38, fb: 0.5, ring: 32, sub: true, low: 9, vol: 0.5 }
-      : id === 'warden' ? { rate: 0.74, echo: 0.3, fb: 0.45, ring: 38, sub: true, low: 8, vol: 0.55 }
-      : id === 'queen' ? { rate: 0.92, echo: 0.34, fb: 0.5, ring: 0, sub: false, low: 3, vol: 0.75 }
-      : { rate: 0.8, echo: 0.26, fb: 0.42, ring: 0, sub: false, low: 7, vol: 0.6 }
-  }
-
-  private lineGraph(ctx: BaseAudioContext, buf: AudioBuffer, kind: number, dest: AudioNode, t0: number): void {
-    const bright = isBright()
-    const P = this.lineOf(kind)
-    const len = buf.duration / P.rate
-    const input = ctx.createGain()
-    const lowS = ctx.createBiquadFilter()
-    lowS.type = 'lowshelf'
-    lowS.frequency.value = 220
-    lowS.gain.value = P.low
-    const highS = ctx.createBiquadFilter()
-    highS.type = 'highshelf'
-    highS.frequency.value = 3800
-    highS.gain.value = bright ? 2 : -6
-    const shaper = ctx.createWaveShaper()
-    const curve = new Float32Array(1024)
-    const drive = bright ? 1.1 : 2.4
-    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(drive * ((i / (curve.length - 1)) * 2 - 1))
-    shaper.curve = curve
-    shaper.oversample = '2x'
-    const out = ctx.createGain()
-    out.gain.value = P.vol // 넷의 크기를 맞춘다 (낮은 목소리를 깐 군주 · 관리인이 더 크다 — 꼭짓점 0.9 안팎)
-    out.connect(dest)
-    input.connect(lowS)
-    lowS.connect(highS)
-    highS.connect(shaper)
-    // 마른 소리
-    const dry = ctx.createGain()
-    dry.gain.value = 0.8
-    shaper.connect(dry)
-    dry.connect(out)
-    // 메아리: 되먹임 딜레이 (고리 안의 저역 통과 — 되먹일수록 어두워진다)
-    const dl = ctx.createDelay(1.5)
-    dl.delayTime.value = P.echo
-    const fbLp = ctx.createBiquadFilter()
-    fbLp.type = 'lowpass'
-    fbLp.frequency.value = 2200
-    const fb = ctx.createGain()
-    fb.gain.value = P.fb
-    const echo = ctx.createGain()
-    echo.gain.value = bright ? 0.3 : 0.55
-    shaper.connect(dl)
-    dl.connect(fbLp)
-    fbLp.connect(fb)
-    fb.connect(dl)
-    fbLp.connect(echo)
-    echo.connect(out)
-    // 긴 잔향
-    const conv = ctx.createConvolver()
-    conv.buffer = this.reverbIr(ctx)
-    const wet = ctx.createGain()
-    wet.gain.value = bright ? 0.28 : 0.8
-    shaper.connect(conv)
-    conv.connect(wet)
-    wet.connect(out)
-    // 목소리들: 본 목소리 · 살짝 어긋난 둘째(두껍게) · (군주 · 관리인) 한 옥타브 아래
-    const src = (rate: number, gain: number, delay: number) => {
-      const s = ctx.createBufferSource()
-      s.buffer = buf
-      s.playbackRate.value = rate
-      const g = ctx.createGain()
-      g.gain.value = gain
-      s.connect(g)
-      g.connect(input)
-      s.start(t0 + delay)
-    }
-    src(P.rate, 1, 0)
-    src(P.rate * 1.013, 0.5, 0.022)
-    if (P.sub) src(P.rate * 0.5, 0.32, 0)
-    // 낮은 울렁임 (링 변조): 목소리에 낮은 사인을 곱한 것을 조금 섞는다
-    if (P.ring > 0) {
-      const rm = ctx.createGain()
-      rm.gain.value = 0
-      const osc = ctx.createOscillator()
-      osc.frequency.value = P.ring
-      osc.connect(rm.gain)
-      const rmOut = ctx.createGain()
-      rmOut.gain.value = 0.45
-      input.connect(rm)
-      rm.connect(rmOut)
-      rmOut.connect(highS)
-      osc.start(t0)
-      osc.stop(t0 + len * (P.sub ? 2 : 1) + 4)
-    }
-  }
-
-  /** 잔향 임펄스 3.2초 (좌우 따로 흩어지는 잡음이 점점 잦아든다 — 한 번 만들어 둔다) */
-  private reverbIr(ctx: BaseAudioContext): AudioBuffer {
-    if (this.verbIr && this.verbIr.sampleRate === ctx.sampleRate) return this.verbIr
-    const n = Math.floor(ctx.sampleRate * 3.2)
-    const ir = ctx.createBuffer(2, n, ctx.sampleRate)
-    for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c)
-      for (let i = 0; i < n; i++) {
-        const t = i / ctx.sampleRate
-        d[i] = (Math.random() * 2 - 1) * Math.exp(-t / 0.85) * (t < 0.012 ? t / 0.012 : 1)
-      }
-    }
-    this.verbIr = ir
-    return ir
-  }
-
-  /**
-   * 보스 대사를 목소리로 (브라우저 음성 합성 — 무료 · 기기 안에서, 서버 없음). 한국어 목소리가 없으면 소리 효과만.
-   * 보스마다 높낮이 · 빠르기 (군주 · 관리인은 아주 낮게, 여왕은 높게). 소리 끔 · 영상(오프라인)에서는 없다 (보스 목소리 끄기 설정은 2026-10-24 뺐다)
-   */
-  private speak(text: string | undefined, kind: number): void {
-    if (!text || this.mutedFlag || typeof speechSynthesis === 'undefined') return
-    if (typeof (this.ctx as unknown as { startRendering?: unknown } | null)?.startRendering === 'function') return
-    const ko = speechSynthesis.getVoices().find((v) => v.lang?.toLowerCase().startsWith('ko'))
-    if (!ko) return
-    const u = new SpeechSynthesisUtterance(text.replace(/…/g, '...'))
-    u.voice = ko
-    u.lang = ko.lang
-    const id = MONSTER_LIST[kind]?.id
-    // 밝은 분위기는 높고 경쾌하게 (게임 쇼 진행자)
-    const [pitch, rate] = isBright() ? [1.3, 1.05] : id === 'lord' ? [0.1, 0.72] : id === 'warden' ? [0.25, 0.78] : id === 'butcher' ? [0.35, 0.85] : id === 'queen' ? [1.5, 0.85] : [0.5, 0.8]
-    u.pitch = pitch
-    u.rate = rate
-    u.volume = volumes().boss
-    speechSynthesis.cancel()
-    speechSynthesis.speak(u)
   }
 
   /** 몬스터가 쓰러지는 소리: 질척한 저음 */

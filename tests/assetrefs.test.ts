@@ -5,7 +5,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CHARACTER_LIST } from '../src/core/characters'
 import { BASE_TYPES, Item, MEATS, WEAPON_IDS } from '../src/core/items'
-import { MONSTER_LIST } from '../src/core/monsters'
+import { BOSS_PATS, MONSTER_LIST } from '../src/core/monsters'
+import { setSkin } from '../src/game/skin'
 import { CHAR_SKILLS, PASSIVES, TREE_ACTIVE } from '../src/core/skills'
 import { AREAS, NPC_NAMES } from '../src/core/world'
 import { weaponArt } from '../src/render/art'
@@ -76,7 +77,7 @@ beforeAll(async () => {
   const bgm = /bgmNow\(\)[\s\S]*?\n {2}\}/.exec(src('audio/sfx.ts'))![0]
   asks.환경음 = [...bgm.matchAll(/'(amb_\w+)'/g)].map((m) => `sfx/${m[1]}_0.ogg`)
   asks.음악 = ['arena', 'd_lord', 'd_fight1', 'd_fight2', 'b_fight', ...both((k) => ['title', 'town', 'boss', 'end', 'act1', 'act2', 'act3', 'act4'].map((n) => `${k}_${n}`))].map((n) => `music/${n}.ogg`)
-  asks.대사 = MONSTER_LIST.flatMap((m, k) => (m.boss ? ['', '_in'].flatMap((a) => ['', '_b'].map((b) => `voice/boss_${k}${a}${b}.wav`)) : []))
+  asks.대사 = MONSTER_LIST.flatMap((m, k) => (m.boss ? ['', '_in'].flatMap((a) => ['', '_b'].map((b) => `voice/boss_${k}${a}${b}.ogg`)) : []))
 })
 
 describe('소스가 부르는 파일', () => {
@@ -93,6 +94,19 @@ describe('소스가 부르는 파일', () => {
 
   it('고기 악기의 그림은 고기마다 다르다 (모두 소고기로 보였다 — 2026-12-25)', () => {
     for (const w of ['violin', 'cello'] as const) expect(new Set(MEATS.map((_, uid) => weaponArt(w, { uid } as Item))).size).toBe(MEATS.length)
+  })
+
+  it('보스 즉사기의 글과 목소리가 같은 말이다 (글을 고치면 tools/art/voice.py 로 다시 읽힌다)', async () => {
+    await import('../src/game/skinText')
+    const { say } = JSON.parse(readFileSync('tools/art/voice.json', 'utf8')) as { say: Record<string, [string, string]> }
+    const lines = () => BOSS_PATS.flatMap((p) => (p.line ? [p.line] : []))
+    const dark = lines()
+    setSkin('bright')
+    const bright = lines()
+    setSkin('dark')
+    const bosses = MONSTER_LIST.flatMap((m, k) => (m.boss ? [k] : []))
+    expect(bosses.map((k) => say[k]?.[0])).toEqual(dark)
+    expect(bosses.map((k) => say[`${k}_b`]?.[0])).toEqual(bright)
   })
 
   it('이름을 불러 트는 효과음은 받는 묶음에 있다 (없으면 말없이 합성음이 난다)', async () => {

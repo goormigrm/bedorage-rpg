@@ -340,17 +340,6 @@ export const BOSS_SWIPE_PM = 60
 export const BOSS_TIER_PM = [1, 1.25, 1.5]
 /** 후원 광폭화 중 보스 ‰ 배율 */
 export const BOSS_RAGE_PM = 1.3
-/**
- * 막 보스 등장 대사 [🌙, ☀] (2026-10-22 사용자: "보스마다 각자의 적절한 등장 음성") — 소리 파일 public/voice/boss_<번호>_in(_b).wav 는
- * tools/bossvoice.ps1 이 같은 글로 만든다(글을 바꾸면 거기도). 파일이 없으면 브라우저 음성 합성으로 (audio/sfx.ts bossLine)
- */
-export const BOSS_HELLO: Record<string, [string, string]> = {
-  butcher: ['누가… 내 푸줏간에 들어왔지?', '술래 등장! 모두 얼음!'],
-  queen: ['내 둥지에 발을 들였구나…', '누가 내 꿀단지를 건드렸어?'],
-  warden: ['탈옥수다! 다시 가둬라!', '자, 규칙을 설명하겠습니다!'],
-  lord: ['드디어 왔구나… 심연의 끝에.', '파티에 온 걸 환영해!'],
-}
-
 export type BossPatId =
   | 'charge' | 'spin' | 'hook' | 'meat'
   | 'fan' | 'leap' | 'brood' | 'venom'

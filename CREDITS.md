@@ -70,9 +70,10 @@ This Stability AI Model is licensed under the Stability AI Community License, Co
   - 근접 타격(퍽 · 베기 · 쇠판) · 내 총알이 박히는 소리 · 발소리(돌바닥 · 풀) · 금화 · 가죽 주머니 · 장착 · 떨어뜨리기 · 상자 삐걱 · 항아리 · 책 펴고 덮기(창) · 단추 · 막기 · 보스 경직 종 · 부서지는 나무.
   - `public/sfx/` 45개 435 KB (묶음 이름_번호.ogg). 2026-12-23 부터 총 · 폭발 · 괴물 소리와 음악은 위 "만드는 데 쓴 것"으로 새로 만들었다. 원본 묶음은 저장소 밖.
 
-## 보스 대사 목소리 (2026-09-24)
+## 보스 대사 목소리 (2026-12-30)
 
-- `public/voice/boss_*.wav` — 윈도에 들어 있는 한국어 음성 합성 **Microsoft Heami**(SAPI)로 읽힌 대사 넷(`tools/bossvoice.ps1`). 게임 안에서 음을 내리고 메아리 · 잔향을 걸어 쓴다(`audio/sfx.ts bossLine`). 사람 목소리를 녹음한 것은 없다.
+- `public/voice/boss_*.ogg` 16개 — 한국어 음성 합성 **Qwen3-TTS 1.7B VoiceDesign**(Apache-2.0 · https://github.com/QwenLM/Qwen3-TTS)과 **VoxCPM2**(Apache-2.0 · https://huggingface.co/openbmb/VoxCPM2)로 만들었다. 목소리는 글로 적은 설명("동굴 같은 저음의 도살자" …)에서 새로 지어낸 것 — 실제 사람의 목소리를 넣거나 따라 하지 않았다.
+- 겹소리 · 메아리 · 잔향은 `tools/art/voice.py` 가 파일에 구워 넣는다.
 
 ## 동작 (CC0 — 표기 의무는 없지만 적어 둔다)
 

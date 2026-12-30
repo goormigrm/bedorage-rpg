@@ -10,7 +10,7 @@
 //     → docs/img/patch-2026-10-24/patch_1024_play.webm(720 · 20 MB 안) · _hq.webm(1080) — MODE=patch24 node tools/patchvideo.mjs
 //   const t = await import('/bedorage-rpg/tools/trailer.js'); await t.start()   → docs/img/trailer.webm (게시판용 40 MB 안) · trailer_hq.webm (고화질) (POST /__save)
 //   확인만 (저장 없이 소리 그리기 시간 · 괴물 소리 계측): t.start({ noSave: true })
-//   보스 목소리 영상: tools/bossvoice.ps1 로 대사 WAV 를 만든 뒤 t.start({ mode: 'ult' })   → boss_voice.webm · boss_voice_hq.webm (로비에서 불러도 된다)
+//   보스 목소리 영상: t.start({ mode: 'ult' })   → boss_voice.webm · boss_voice_hq.webm (로비에서 불러도 된다)
 //   t.status()  → 진행 상황
 //   밝은 분위기 영상 (2026-10-06 — 밝은 분위기 개편 5단계): t.start({ skin: 'bright' })   → trailer_bright.webm · trailer_bright_hq.webm · shot_*_bright.jpg
 //     (보스 목소리 영상은 t.start({ mode: 'ult', skin: 'bright' }) → boss_voice_bright.webm). 자막 · 배경음 · 보스 목소리 · 밝기 보정이 밝은 판으로
@@ -2510,7 +2510,7 @@ function dummyAudio(getT) {
 /** 게임의 소리판(sfx)을 오프라인 소리판에 옮긴 사본 — 되풀이 제한 시각 · 동시 음원 수를 가상 시각에 맞춘다 */
 function cloneSfx(live, ctx, master, bgm, noise, clock) {
   const sx = Object.assign(Object.create(Object.getPrototypeOf(live)), live)
-  Object.assign(sx, { ctx, master, bgmGain: bgm, noise, mutedFlag: false, busRef: new WeakMap(), live: 0, tokens: 36, tokenAt: 0, bgmTimer: 0, bgmOn: false, fighting: false, boss: 0, intensity: 0, lineBufs: new Map(), lineLoading: new Set(), verbIr: null, loadLine: () => {}, speak: () => {} })
+  Object.assign(sx, { ctx, master, bgmGain: bgm, noise, mutedFlag: false, busRef: new WeakMap(), live: 0, tokens: 36, tokenAt: 0, bgmTimer: 0, bgmOn: false, fighting: false, boss: 0, intensity: 0, lineBufs: new Map(), lineLoading: new Set(), loadLine: () => {} })
   // 되풀이 제한의 시각(last… · kindVoice · nextIdle)을 비운다 — 살아 있는 게임에서 복사한 **실제 시각**(수십만 ms)이 그대로면
   // 가상 시각(0 부터)과 비교해 늘 "방금 냈다"가 되어 괴물 소리 · 맞는 소리 · 폭발 … 이 영상 내내 하나도 나지 않았다 (2026-09-24 사용자:
   // "trailer_hq 에서는 왜 몬스터 잡는데 몬스터 소리가 안 들려?")
@@ -2680,18 +2680,18 @@ async function renderAudio(durSec) {
   const head = {}
   for (const c of sfxCues) if (c.t < 10) for (const e of c.ev ?? []) head[e.type] = (head[e.type] ?? 0) + 1
   log.push(`처음 10초 소리 단서 ${Object.entries(head).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => `${k} ${n}`).join(' · ')}`)
-  // 보스 대사 — 게임과 **같은 가공**(sfx.bossLine — 음 내리기 · 겹치기 · 메아리 · 긴 잔향)으로.
+  // 보스 대사 — 게임이 싣는 소리 파일 그대로 (sfx.bossLine).
   // 보스 목소리 영상은 즉사기 순간에, 소개 영상은 보스가 나올 때(2026-09-24 사용자: "즉사기는 쓰지 않지만 보스 나왔을 때 각 보스의
-  // 대사 일부분이 들리도록" — lineCue). 소리 파일은 게임이 싣는 것(public/voice — tools/bossvoice.ps1)
+  // 대사 일부분이 들리도록" — lineCue). 소리 파일은 tools/art/voice.py 가 만든다
   {
     let n = 0
     for (const k of [3, 8, 12, 15]) {
       try {
-        // 밝은 판은 밝은 대사(boss_<번호>_b.wav) — sfx.lineKey 처럼 1000 을 더한 칸에
-        const res = await fetch(`/bedorage-rpg/voice/boss_${k}${BRIGHT ? '_b' : ''}.wav?${Date.now()}`)
+        // 밝은 판은 밝은 대사(boss_<번호>_b.ogg) — sfx.lineKey 처럼 1000 을 더한 칸에
+        const res = await fetch(`/bedorage-rpg/voice/boss_${k}${BRIGHT ? '_b' : ''}.ogg?${Date.now()}`)
         if (res.ok) sx.lineBufs.set(k + (BRIGHT ? 1000 : 0), await mctx.decodeAudioData(await res.arrayBuffer()))
         // 등장 대사 (2026-10-22 — sfx.lineKey 처럼 2000 을 더한 칸)
-        const ri = await fetch(`/bedorage-rpg/voice/boss_${k}_in${BRIGHT ? '_b' : ''}.wav?${Date.now()}`)
+        const ri = await fetch(`/bedorage-rpg/voice/boss_${k}_in${BRIGHT ? '_b' : ''}.ogg?${Date.now()}`)
         if (ri.ok) sx.lineBufs.set(k + (BRIGHT ? 1000 : 0) + 2000, await mctx.decodeAudioData(await ri.arrayBuffer()))
       } catch (e) {
         log.push(`목소리 ${k} ` + e)

@@ -52,7 +52,7 @@ function creditsHtml(viewers: string[] = []): string {
     ${guests}
     ${sec('괴물 뼈대 · 동작 (Sketchfab · CC BY 4.0)', models)}
     ${sec('무료 자료 (CC0)', '<div class="cr-row"><span>귀여운 괴물 뼈대 · 동작</span><em>Quaternius "Ultimate Monsters"</em></div><div class="cr-row"><span>옮겨 붙인 동작</span><em>Quaternius "Universal Animation Library"</em></div><div class="cr-row"><span>땅 · 벽 · 하늘</span><em>Poly Haven</em></div>')}
-    ${sec('목소리 · 소리', '<div class="cr-row"><span>보스 대사</span><em>Microsoft Heami 음성 합성</em></div><div class="cr-row"><span>음악</span><em>ACE-Step 1.5 (MIT) 로 새로 만든 곡 — 방송에 마음껏</em></div><div class="cr-row"><span>효과음</span><em>Stable Audio 3 — Powered by Stability AI</em></div><div class="cr-row"><span>효과음 일부</span><em>Kenney (CC0)</em></div>')}
+    ${sec('목소리 · 소리', '<div class="cr-row"><span>보스 대사</span><em>Qwen3-TTS · VoxCPM2 (Apache-2.0)</em></div><div class="cr-row"><span>음악</span><em>ACE-Step 1.5 (MIT) 로 새로 만든 곡 — 방송에 마음껏</em></div><div class="cr-row"><span>효과음</span><em>Stable Audio 3 — Powered by Stability AI</em></div><div class="cr-row"><span>효과음 일부</span><em>Kenney (CC0)</em></div>')}
     ${sec('도구 · 글꼴', '<div class="cr-row"><span>그림</span><em>FLUX.2 klein (Apache-2.0)</em></div><div class="cr-row"><span>입체 모형</span><em>TRELLIS.2 (MIT) · Blender</em></div><div class="cr-row"><span>3D</span><em>three.js (MIT)</em></div><div class="cr-row"><span>글꼴</span><em>나눔명조 · IBM Plex Sans KR (SIL OFL)</em></div>')}
     <div class="cr-end">그리고 — 끝까지 함께해 준 당신</div>`
 }
